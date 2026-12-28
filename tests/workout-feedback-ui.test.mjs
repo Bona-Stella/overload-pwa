@@ -36,7 +36,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       const unsent = { ...initial.workout, syncState: 'UNSENT' }
       const states = {
         saved: { syncStatus: 'SAVED' }, saving: { syncStatus: 'SENDING', workout: unsent },
-        recovering: { syncStatus: 'RECOVERING', workout: unsent, syncIssue: '서버 연결과 저장 결과를 자동으로 다시 확인하고 있어요.' },
+        recovering: { syncStatus: 'RECOVERING', workout: unsent, syncIssue: '저장 결과를 다시 확인하고 있어요.' },
         waiting: { syncStatus: 'WAITING', workout: unsent },
         check: { syncStatus: 'WAITING', workout: unsent, syncIssue: '서버에 저장됐는지 아직 확인하지 못했어요.' },
         failed: { issue: '기기 저장소를 확인해 주세요.' }, readonly: { syncStatus: 'OTHER', writable: false },
@@ -1571,10 +1571,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await evaluate("window.feedback.record('pending-approval')")
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     await wait(() => evaluate(`!!document.querySelector('button[aria-label="운동 기록 메뉴"]')`))
-    await click('종료 후 현재 중량 유지')
+    await click('현재 중량 유지')
     await auditMessageDialog({ send, evaluate }, '종료 후 현재 루틴 중량 유지', 'info')
     await click('취소')
-    await evaluate(`document.querySelector('button[aria-label="지금 재승인할 중량"]').click()`)
+    await evaluate(`document.querySelector('button[aria-label="승인할 중량"]').click()`)
     await click('직접 입력')
     await evaluate(`(() => {
       const input = document.querySelector('dialog[open] input[inputmode="decimal"]');
@@ -1582,7 +1582,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
     await click('확인')
-    await click('종료 후 명시 재승인')
+    await click('이 중량 승인')
     await wait(()=>evaluate(`document.querySelector('dialog[open] [data-dialog-heading]')?.textContent==='새 중량을 승인할까요?'`))
     await auditMessageDialog({ send, evaluate }, '종료 후 루틴 중량 재승인', 'info')
     await click('취소')

@@ -1768,7 +1768,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     <Toast toast={catalogFeedback.toast} onDismiss={catalogFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     <Toast toast={closedFeedback.toast ?? recordFeedback.toast ?? bootstrapRecovery.toast}
       onDismiss={closedFeedback.toast ? closedFeedback.dismiss : recordFeedback.toast ? recordFeedback.dismiss : bootstrapRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-    {localOnly && !localSession && <NoticeButton icon centered onClick={() => void authentication.restore()}>로그인 상태 다시 확인</NoticeButton>}</SearchExerciseDetails></CombinationMemoProvider>
+    {localOnly && !localSession && <NoticeButton icon centered onClick={() => void authentication.restore()}>로그인 상태 확인</NoticeButton>}</SearchExerciseDetails></CombinationMemoProvider>
     </OpenManufacturerSettingsContext.Provider>
     </div>
     {manufacturerShortcutOpen && manufacturerSettings}

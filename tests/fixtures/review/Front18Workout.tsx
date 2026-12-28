@@ -126,7 +126,7 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
       : offlineUnavailable ? <StatusNotice error>이 기기의 운동을 불러오지 못했어요. 연결 상태를 확인해 주세요.</StatusNotice>
       : <LocalWorkoutScreen server={fixture.initial} settings={{ ...reviewSettings, userId: fixture.initial.userId, dataGeneration: fixture.initial.dataGeneration }} definitions={exercises} manufacturers={manufacturers} activities={activities}
         authorized={() => true} editor={controller} localOnly={localOnly} authenticated={!localOnly} assessmentApi={fixture.assessmentApi}
-        offlineRestart={localOnly} onReconnect={retry} onRecheckSession={() => setHandoff(true)}
+        onReconnect={retry} onRecheckSession={() => setHandoff(true)}
         navigationIssue={state.unsavedDrafts ? navigationIssue : undefined} permissionIssue={permissionIssue}
         accountIssue={localOnly ? authIssue(new AuthError('NETWORK')).message : undefined}
         onHome={() => { if (!framed) setToolsOpen(true) }} backLabel={framed ? undefined : '운동 검수 도구'} />}

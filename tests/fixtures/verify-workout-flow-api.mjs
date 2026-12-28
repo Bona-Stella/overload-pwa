@@ -72,7 +72,7 @@ try{
   assert.equal((await detail(id)).snapshot.state.performedSets.length,0)
   assert.equal((await local(id)).snapshot.performedSets[0].weightKg,'22.5')
   d.proxy.fault.beforeSnapshot=false
-  if(await visible('로그인 상태 다시 확인')) await d.click('로그인 상태 다시 확인'); else await d.click('서버 저장 다시 확인',root)
+  if(await visible('로그인 상태 확인')) await d.click('로그인 상태 확인'); else await d.click('서버 저장 다시 확인',root)
   await saved(id)
   let actual=(await detail(id)).snapshot.state.performedSets
   assert.equal(actual[0].weightKg,'22.5');assert.equal(actual[0].reps,8)
@@ -80,7 +80,7 @@ try{
   await clickAria('1세트 완료 취소');await d.click('완료 취소 확인',dialog);await saved(id)
   assert.equal((await detail(id)).snapshot.state.performedSets.length,0)
   await d.click('중량 변경',root)
-  await d.evaluate(`document.querySelector('${dialog} input[type="radio"]:not(:checked)').click()`)
+  await d.evaluate(`document.querySelector('${dialog} [aria-label="변경 방식"] > button[aria-pressed="false"]').click()`)
   await d.click('확인',dialog);await saved(id)
   const approved=(await d.api('GET','/api/v1/routines/'+routine.body.id)).body
   assert.equal(approved.weightPlacements.find(p=>p.id===server.initialPlan.weightExercises[0].sourcePlacementId).approvedWeightKg,'22.5')

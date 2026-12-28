@@ -5,7 +5,7 @@
 dialog.document > button[data-close-text] { width: 100%; margin-top: 16px; color: var(--text-primary); }
 .entries { display: grid; margin-top: 10px; }
 .entries > :is(section, details) { border-top: 1px solid var(--border-subtle); padding-block: 12px; }
-.entries summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: var(--type-control-weight); }
+.entries summary { font-weight: var(--type-control-weight); }
 .entries details { padding-block: 0; }
 .entries details p { padding: 0 0 12px; }
 .entries h3, .entries h4 { font-size: 14px; font-weight: var(--type-control-weight); }

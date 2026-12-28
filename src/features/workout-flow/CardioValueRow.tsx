@@ -16,3 +16,8 @@ export function CardioValueRow({ label, value, editLabel, valueDescription, onEd
     </button>
   </div>
 }
+
+/** A measurement the app will offer after its official release. */
+export function LaterCardioRow({ label }: { label: ReactNode }) {
+  return <div className={`${styles.recordedTime} ${styles.laterRow}`}><span>{label}</span><span>정식 버전에서 제공</span></div>
+}

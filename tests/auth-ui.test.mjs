@@ -235,7 +235,7 @@ test('WORK 19 average BPM field retains its disabled layout and hides old values
     bpm: '142', bpmConfirmed: true, onBpm: () => {},
   }))
   assert.match(html, /평균 심박수/)
-  assert.match(html, /정식 서비스에서 제공할 예정이에요/)
+  assert.match(html, /정식 버전에서 제공/)
   assert.doesNotMatch(html, />142</)
   assert.match(html, /실제 평균 속도/)
 })

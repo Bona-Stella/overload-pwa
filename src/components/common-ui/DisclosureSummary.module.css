@@ -1,0 +1,5 @@
+.summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding-block: 8px; cursor: pointer; list-style: none; word-break: keep-all; }
+.summary::-webkit-details-marker { display: none; }
+.summary > span { min-width: 0; }
+.summary > svg { flex: none; color: var(--text-muted); }
+details[open] > .summary > svg { transform: rotate(180deg); }

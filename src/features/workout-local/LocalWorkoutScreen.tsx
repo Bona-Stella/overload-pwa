@@ -17,6 +17,8 @@ import { localKey } from './types.ts'
 import type { SyncOptions } from './sync.ts'
 import { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 import { ApprovalControls } from './ApprovalControls.tsx'
+import { SaveNote } from '../workout-flow/SaveStatus.tsx'
+import { saveMessage } from './save-status.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import { useWeightGuide } from '../settings/convenience.ts'
 import { useProgressAssessment } from './useProgressAssessment.ts'
@@ -26,12 +28,12 @@ import type { RecentCardio, WeightLookup } from '../workout-online/recent-perfor
 import { useRecentCardio, useRecentPerformance } from '../workout-online/useRecentPerformance.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 
-export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, timingVisible = visible, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, progressSaves = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor, onController }: {
+export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, visible = true, timingVisible = visible, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, progressSaves = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor, onController }: {
   server: Session; settings?: WorkoutSettingsResponse; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
   authorized: () => boolean; localOnly?: boolean; onExitGuard?: ExitGuardRegistration; sync?: SyncOptions; authenticated?: boolean
   onReady?: (workout: LocalWorkout) => void; onWorkoutChange?: (workout: LocalWorkout) => void
   onOpened?: (session: Session) => void; preparingSummary?: boolean
-  offlineRestart?: boolean; visible?: boolean; timingVisible?: boolean; onHome?: () => void; backLabel?: string
+  visible?: boolean; timingVisible?: boolean; onHome?: () => void; backLabel?: string
   assessmentApi?: Pick<WorkoutApi, 'progressAssessment' | 'benchmarks'>; recordsRevision?: number; progressSaves?: number
   recentApi?: Pick<WorkoutApi, 'recentPerformance' | 'recentCardio'>
   navigationIssue?: string; permissionIssue?: string; accountIssue?: string; onReconnect?: () => void; onRecheckSession?: () => void
@@ -216,7 +218,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
         : openFailure.kind === 'lock' && <p className="muted small">다른 탭에서 운동을 편집 중인지 확인해 주세요.</p>}
     </ReadError>}
     {permissionIssue && <StatusNotice>{permissionIssue}</StatusNotice>}
-    {localOnly && onReconnect && <NoticeButton icon centered onClick={onReconnect}>로그인 상태 다시 확인</NoticeButton>}
+    {localOnly && onReconnect && <NoticeButton icon centered onClick={onReconnect}>로그인 상태 확인</NoticeButton>}
   </section>
   const retryLocal = !state.writable && !state.unsavedDrafts && !state.pending
   // A saved FINISH can reach the editor before the workspace commits the summary handoff.
@@ -228,12 +230,10 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   const statusMessage = demoDeadline && demoNow >= demoDeadline - 300_000
     ? '데모 이용 시간이 5분 이내에 종료돼요.' : undefined
   const notices = [
-    localOnly && <p key="local">{offlineRestart ? <>이 기기에 남은 운동을 이어가고 있어요.<br />로그인 상태를 확인하면 서버로 전송할 수 있어요.</> : '로그인 상태를 확인하기 전까지 이 기기에 기록해요.'}</p>,
-    accountIssue && <StatusNotice key="account" error>{accountIssue}</StatusNotice>,
     !state.writable && !state.issue && !state.syncIssue && state.syncStatus !== 'OTHER' && !preparingSummary && !confirmingFinish
-      && <p key="access">지금은 보기만 할 수 있어요. 운동 정보를 다시 확인해 주세요.</p>,
-    permissionIssue && <p key="permission">{permissionIssue}</p>,
-    progress.failed && <div key="assessment"><p>중량 변경 안내를 불러오지 못했어요.<br />운동 기록은 그대로예요.</p>
+      && <SaveNote key="access" title="지금은 보기만 할 수 있어요" reason="운동 정보를 다시 확인해 주세요." />,
+    permissionIssue && <SaveNote key="permission" {...saveMessage(permissionIssue)} />,
+    progress.failed && <div key="assessment"><SaveNote title="중량 변경 안내를 불러오지 못했어요" reason="운동 기록은 그대로예요." />
       <RefreshButton loading={progress.pending} failure="중량 변경 안내를 불러오지 못했어요." onRefresh={() => recovery.retry(progress.retry)} /></div>,
     !!(sync || editor) && (state.workout.approvalResults.some(r => r.status === 'PENDING') || !!state.workout.pendingResolution)
       && <ApprovalControls key="approval" state={state} controller={controller} />,
@@ -247,6 +247,6 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}
     recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했어요. 연결을 확인해 주세요.' : checkFailure === 'changed'
       ? '운동 상태가 바뀌었어요. 현재 서버 기록을 확인해 주세요.' : undefined}
-    localOnly={localOnly} onReconnect={onReconnect} onRecheckSession={retryLocal ? undefined : onRecheckSession}
+    localOnly={localOnly} accountIssue={accountIssue} onReconnect={onReconnect} onRecheckSession={retryLocal ? undefined : onRecheckSession}
     onReopenLocal={onReopenLocal} retryFinish={retryFinish} reopeningLocal={opening} />
 }

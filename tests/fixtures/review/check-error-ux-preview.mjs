@@ -60,9 +60,9 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
       return
     }
 
-    await open('snapshot', '서버 연결과 저장 결과를 자동으로 다시 확인하고 있어요.')
+    await open('snapshot', '저장 결과를 다시 확인하고 있어요')
     await click('저장 결과 확인')
-    await contains('서버 연결과 저장 결과를 자동으로 다시 확인하고 있어요.')
+    await contains('저장 결과를 다시 확인하고 있어요')
     await noIO()
     await open('readback', '저장된 기록은 유지돼요.')
     await waitFor(() => evaluate(`document.querySelector('[data-workout-save-status]')?.textContent === '저장 완료'`), 'confirmed save label after read failure')

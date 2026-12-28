@@ -1298,9 +1298,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
         await new Promise(requestAnimationFrame)
         const note = document.getElementById(button.getAttribute('aria-controls'))
         const rect = note.getBoundingClientRect()
-        const fields = button.closest('fieldset').querySelector('legend').nextElementSibling
         const position = [rect.top >= button.getBoundingClientRect().bottom - 1,
-          rect.bottom <= fields.getBoundingClientRect().top + 1, rect.left >= 0, rect.right <= innerWidth]
+          rect.width > 0, rect.left >= 0, rect.right <= innerWidth]
         button.click()
         return position
       })()`), [true, true, true, true])

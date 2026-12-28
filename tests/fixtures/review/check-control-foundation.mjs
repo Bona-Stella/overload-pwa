@@ -266,16 +266,21 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
         targets:buttons(['본세트','최소 반복','최대 반복','덤벨 중량']),
         time:buttons(['목표 시간 (시)','목표 시간 (분)','목표 시간 (초)']),
         distance:[r(base.querySelector('button[aria-label="목표 거리 수정"]').parentElement).width, r(base.querySelector('button[aria-label="목표 시간 수정"]').parentElement).width],
-        extra:[present(speed),present(incline)],labels:[speed,incline].map(b=>b.parentElement.previousElementSibling.textContent),
+        tiles:[speed,incline].map(e=>{const b=r(e.parentElement.parentElement),icon=r(e.querySelector('svg'));
+          return {box:[b.x,b.y,b.width,b.height],svg:e.querySelectorAll('svg').length,wraps:e.scrollWidth>e.clientWidth,iconInside:icon.right<=b.right-8,
+            pressed:[[b.left+4,b.top+4],[b.right-4,b.top+4],[b.left+4,b.bottom-4],[b.right-4,b.bottom-4]].every(([x,y])=>document.elementFromPoint(x,y)?.closest('button')===e)};}),labels:[speed,incline].map(b=>b.parentElement.previousElementSibling.textContent),
         tabs:[...group.children].map(e=>({label:e.textContent,pressed:e.ariaPressed,...present(e)})),
         trackRadius:getComputedStyle(group).borderRadius,highlight:r(group).height-parseFloat(getComputedStyle(group,'::before').top)-parseFloat(getComputedStyle(group,'::before').bottom)};
     })()`)
     assert.equal(layout.width, width)
     assert.ok(layout.pageWidth <= width)
-    assert.ok([...layout.targets,...layout.time,...layout.extra].every(x=>x.box[3]===48 && x.svg===0 && x.centered && !x.wraps && x.border==='0px' && x.background==='rgba(0, 0, 0, 0)'), JSON.stringify(layout))
+    // The whole tile opens the value, not only its number.
+    assert.ok(layout.tiles.every(x=>x.box[3]>=48 && x.svg===1 && x.iconInside && !x.wraps && x.pressed), JSON.stringify(layout.tiles))
+    assert.deepEqual(layout.tiles[0].box.slice(1), layout.tiles[1].box.slice(1))
+    assert.ok([...layout.targets,...layout.time].every(x=>x.box[3]===48 && x.svg===0 && x.centered && !x.wraps && x.border==='0px' && x.background==='rgba(0, 0, 0, 0)'), JSON.stringify(layout))
     assert.equal(layout.distance[0],layout.distance[1])
-    assert.equal(layout.extra[0].box[1],layout.extra[1].box[1])
-    assert.ok(Math.abs(layout.extra[0].box[2]-layout.extra[1].box[2])<.1)
+    assert.equal(layout.tiles[0].box[1],layout.tiles[1].box[1])
+    assert.ok(Math.abs(layout.tiles[0].box[2]-layout.tiles[1].box[2])<.1)
     assert.deepEqual(layout.labels,['목표 속도 · 선택','목표 경사도 · 선택'])
     assert.deepEqual(layout.tabs.map(x=>x.label),['속도 (km/h)','페이스 (분/km)'])
     assert.deepEqual(layout.tabs.map(x=>x.pressed),['true','false'])
@@ -345,16 +350,16 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   await open(incline); await direct(''); await modalClosed()
   assert.equal(await evaluate(`document.querySelector('${goalButton(incline)}').dataset.wheelEmpty`),'true')
 
-  assert.equal(await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]')?.disabled`), true)
+  assert.match(await evaluate(`document.querySelector('[data-control-example="cardio-actual"]').textContent`), /평균 심박수정식 버전에서 제공/)
 
   const future = '[data-control-example="future-goals"]'
   await evaluate(`document.querySelector('${future} > details').open=true`)
   await waitFor(()=>evaluate(`!!document.querySelector('${future} select')`),'future goals')
   const range = () => evaluate(`Array.from(document.querySelectorAll('${future} button[aria-label^="최소"],${future} button[aria-label^="최대"]'), b=>({value:b.textContent.trim(),x:b.getBoundingClientRect().x,y:b.getBoundingClientRect().y,width:b.getBoundingClientRect().width}))`)
   const running = await range()
-  assert.deepEqual(running.map(x=>x.value),['160 SPM','180 SPM','— BPM','— BPM'])
-  assert.equal(running[0].y,running[1].y);assert.equal(running[2].y,running[3].y)
-  assert.equal(await evaluate(`[...document.querySelectorAll('${future} button[aria-label$="심박수"]')].every(button => button.disabled)`), true)
+  assert.deepEqual(running.map(x=>x.value),['160 SPM','180 SPM'])
+  assert.equal(running[0].y,running[1].y)
+  assert.match(await evaluate(`document.querySelector('${future}').textContent`), /목표 심박수.*정식 버전에서 제공/)
   await capture('future-goals-393',future)
   await open('최소 케이던스', future + ' button'); await focusSelection(); await press('ArrowDown',40)
   assert.equal(await selected(),'161 SPM')
@@ -366,7 +371,7 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   await evaluate(`(() => {const input=document.querySelector('${future} select'); input.value='BIKE'; input.dispatchEvent(new Event('change',{bubbles:true}));})()`)
   await waitFor(()=>evaluate(`!!document.querySelector('${future} ${goalButton('목표 저항')}')`),'bike resistance')
   const cycling = await range()
-  assert.deepEqual(cycling.map(x=>x.value),['70 RPM','90 RPM','— BPM','— BPM'])
+  assert.deepEqual(cycling.map(x=>x.value),['70 RPM','90 RPM'])
   assert.equal(await evaluate(`!!document.querySelector('${future} ${goalButton(incline)}')`), false)
   await open('목표 저항'); await focusSelection(); assert.equal(await selected(),'8')
   await press('ArrowDown',40); assert.equal(await selected(),'9')

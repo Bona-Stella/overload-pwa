@@ -281,7 +281,7 @@ export class WorkoutSynchronizer {
       : error instanceof LocalStoreError || rejected ? 'CHECK' : recovering ? 'RECOVERING' : 'WAITING'
     const issue = authFailure ? '로그인 및 보안 상태를 확인한 뒤 다시 시도해 주세요.'
       : this.unconfirmed && rejected ? '운동이 서버에 저장됐는지 확인하지 못했어요. 기록은 이 기기에 남아 있어요.'
-      : recovering ? '서버 연결과 저장 결과를 자동으로 다시 확인하고 있어요.' : message
+      : recovering ? '저장 결과를 다시 확인하고 있어요.' : message
     this.access.status(status, issue, this.unconfirmed ?? latest, this.retryNotBefore, this.unconfirmed ? latest : undefined)
   }
   private async sendSnapshot() {

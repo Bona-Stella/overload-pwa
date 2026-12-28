@@ -598,6 +598,8 @@ async function workspaceBoundary(t, scenario) {
     assert.equal(await evaluate(`window.workoutAccess.reads===1 && document.querySelector('${confirm}').disabled`),true)
     await evaluate('window.workoutAccess.failRead()')
     await wait(() => evaluate(`document.querySelector('${screen}')?.textContent.includes('연결을 확인해 주세요.')`))
+    // The button accepts the next press from the following frame.
+    await evaluate('new Promise(requestAnimationFrame)')
     await evaluate(`{
       const node=document.querySelector('${screen}');
       window.workoutAccess.holdRetryRead=true;
@@ -990,12 +992,9 @@ async function workspaceBoundary(t, scenario) {
     assert.ok(await accessible('button', '실제 활동 시간 편집'))
     assert.match(await evaluate('document.querySelector(\'[aria-label="수행 정정"]\').textContent'), /자동으로 잰 시간 00:20:00.*자동 기록으로 복원/)
     assert.match(await evaluate('document.querySelector(".duration-wheels").textContent'), /30 초/)
-    assert.equal(await evaluate(`(() => {
-      const bpm = document.querySelector('button[aria-label="평균 심박수 (BPM)"]')
-      return bpm?.disabled && !bpm.textContent.includes('142')
-    })()`), true)
-    await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]').click()`)
-    assert.equal(await evaluate(`!!document.querySelector('${topDialog}')`), false)
+    assert.equal(await evaluate(`!!document.querySelector('button[aria-label="평균 심박수 (BPM)"]')`), false)
+    assert.match(await evaluate('document.querySelector(\'[aria-label="수행 정정"]\').textContent'), /평균 심박수정식 버전에서 제공/)
+    assert.doesNotMatch(await evaluate('document.querySelector(\'[aria-label="수행 정정"]\').textContent'), /142/)
     await evaluate(`document.querySelector('button[aria-label="실제 경사도 (%)"]').click()`)
     await clickInDialog('직접 입력')
     await editDecimal('3.125')

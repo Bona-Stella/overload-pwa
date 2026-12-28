@@ -103,7 +103,7 @@ try {
   const expired = await d.control('expire-session', { userId: a.userId }); assert(expired.expired > 0)
   await d.click('다시 조회', '.workout-online'); await waitFor(async () => (await count()) === 0 && (await d.text('body')).includes('로그인이 만료되거나 세션이 변경됐습니다'), 'expired boundary')
   assert.equal((await d.api('GET', '/api/v1/routines')).status, 401)
-  await d.click('로그인 상태 다시 확인'); await waitFor(() => d.evaluate('!!document.querySelector("#auth-email")'), 'expired login'); assert.equal(await count(), 0)
+  await d.click('로그인 상태 확인'); await waitFor(() => d.evaluate('!!document.querySelector("#auth-email")'), 'expired login'); assert.equal(await count(), 0)
   note('Real JDBC session expiry removes protected statistics and workspace, including after explicit recheck')
 } catch (error) {
   d.notes.push({ name: 'Lifecycle regression', result: 'FAIL', error: error.message }); throw error

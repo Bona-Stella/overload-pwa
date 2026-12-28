@@ -6,6 +6,7 @@ import { presetNumber } from '../workout-online/preset-schedule.ts'
 import type { PresetSchedule } from '../workout-online/preset-schedule.ts'
 import type { ReactNode } from 'react'
 import { Dialog } from '../../components/Dialog.tsx'
+import { DayChangeRows } from '../../components/common-ui/ValueRows.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { sameAssignments } from '../workout-online/routine-schedule.ts'
 import { useEffect, useRef, useState } from 'react'
@@ -91,12 +92,12 @@ export function ScheduleEditor({ state, routines, busy, savedReturning, readOnly
       ? <Button type="button" variant="primary" pending={busy} onClick={() => { if (preset.onReload) void leave(preset.onReload) }}>최신 일정 확인</Button>
       : <Button type="submit" variant="primary" disabled={!canSave} pending={busy}>일정 저장</Button>)}
     {confirm && canSubmit && <Dialog title="주간 일정 변경 확인" tone="info" onClose={() => setConfirm(false)}>
-      {!dirty && <p>모든 요일을 휴식으로 적용해요.</p>}<ul>{slots.map(({ slot, label, emptyLabel = '휴식' }) => {
+      {!dirty && <p>모든 요일을 휴식으로 적용해요.</p>}<DayChangeRows rows={slots.flatMap(({ slot, label, emptyLabel = '휴식' }) => {
       const before = state.assignments.find(a => a.dayOfWeek === slot)?.routineId
       const after = draft.find(a => a.dayOfWeek === slot)?.routineId
       const nameFor = (id?: string) => id ? (routines.find(r => r.id === id) ?? lockedSummaries.find(r => r.id === id))?.name ?? '사용할 수 없는 루틴' : emptyLabel
-      return before === after ? null : <li key={slot}>{label} · {nameFor(before)} → {nameFor(after)}</li>
-    })}</ul><div className="row"><Button type="button" variant="neutral" onClick={() => setConfirm(false)}>취소</Button><Button type="button" variant="primary" onClick={async () => {
+      return before === after ? [] : [{ id: String(slot), day: label, before: nameFor(before), after: nameFor(after) }]
+    })} /><div className="row"><Button type="button" variant="neutral" onClick={() => setConfirm(false)}>취소</Button><Button type="button" variant="primary" onClick={async () => {
       setConfirm(false)
       if (await onSave(draft) && navigationKey) { saved.current = true; navigateBack(onCancel) }
     }}>저장</Button></div></Dialog>}

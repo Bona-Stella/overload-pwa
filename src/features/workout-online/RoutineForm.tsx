@@ -18,6 +18,8 @@ import { newId } from '../../id.ts'
 import { TagPicker } from './TagPicker.tsx'
 import { cardioDescription, exerciseDescription } from './catalog-label.ts'
 import { CardioPlanFields } from './CardioPlanFields.tsx'
+import { DisclosureSummary } from '../../components/common-ui/DisclosureSummary.tsx'
+import { ValueRows } from '../../components/common-ui/ValueRows.tsx'
 import { ExerciseEditHeading } from './ExerciseEditHeading.tsx'
 import { CardioSearch } from './CardioSearch.tsx'
 import { cardioPlan, draftCardio, emptyCardio, selectCardio } from './cardio-draft.ts'
@@ -364,11 +366,11 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
           const changes = body.weightApprovals.map(approval => {
             const weight = weights.find(w => w.id === approval.placementId)
             const label = weight?.loadSemantics === 'ASSISTANCE' ? '보조 중량 ' : ''
-            return `${weight?.exerciseName ?? '웨이트 종목'} · ${label}${approval.nextApprovedWeightKg} kg`
+            return { id: approval.placementId, label: weight?.exerciseName ?? '웨이트 종목', value: `${label}${approval.nextApprovedWeightKg} kg` }
           })
           const request = body
           await confirm({ title: '새 중량을 승인할까요?',
-            description: <><p>루틴 변경사항도 함께 저장돼요.</p><ul>{changes.map((change, index) => <li key={request.weightApprovals[index].placementId}>{change}</li>)}</ul></>,
+            description: <><p>루틴 변경사항도 함께 저장돼요.</p><ValueRows rows={changes} /></>,
             confirmLabel: '승인하고 저장', onConfirm: () => persist(request),
           })
         } else {
@@ -492,7 +494,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         })}
         <Button onClick={addCardio}><AddLabel>유산소 종목 추가</AddLabel></Button>
         {editing && !temporarySave && <details className={editStyles.restore}>
-          <summary>제거한 종목 복원</summary>
+          <DisclosureSummary>제거한 종목 복원</DisclosureSummary>
           <div className="stack">
             <Button onClick={lookupRemoved}>복원 후보 조회</Button>
             {removed?.weightPlacements.filter(p => !weights.some(w => w.id === p.id || w.original?.id === p.id)).map(p => <Button key={p.id} onClick={() => setWeights(values => [...values, savedWeightDraft(p, true)])}>{p.exerciseName} 배치 복원</Button>)}

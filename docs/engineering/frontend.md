@@ -3442,3 +3442,14 @@ IndexedDB/ACK/writerEpoch/dataGeneration/타 기기 읽기 전용과 개발용 �
 전체 PWA 회귀는 `npm test`로 실행한다. 파일 수준 동시 실행을 두 개로 제한하고 기존 테스트 파일을 모두 실행한다. 공통 Preview·루틴·운동 피드백의 Chromium 테스트는 빌드된 검수 자산을 로컬에서 제공하므로 테스트마다 Vite 개발 서버에서 모듈을 다시 변환하지 않는다. 등급 시나리오만 다시 보려면 `node --test --test-name-pattern="common preview switches" tests/common-ui-preview.test.mjs`를 사용한다. `OVERLOAD_CAPTURE_COMMON_UI=1`은 세 너비의 검수 캡처를 `logs/common-ui-preview`에 저장한다.
 
 최종 `npm test`는 1,092건 모두 통과했다. 실패·취소·건너뜀은 0건이다. TypeScript, ESLint, 프로덕션 빌드 및 `git diff --check`도 통과했다. 기존 PostCSS `from` 옵션과 500kB 초과 번들 청크 경고가 남아 있다.
+
+**저장 상태·유산소 입력·중량 변경 창 정리 · 2026-12-28**
+
+[결정](../product/Overload_UI_Decision_Log_v0.9.md#compact-value-decision)과 [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#compact-value-visual)을 적용했다. 서버 계약과 로컬 저장 구조는 바꾸지 않았다.
+
+- 저장 상태 창은 [`save-status.ts`](../../src/features/workout-local/save-status.ts)의 `workoutSaveLocations`와 `saveMessages`가 정한 결과를 [`SaveStatus`](../../src/features/workout-flow/SaveStatus.tsx)로 표시한다. 상단의 짧은 상태는 기존 `workoutSaveStatus`를 쓴다.
+- 운동 중과 종료 후의 중량 승인은 [`ApprovalForm`](../../src/features/workout-flow/ApprovalForm.tsx)을 함께 쓴다. 종료 후 승인에서 중량을 비우면 입력을 요청한다.
+- 숫자 휠의 `tile`은 두 칸, `boxed`는 감싼 증감이다. 휠을 여는 대화상자는 칸 안에 그려지므로 칸의 버튼 규칙은 `[data-wheel-value]`로 한정한다.
+- [`DisclosureSummary`](../../src/components/common-ui/DisclosureSummary.tsx)를 자주 묻는 질문·추가 목표·제거한 종목 복원에, [`ValueRows`](../../src/components/common-ui/ValueRows.tsx)를 저장하지 못한 운동·루틴 승인·주간 일정 변경 확인에 적용했다.
+
+화면 Preview의 운동·루틴·기록·고객지원 88개 상황과 관련 단위·Chromium 검사를 확인했다. 320·390px에서 레이블이 한 줄로 들어간다. iPhone 실기기는 확인하지 않았다.

@@ -230,7 +230,7 @@ test('standard routine UI shows catalog search and optional equipment without pe
   assert.match(html,/aria-expanded="false"/);assert.match(html,/웨이트 종목 추가/);assert.doesNotMatch(html,/role="combobox"/)
   assert.doesNotMatch(html,/내 종목 생성|목록에 없는 내 종목|내 운동 종목/)
   const edit=render(RoutineForm,{routine,generation:scope.dataGeneration,exercises:bootstrap.exercises,manufacturers:[],busy:false,controller:{},onClose(){}})
-  assert.match(edit,/제조사 · 선택/);assert.match(edit,/부하 방식 · 선택/);assert.match(edit,/<details[^>]*><summary>제거한 종목 복원<\/summary>/)
+  assert.match(edit,/제조사 · 선택/);assert.match(edit,/부하 방식 · 선택/);assert.match(edit,/<details[^>]*><summary[^>]*><span>제거한 종목 복원<\/span>/)
 })
 
 test('closed completed sets display the recorded manufacturer rather than the current plan equipment',()=>{

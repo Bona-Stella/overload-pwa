@@ -32,7 +32,7 @@ import { ClosedWorkoutController, olderRecordVersion } from './closed-controller
 import type { ClosedDisplay, ClosedState } from './closed-controller.ts'
 import type { Manufacturer, Scope, Session } from './types.ts'
 import { WorkoutSummary } from '../workout-flow/WorkoutSummary.tsx'
-import { WeightWheelField } from '../workout-flow/WeightWheelFields.tsx'
+import { ApprovalForm } from '../workout-flow/ApprovalForm.tsx'
 import { summaryData } from './summary-data.ts'
 import { correctedRecordFields, recordChangeGroups } from './record-changes.ts'
 import { RecordChangeHistory } from './RecordChangeHistory.tsx'
@@ -288,7 +288,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
       <ReadError action={<RefreshButton appearance="retry" loading={state.busy} failure={state.changesIssue} onRefresh={refresh}/>}/></Card>}
     {status}
     {!summary && closedPendingApprovals(server).map(({ sessionExerciseId }) =>
-      <ClosedApproval key={sessionExerciseId} server={server} id={sessionExerciseId} controller={controller} disabled={disabled || correcting}/>)}
+      <ClosedApproval key={sessionExerciseId} server={server} id={sessionExerciseId} name={name(sessionExerciseId)} controller={controller} disabled={disabled || correcting}/>)}
   </WorkoutSummary>{accountReady&&dialogs}{accountReady&&toast}</>
 }
 function DeleteDialog({ server, controller, busy, issue, writable, resultPending, onClose, closePointerGuard }: { server: Session; controller: ClosedWorkoutController; busy: boolean; issue: string | null; writable: boolean; resultPending: boolean; onClose: () => void; closePointerGuard: RepeatPointerGuard }) {
@@ -308,12 +308,14 @@ function DeleteDialog({ server, controller, busy, issue, writable, resultPending
     </div>
   </Dialog>
 }
-function ClosedApproval({ server, id, controller, disabled }: { server: Session; id: string; controller: ClosedWorkoutController; disabled: boolean }) {
+function ClosedApproval({ server, id, name, controller, disabled }: { server: Session; id: string; name: string; controller: ClosedWorkoutController; disabled: boolean }) {
   const [weight, setWeight] = useState('')
+  const [issue, setIssue] = useState('')
   const weightLabel = server.loadSemanticsByExercise?.[id] === 'ASSISTANCE' ? '보조 중량' : '중량'
   const loadType = server.initialPlan.weightExercises.find(exercise => exercise.sessionExerciseId === id)?.loadType ?? null
   const [confirm, confirmation] = useConfirmation()
   const decide = async (keep: boolean) => {
+    if (!keep && !weight.trim()) { setIssue('중량을 입력해 주세요.'); return }
     const current = keep ? null : await controller.approvalContext(id, server.version)
     if (!keep && !current) return
     await confirm({
@@ -323,9 +325,9 @@ function ClosedApproval({ server, id, controller, disabled }: { server: Session;
       onConfirm: async () => { await controller.resolve(id, server.version, current ? { ...current, nextWeight: weight } : undefined) },
     })
   }
-  return <Card className={`${styles.approvalConfirmation} stack`}><h3>승인 확인 필요</h3><p>완료한 세트는 그대로 저장돼 있어요. 지금 선택해도 이전 기록과 그때의 평가는 바뀌지 않아요.</p>
-    <Button disabled={disabled} onClick={() => decide(true)}>종료 후 현재 {weightLabel} 유지</Button>
-    <WeightWheelField label={'지금 재승인할 ' + weightLabel} value={weight} disabled={disabled} onChange={setWeight} loadType={loadType} />
-    <Button disabled={disabled} onClick={() => decide(false)}>종료 후 명시 재승인</Button>{confirmation}
+  return <Card className={styles.approvalConfirmation}>
+    <ApprovalForm name={name} weightLabel={weightLabel} reason="지금 선택해도 이전 기록과 그때의 평가는 바뀌지 않아요."
+      value={weight} loadType={loadType} disabled={disabled} issue={issue} onChange={next => { setWeight(next); setIssue('') }} onDecide={keep => void decide(keep)} />
+    {confirmation}
   </Card>
 }

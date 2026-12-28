@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '../../components/common-ui/DisclosureSummary.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from '../../components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -102,7 +103,7 @@ export function SupportSettings({ onBack }: { onBack: () => void }) {
     {documentTitle && <Dialog title={documentTitle} onClose={() => setDocumentTitle(undefined)} className={styles.document}>
       <div className={styles.entries}>
         {documentTitle === '자주 묻는 질문' && supportFaq.map(entry => <details key={entry.title}>
-          <summary>{entry.title}</summary>
+          <DisclosureSummary>{entry.title}</DisclosureSummary>
           <p>{entry.text}</p>
         </details>)}
         {documentTitle === '사용법' && supportGuide.map(entry => <section key={entry.title}>

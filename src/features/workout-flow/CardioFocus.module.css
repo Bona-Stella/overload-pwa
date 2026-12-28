@@ -66,6 +66,11 @@
 }
 .recordedTime > span, .recordedTime small { font-size: 12px; color: var(--text-muted); }
 .recordedTime strong { display: grid; justify-items: end; color: var(--text-primary); font-size: 16px; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.laterRow { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 4px; min-height: 48px; padding-inline: 12px; border: 1px dashed var(--border-subtle); background: transparent; }
+.laterRow > :first-child { display: contents; }
+.laterRow > :last-child { margin-inline-start: auto; }
+/* Help opens as a line of its own below the row. */
+.laterRow [role='note'] { order: 1; margin-block-end: 10px; }
 .editTime { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
 .reviewActions { border-top: 1px solid var(--line); padding-top: 12px; }
 .reviewActions button { width: 100%; font-size: 13px; }

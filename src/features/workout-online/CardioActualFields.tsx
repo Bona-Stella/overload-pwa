@@ -1,6 +1,7 @@
 import { averageBpmEnabled } from "./average-bpm.ts"
 import type { ReactNode } from 'react'
 import { CardioNumberField } from './CardioNumberField.tsx'
+import { LaterCardioRow } from '../workout-flow/CardioValueRow.tsx'
 import { NumberWheel } from '../../components/NumberWheel.tsx'
 import numeric from '../../components/NumberWheel.module.css'
 import { actualAverageBpm, averageBpmBounds, calculatedSpeed, cardioMeasurementDraft, displayedCardioDistance, editCardioSpeed } from './cardio-measurement.ts'
@@ -21,10 +22,10 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
   const calculated = !original && motion && !draft.speed && draft.speedSource !== 'manual' ? calculatedSpeed(realDistance, activeMs) : ''
   const distanceCandidate = (!realDistance && draft.distanceSource !== 'manual' && initial?.distance) || ''
   const speedCandidate = (!draft.speed && draft.speedSource !== 'manual' && (calculated || initial?.speed)) || ''
-  const bpmCandidate = (averageBpmEnabled && !bpm && !bpmConfirmed && initial?.bpm) || ''
+  const bpmCandidate = (!bpm && !bpmConfirmed && initial?.bpm) || ''
   const distance = realDistance || distanceCandidate
   const speed = draft.speed || speedCandidate
-  const shownBpm = averageBpmEnabled ? bpm || bpmCandidate : ''
+  const shownBpm = bpm || bpmCandidate
   const distanceModified = draft.distanceSource === 'manual' && (!original || draft.distance === realDistance && draft.distance !== (original.distanceKm ?? ''))
   const speedModified = original ? draft.speed !== (original.measurement?.actualSpeedKmh ?? '') : draft.speedSource === 'manual'
   const bpmModified = bpm !== (original?.averageBpm == null ? '' : String(original.averageBpm))
@@ -46,27 +47,29 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
           onChange({ distance: next, distanceSource: 'manual' })
         }
       } : undefined} />}
-    {motion && <CardioNumberField field="speed" label="실제 평균 속도" actual value={speed}
-      valueState={speedCandidate ? 'initial' : speedModified && (speed || original) ? 'modified' : speed ? 'confirmed' : 'empty'}
-      onChange={!disabled && onChange ? next => {
-        const edit = editCardioSpeed(draft, next)
-        onChange(original && next === (original.measurement?.actualSpeedKmh ?? '') ? { ...edit, speedSource: undefined } : edit)
-      } : undefined} />}
-    <div className={numeric.field}>
-      <span>평균 심박수{averageBpmEnabled ? " · 선택" : ""}</span>
-      <NumberWheel label="평균 심박수 (BPM)" value={shownBpm} unit="BPM" start={String(averageBpmBounds.min)} hideSteps showEmptyUnit
-        displayValue={shownBpm || '—'} valueState={bpmCandidate ? 'initial' : bpmModified ? 'modified' : shownBpm ? 'confirmed' : 'empty'}
-        preview={!averageBpmEnabled || disabled || !onBpm} disabled={!averageBpmEnabled || disabled || !onBpm}
-        wheelSeed={String(Math.min(averageBpmBounds.max, Math.max(averageBpmBounds.min, Number(shownBpm) || 0)))}
-        adjust={(current, direction) => {
-          const next = Number(current) + direction
-          return next >= averageBpmBounds.min && next <= averageBpmBounds.max ? String(next) : null
-        }} validate={next => String(actualAverageBpm(next) ?? '')} onChange={next => { if (averageBpmEnabled) onBpm?.(next) }} />
-      {!averageBpmEnabled && <small className={styles.note}>정식 서비스에서 제공할 예정이에요.</small>}
+    <div className={styles.tiles}>
+      {motion && <CardioNumberField field="speed" label="실제 평균 속도" actual value={speed}
+        valueState={speedCandidate ? 'initial' : speedModified && (speed || original) ? 'modified' : speed ? 'confirmed' : 'empty'}
+        onChange={!disabled && onChange ? next => {
+          const edit = editCardioSpeed(draft, next)
+          onChange(original && next === (original.measurement?.actualSpeedKmh ?? '') ? { ...edit, speedSource: undefined } : edit)
+        } : undefined} />}
+      {incline && <CardioNumberField field="incline" label="실제 경사도" value={inclineValue} actual
+        valueState={inclineModified ? 'modified' : inclineValue ? 'confirmed' : 'empty'}
+        onChange={!disabled && onChange ? incline => onChange({ incline }) : undefined} />}
+      {averageBpmEnabled && <div className={numeric.tile}>
+        <span>평균 심박수 · 선택</span>
+        <NumberWheel tile label="평균 심박수 (BPM)" value={shownBpm} unit="BPM" start={String(averageBpmBounds.min)} hideSteps showEmptyUnit
+          displayValue={shownBpm || '—'} valueState={bpmCandidate ? 'initial' : bpmModified ? 'modified' : shownBpm ? 'confirmed' : 'empty'}
+          preview={disabled || !onBpm} disabled={disabled || !onBpm}
+          wheelSeed={String(Math.min(averageBpmBounds.max, Math.max(averageBpmBounds.min, Number(shownBpm) || 0)))}
+          adjust={(current, direction) => {
+            const next = Number(current) + direction
+            return next >= averageBpmBounds.min && next <= averageBpmBounds.max ? String(next) : null
+          }} validate={next => String(actualAverageBpm(next) ?? '')} onChange={next => onBpm?.(next)} />
+      </div>}
     </div>
-    {incline && <CardioNumberField field="incline" label="실제 경사도" value={inclineValue} actual
-      valueState={inclineModified ? 'modified' : inclineValue ? 'confirmed' : 'empty'}
-      onChange={!disabled && onChange ? incline => onChange({ incline }) : undefined} />}
+    {!averageBpmEnabled && <LaterCardioRow label="평균 심박수" />}
     {calculated && <small className={styles.note}>평균 속도는 거리와 시간으로 자동 계산해요.</small>}
   </div>
 }

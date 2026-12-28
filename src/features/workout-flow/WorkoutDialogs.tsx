@@ -15,6 +15,8 @@ import { weightDraft } from '../workout-online/validation.ts'
 import { approvalStep } from '../workout-online/approval-weight.ts'
 import type { CardioActivity, CardioPlan, StandardExercise } from '../workout-online/types.ts'
 import { KgWheel } from './WeightFocus.tsx'
+import { FootNote } from './SaveStatus.tsx'
+import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import type { WeightFocusData } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import editStyles from '../workout-online/RoutineEdit.module.css'
@@ -45,19 +47,19 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
   return <Dialog title={label + ' 변경'} onClose={onClose}>
     <div className="stack">
       {saveIssue}
-      <p>현재 승인 {label} {weight.approved === null ? '없음' : weight.approved + ' kg'}</p>
-      <KgWheel label={'변경 ' + label} required prominent valueState={confirmed ? 'confirmed' : 'initial'}
+      <p className={styles.approvedWeight}><span>현재 승인 {label}</span> <strong>{weight.approved === null ? '없음' : weight.approved + ' kg'}</strong></p>
+      <KgWheel label={'변경 ' + label} required boxed="large" valueState={confirmed ? 'confirmed' : 'initial'}
         step={approvalStep(weight.loadType) === '2.5' ? 2.5 : 1} value={value}
         onChange={next => { setValue(next); setConfirmed(true); setIssue('') }} />
-      <fieldset className="stack online-fieldset">
-        <legend>변경 방식</legend>
-        <label className="radio-option"><input type="radio" name="weight-mode" checked={mode === 'today'} onChange={() => setMode('today')} />
-          <span><b>오늘만 변경</b><small>이번 운동에만 적용하고 기준 기록에는 넣지 않아요.</small></span></label>
-        <label className="radio-option"><input type="radio" name="weight-mode" disabled={!progressionAllowed}
-          checked={mode === 'progression'} onChange={() => setMode('progression')} />
-          <span><b>진행 {label} 변경</b><small>{progressionAllowed ? progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연해요.' : '원래 루틴에 있던 운동에서만 사용할 수 있어요.'}</small></span></label>
-      </fieldset>
-      <p className="muted small">완료한 세트는 그대로예요.</p>
+      <div className={styles.weightMode}>
+        <div className={segmented.segment} role="group" aria-label="변경 방식">
+          <Button aria-pressed={mode === 'today'} onClick={() => setMode('today')}>오늘만 변경</Button>
+          <Button aria-pressed={mode === 'progression'} disabled={!progressionAllowed} onClick={() => setMode('progression')}>진행 {label} 변경</Button>
+        </div>
+        <p role="status">{mode === 'today' ? '이번 운동에만 적용하고 기준 기록에는 넣지 않아요.' : progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연해요.'}</p>
+        {!progressionAllowed && <p>진행 {label} 변경은 원래 루틴에 있던 운동에서만 사용할 수 있어요.</p>}
+      </div>
+      <FootNote>완료한 세트는 그대로예요.</FootNote>
       {issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" onClick={() => {
         try { onSave(weightDraft(value), mode) }

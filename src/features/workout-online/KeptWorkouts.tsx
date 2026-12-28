@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Dialog } from '../../components/Dialog.tsx'
 import { durationLabel } from '../../components/duration.ts'
 import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
+import { ValueRows } from '../../components/common-ui/ValueRows.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { recordTime } from '../../components/record-time.ts'
@@ -17,10 +18,10 @@ function records(workout: LocalWorkout, definitions: StandardExercise[]) {
     const { kg, additionalKg, reps, loadType } = resultView(set)
     const load = loadType === 'BODYWEIGHT' ? '맨몸' + (Number(additionalKg) ? ` + ${additionalKg}kg` : '')
       : (loadSemanticsByExercise?.[set.sessionExerciseId] === 'ASSISTANCE' ? '보조 중량 ' : '') + kg + 'kg'
-    return { id: set.id, text: `${name(set.sessionExerciseId)} ${set.ordinal}세트 · ${load} × ${reps}회` }
+    return { id: set.id, label: `${name(set.sessionExerciseId)} ${set.ordinal}세트`, value: `${load} × ${reps}회` }
   })
   const cardio = snapshot.cardioResults.flatMap(record => record.status === 'COMPLETED'
-    ? [{ id: record.id, text: `${name(record.sessionActivityId)} · ${durationLabel(record.result.activeMs)}` }] : [])
+    ? [{ id: record.id, label: name(record.sessionActivityId), value: durationLabel(record.result.activeMs) }] : [])
   return [...sets, ...cardio]
 }
 
@@ -54,7 +55,7 @@ export function KeptWorkouts({ store, scope, workouts, definitions, onChanged }:
           return <Card className="stack" key={kept.key.join(':')} data-kept-workout>
             <h3>{workout?.initialPlan.routineName ?? '내용을 읽을 수 없는 기록'}</h3>
             {workout && <p className="muted small">{recordTime(workout.startedAt, Intl.DateTimeFormat().resolvedOptions().timeZone, '')}</p>}
-            {rows.length > 0 ? <ul>{rows.map(row => <li key={row.id}>{row.text}</li>)}</ul>
+            {rows.length > 0 ? <ValueRows rows={rows} />
               : workout && <p className="muted">완료한 세트가 없어요.</p>}
             <Button variant="destructive" onClick={() => void remove(kept)}>이 기기에서 지우기</Button>
           </Card>

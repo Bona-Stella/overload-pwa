@@ -20,7 +20,6 @@
 .inquiry { display: grid; gap: 12px; min-width: 0; text-align: start; }
 .inquiry p { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .inquiry :global(.notice) { margin: 0; }
-.inquiry textarea { resize: vertical; }
 .count { margin-top: -8px !important; color: var(--text-muted); font-size: 12px; text-align: end; font-variant-numeric: tabular-nums; }
 .attachment { display: grid; gap: 4px; min-width: 0; }
 .attachmentHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

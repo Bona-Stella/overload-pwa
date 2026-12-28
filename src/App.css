@@ -41,9 +41,6 @@ dialog[open][data-edit-keyboard] {
   max-height: max(0px, calc(var(--editor-viewport-height, 100dvh) - 24px));
 }
 dialog > .section-heading { margin-bottom: 22px; }
-.radio-option { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
-.radio-option input { width: 24px; height: 24px; min-height: 24px; accent-color: var(--blue); flex-shrink: 0; }
-.radio-option small { display: block; color: #b1bdcf; margin-top: 5px; }
 @media (min-width: 700px) { .app-shell { border-left: 1px solid #29303b; border-right: 1px solid #29303b; } }
 @media (max-width: 374px) { .page { padding-left: 14px; padding-right: 14px; } .card { padding: 16px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

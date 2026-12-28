@@ -261,7 +261,9 @@ async function workoutCases() {
   const cardioResponse = (distanceKm, actualSpeedKmh, averageBpm) => ({ key }) =>
     ({ key, previous: { distanceKm, actualSpeedKmh, averageBpm } })
   const cardioFields = () => [button('실제 거리 수정')?.previousElementSibling.textContent,
-    button('실제 평균 속도 (km/h)')?.textContent, button('평균 심박수 (BPM)')?.textContent]
+    button('실제 평균 속도 (km/h)')?.textContent,
+    [...document.querySelectorAll('span')].find(label => label.textContent === '평균 심박수' && label.closest('[data-swipe-current]'))?.nextElementSibling.textContent]
+  const later = '정식 버전에서 제공'
   const cardioTrace = trace(() => reviewVisible() ? cardioFields() : null)
   footerButton('유산소 완료').click()
   await until(() => local.timers[local.currentExerciseId]?.reviewing, 'durable cardio stop')
@@ -269,15 +271,15 @@ async function workoutCases() {
   const measured = structuredClone(local.timers[cardioId])
   await until(reviewVisible, 'editable cardio review before history')
   check('pending cardio lookup opens the review with measured time and optional values blank',
-    [cardioFields(), document.querySelector('footer').inert], [['—', '—', '— BPM'], false])
+    [cardioFields(), document.querySelector('footer').inert], [['— km', '— km/h', later], false])
   cardio.requests[0].answer(cardioResponse('2.5', '6', 140))
   await tick()
-  check('late history leaves the open cardio review alone', cardioTrace(), [null, ['—', '—', '— BPM']])
+  check('late history leaves the open cardio review alone', cardioTrace(), [null, ['— km', '— km/h', later]])
   await controller.change(w => { w.timers[cardioId].reviewing = false })
   await until(() => !!footerButton('유산소 완료'), 'cardio review cancelled')
   footerButton('유산소 완료').click()
   await until(() => cardioFields()[0]?.includes('2.5'), 'cardio reference')
-  const initial = ['2.5 km', '6.0 km/h', '— BPM']
+  const initial = ['2.5 km', '6.0 km/h', later]
   check('opening a new review uses the available history without adding to measured time', local.timers[cardioId], { ...measured, reviewing: false })
   render(4)
   check('cardio distance and speed keep the published candidates while heart rate stays disabled',
@@ -287,13 +289,13 @@ async function workoutCases() {
   cardio.requests.at(-1).answer(cardioResponse('4', '8', 150))
   await tick()
   check('late cardio reference leaves the open candidates and confirmed fields intact',
-    [cardioFields(), button('실제 경사도 (%)')?.textContent], [['2.5 km', '6.0 km/h', '— BPM'], '0.0 %'])
+    [cardioFields(), button('실제 경사도 (%)')?.textContent], [['2.5 km', '6.0 km/h', later], '0.0 %'])
   const cancelReview = [...document.querySelectorAll('[data-swipe-current] button')].find(button => button.textContent === '완료 취소 · 일시정지로 돌아가기')
   cancelReview.click()
   await until(() => !reviewVisible() && !!footerButton('유산소 완료'), 'cancel completed review')
   footerButton('유산소 완료').click()
   await until(() => cardioFields()[0]?.includes('4.0'), 'review with latest reference')
-  check('confirming again uses the latest valid candidates and keeps heart rate empty', cardioFields(), ['4.0 km', '8.0 km/h', '— BPM'])
+  check('confirming again uses the latest valid candidates and keeps heart rate empty', cardioFields(), ['4.0 km', '8.0 km/h', later])
   footerButton('유산소 기록 확정').click()
   await until(() => local.snapshot.cardioResults.length === 1, 'cardio completion')
   const actual = local.snapshot.cardioResults[0].result
@@ -305,9 +307,9 @@ async function workoutCases() {
   check('the outgoing snapshot uses the same completed cardio values',
     JSON.parse(completed.pendingSnapshot.requestJson).snapshot.cardioResults[0].result, actual)
   for (const [caseName, finishRead, expected] of [
-    ['partial cardio record', request => request.answer(cardioResponse(null, null, 148)), ['—', '—', '— BPM']],
-    ['no cardio record', request => request.answer(({ key }) => ({ key, previous: null })), ['—', '—', '— BPM']],
-    ['failed cardio lookup', request => request.reject(Object.assign(Error('unavailable'), { status: 503 })), ['—', '—', '— BPM']],
+    ['partial cardio record', request => request.answer(cardioResponse(null, null, 148)), ['— km', '— km/h', later]],
+    ['no cardio record', request => request.answer(({ key }) => ({ key, previous: null })), ['— km', '— km/h', later]],
+    ['failed cardio lookup', request => request.reject(Object.assign(Error('unavailable'), { status: 503 })), ['— km', '— km/h', later]],
   ]) {
     const requestIndex = cardio.requests.length
     await controller.change((w, at) => {
@@ -556,8 +558,7 @@ async function cardioGoalHelpCase() {
   const rootNode = document.querySelector('#root')
   flushSync(() => root.render(<CardioPlanFields value={draft} onChange={() => {}} />))
   check('cadence precedes the disabled target heart rate',
-    [...rootNode.querySelectorAll('fieldset legend')].map(legend => legend.textContent.trim().split(' · ')[0]),
-    ['목표 케이던스(범위)', '목표 심박수(범위)'])
+    rootNode.textContent.indexOf('목표 케이던스') < rootNode.textContent.indexOf('목표 심박수'), true)
   const help = rootNode.querySelector('button[aria-label="목표 심박수 도움말"]')
   if (averageBpmEnabled) {
     check('the privacy message is absent when average BPM is enabled', help === null, true)
@@ -567,12 +568,12 @@ async function cardioGoalHelpCase() {
   const popover = await until(() => document.getElementById(help.getAttribute('aria-controls')), 'target heart rate help')
   const { left, right, top, bottom } = popover.getBoundingClientRect()
   const title = help.getBoundingClientRect()
-  const range = help.closest('fieldset').querySelector('legend').nextElementSibling.getBoundingClientRect()
+  const row = help.parentElement.closest('div').getBoundingClientRect()
   check('the shared help opens with the privacy message inside the mobile viewport',
     [popover.textContent.trim(), left >= 0 && right <= innerWidth],
     ['정식 버전 출시 전까지는 개인정보 보호를 위해 심박수 관련 기능을 비활성화하고 있어요.', true])
-  check('heart rate help stays between the title and the minimum and maximum fields',
-    [top >= title.bottom - 1, bottom <= range.top + 1], [true, true])
+  check('heart rate help opens below the title inside the same row',
+    [top >= title.bottom - 1, bottom <= row.bottom + 1], [true, true])
   help.click()
   await until(() => !document.getElementById(help.getAttribute('aria-controls')), 'closed help')
   check('closing help restores the original goal fields', help.getAttribute('aria-expanded'), 'false')
