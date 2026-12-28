@@ -61,11 +61,6 @@ export async function runHomePolish(d){
     await wait(()=>evaluate(`document.querySelector('[aria-label="오늘의 루틴"] h2').textContent===${JSON.stringify(routine.name)}`),'existing plan choice')
     assert.equal(await evaluate(`document.querySelectorAll('[aria-label="오늘의 루틴"] h3').length`),2)
   }
-  await send('Page.navigate',{url:'http://127.0.0.1:3000/__review/wireframe'})
-  await wait(()=>evaluate(`!!document.querySelector('.v12-home-card')`),'official HTML')
-  assert.equal(await evaluate(`document.querySelectorAll('.v12-home-card .v9-card-separator').length`),2)
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.v12-achievement')).gap`),'5px')
-  assert.equal(await evaluate(`document.querySelector('.v12-achievement img').getAttribute('src')`),'assets/exercise-icons/Overload_Weight_Badge_OnePlate.svg')
   assert.deepEqual(await get('/api/v1/routines'),routines);for(const r of details)assert.deepEqual(await get('/api/v1/routines/'+r.id),r)
   assert.deepEqual(await get(schedulePath),schedule);assert.deepEqual(await get('/api/v1/workout-sessions/active'),active)
   for(const record of baseline)assert.equal(hash(await get('/api/v1/workout-sessions/'+record.id)),record.hash)

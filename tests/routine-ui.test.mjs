@@ -885,8 +885,19 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`document.querySelectorAll('[role="listbox"][aria-label="루틴 태그"] [role="option"]').length`),11)
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('[role="listbox"][aria-label="루틴 태그"]')).overscrollBehaviorY`),'contain')
     await verifyScrollBoundary('[role="listbox"][aria-label="루틴 태그"]')
-    const officialTags=JSON.parse((await readFile(resolve('docs/product/Overload_UI_Baseline_Wireframe_v0.9.html'),'utf8')).match(/const routineTagDescriptions=(\[.*\]);/)[1])
-    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[role="listbox"][aria-label="루틴 태그"] [role="option"]')).slice(1).map(b=>[b.querySelector('strong').textContent,b.querySelector('small').textContent])`),officialTags,'tag descriptions reuse the official metadata verbatim')
+    const officialTags = [
+      ['PUSH', '가슴·어깨·삼두 중심의 밀기 운동'],
+      ['PULL', '등·이두 중심의 당기기 운동'],
+      ['LEGS', '다리 근육을 집중적으로 훈련하는 루틴'],
+      ['FRONT', '신체 전면 근육 중심'],
+      ['BACK', '신체 후면 근육 중심'],
+      ['FULL', '상체와 하체를 고르게 구성하는 전신 루틴'],
+      ['UPPER', '상·하체 분할에서 상체 전반을 담당'],
+      ['LOWER', '상·하체 분할에서 하체 전반을 담당'],
+      ['CARDIO', '유산소 운동 중심'],
+      ['MIXED', '특정 부위나 분할에 얽매이지 않은 자유 구성'],
+    ]
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[role="listbox"][aria-label="루틴 태그"] [role="option"]')).slice(1).map(b=>[b.querySelector('strong').textContent,b.querySelector('small').textContent])`),officialTags,'every tag shows its description')
     await verifyLayout('routine-edit-tags-393',393);await verifyLayout('routine-edit-tags-320',320)
     await evaluate(`document.querySelector('h2').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`)
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="루틴 태그"]').getAttribute('aria-expanded')`),'false')

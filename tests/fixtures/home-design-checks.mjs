@@ -39,13 +39,6 @@ export async function runHomeDesign(d) {
   }
   await screenshot('react-home-393'); await screenshot('react-today-393','[aria-label="오늘의 루틴"]'); await screenshot('react-week-393','[aria-label="이번 주 일정"]')
   passed.push('Real InitialPlan achievement counts, compact single-line records, 36px header, 56px chooser and compact week verified at 393px')
-  await send('Page.navigate',{url:'http://127.0.0.1:3000/__review/wireframe'})
-  await wait(()=>evaluate(`!!document.querySelector('.v9-home-head')`),'official wireframe')
-  await evaluate(`(()=>{const s=document.createElement('style');s.textContent='.head,.notes,.footer,.topnote{display:none!important}body{padding:0}.layout{display:block;margin:0;width:393px}.phone{width:393px;max-width:none;border:0;border-radius:0;box-shadow:none}';document.head.append(s)})()`)
-  const reference=await geometry({header:'.v9-home-head',today:'.v9-featured-card',start:'.v9-external-cta .btn',chooser:'.v9-external-switch .v9-routine-select',week:'#viewer>.wire:not(.v9-featured-card)',tabs:'.nav'})
-  await screenshot('official-wireframe-393')
-  await writeFile(resolve(directory,'layout-comparison.json'),JSON.stringify({referenceFile:'docs/product/Overload_UI_Baseline_Wireframe_v0.9.html',viewportWidth:393,normalization:'Only external presentation chrome hidden; phone width set to 393. Inner HTML/style unchanged.',actual,reference,recordCards:cards,notes:['Onyx palette from Visual Theme Spec replaces neutral wireframe colors.','Real mixed routine has a longer title and different rows than HTML PUSH sample.','Actual future schedule reservation and management action add a compact footer.','Recent 3 real records use the user-approved compact cards with InitialPlan achievement counts.','Real app tabs are fixed; wireframe tabs are in document flow.']},null,2))
-  passed.push('Official HTML and React captured at identical 393px content width, with measured layout comparison')
   await send('Page.navigate',{url:'http://127.0.0.1:3000/'})
   await wait(()=>evaluate(`!!document.querySelector('[aria-label="오늘의 루틴"]')`),'persisted authenticated session')
   const weekBeforeOpen = (await geometry({ week: selectors.week })).week.y

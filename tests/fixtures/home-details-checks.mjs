@@ -49,11 +49,7 @@ export async function runHomeDetails(d){
   await screenshot('home-off-393');await screenshot('header-off-393','[aria-label="홈"] header')
   await send('Emulation.setDeviceMetricsOverride',{width:320,height:740,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth<=320'),true);await screenshot('home-320')
   await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true})
-  await send('Page.navigate',{url:'http://127.0.0.1:3000/__review/wireframe'});await wait(()=>evaluate(`!!document.querySelector('.v12-brand')`),'updated official HTML')
-  await evaluate(`(()=>{const s=document.createElement('style');s.textContent='.head,.notes,.footer,.topnote{display:none!important}body{padding:0}.layout{display:block;margin:0;width:393px}.phone{width:393px;max-width:none;border:0;border-radius:0;box-shadow:none}';document.head.append(s)})()`);await screenshot('official-home-on-393')
-  await evaluate(`state.deloadAnalysisOn=false;draw()`);await screenshot('official-home-off-393')
   passed.push('Real home: official unmodified moon hashes, ON/OFF, larger typography, actual date, auto-collapse, 393/320 overflow and actual filtered achievements verified')
-  passed.push('Official home HTML ON/OFF captured at the same 393px width; other screen flows retained')
   await send('Page.navigate',{url:'http://127.0.0.1:3000/'});await ready();if(!existing)await choose()
   if(!existing){
     let testId=null

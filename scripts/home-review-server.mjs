@@ -30,9 +30,6 @@ const server = await createServer({ configFile: false, envDir: false, plugins: [
       if (!res.destroyed && !res.headersSent) { res.writeHead(502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ code: 'REVIEW_BACKEND_UNAVAILABLE' })) }
     })
   })
-  vite.middlewares.use('/__review/wireframe', (_req, res) => {
-    void readFile('docs/product/Overload_UI_Baseline_Wireframe_v0.9.html','utf8').then(html => { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html.replace('<head>','<head><base href="/docs/product/">')) })
-  })
   vite.middlewares.use('/__home_review', (_req, res) => {
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store')
     res.end(JSON.stringify({ runId, pid: process.pid, backendOrigin: evidence.backendOrigin, origins, mode: 'development-design-review' }))

@@ -277,11 +277,9 @@ export const releaseHistory: { version: string; date: string; notes: ReleaseNote
       '새 루틴을 저장하면 현재 조회 중인 일정에 배정할지 알려 드려요.',
     ] },
   ] },
-  // WORK13-PHASE-B-MULTIWINDOW-UPDATE.md
   { version: '0.9.8', date: '2026-12-14', notes: [
     { title: '기능 개선', items: ['다른 OVERLOAD 창의 운동과 저장 상태를 확인한 뒤 열린 창을 함께 업데이트할 수 있어요.'] },
   ] },
-  // WORK12-PHASE-B-SUPPORT-INFO.md
   { version: '0.9.7', date: '2026-12-14', notes: [
     { title: '기능 개선', items: ['고객지원 이메일을 문의 목록의 마지막 행에 배치하고, 문의 유형별로 아이콘을 구분했어요.'] },
   ] },
@@ -295,20 +293,16 @@ export const releaseHistory: { version: string; date: string; notes: ReleaseNote
   { version: '0.9.4', date: '2026-12-14', notes: [
     { title: '주요 변경사항', items: ['설정의 고객지원에서 자주 묻는 질문, 사용법, 공지사항과 업데이트 내역을 확인할 수 있어요. 이메일 문의는 준비 중이에요.'] },
   ] },
-  // WORK10-PHASE-B-WEEKLY-SCHEDULE-DRAG.md
   { version: '0.9.3', date: '2026-12-14', notes: [
     { title: '주요 변경사항', items: ['주간 일정의 날짜 칸을 길게 눌러 끌면 일반 일정의 요일이나 디로딩 기간의 날짜 배정을 바꿀 수 있어요.'] },
     { title: '기능 개선', items: ['일정을 바꿔도 교환 전에 시작한 운동과 완료 기록의 원래 계획이 유지돼요.'] },
   ] },
-  // WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md
   { version: '0.9.2', date: '2026-12-13', notes: [
     { title: '버그 수정', items: ['검수 앱이 시작될 때 오류 진단 기능이 초기화되지 않던 문제를 고쳤어요.'] },
   ] },
-  // WORK11-PHASE-B-OBSERVABILITY.md
   { version: '0.9.1', date: '2026-12-13', notes: [
     { title: '기능 개선', items: ['앱 시작·화면 표시·운동 저장 중 발생한 오류의 원인을 확인할 수 있도록 오류 진단을 개선했어요.'] },
   ] },
-  // WORK09-CLOSEOUT.md
   { version: '0.9.0', date: '2026-12-13', notes: [
     { title: '주요 변경사항', items: ['설정에서 디로딩 추천 분석과 웨이트·유산소 적용 기준, 기간을 확인할 수 있어요.'] },
     { title: '기능 개선', items: ['디로딩 설정을 열고 닫는 동작과 슬라이더 조작을 개선했어요.'] },

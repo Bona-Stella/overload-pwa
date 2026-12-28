@@ -2,23 +2,6 @@
 
 공통 검수 로그와 V1 운영 연계의 기준이다. 서버·게이트웨이·브라우저의 실제 처리 경계를 기록하고 기존 업무 API와 운동 저장 계약을 적용한다.
 
-## WORK 11 진행 상태
-
-**2026-12-14 KST · WORK 11 기술 구현 COMPLETE.** [최종 기술 마감 및 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
-
-| 단계 | 상태 | 근거 |
-|---|---|---|
-| Phase A · 관측성 조사 | COMPLETE | [조사 및 발견 사항](reports/WORK11-PHASE-A-OBSERVABILITY-AUDIT.md) |
-| Phase B · 구조화 로그 및 장애 추적 기반 | COMPLETE | [구현과 검증](reports/WORK11-PHASE-B-OBSERVABILITY.md) · [R01 라이브러리 검토](reports/WORK11-PHASE-B-R01-LIBRARY-ADOPTION-REVIEW.md) · [R02 표준 라이브러리 적용](reports/WORK11-PHASE-B-R02-LIBRARY-ADOPTION.md) |
-| Phase C · 실제 장애 추적과 수집 검증 | COMPLETE | [최종 추적 보고서](reports/WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md) |
-| Phase C-R01 · 브라우저 진단 배포 | COMPLETE · HIGH RESOLVED | [공통 v0.9.2 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md) |
-| Phase C 후속 · React 및 Worker 장애 검증 | COMPLETE | [격리 Chromium 판정](reports/WORK11-TECHNICAL-CLOSEOUT.md#격리-chromium-판정) |
-| API Docs · 감사 및 보완 | COMPLETE | [제품 HTTP 경로 114/114 및 루프백 관리 경로](../../../overload-server/docs/api/README.md) |
-| Phase D-R01 · 오류 안내와 운동 복구 | IMPLEMENTATION COMPLETE | [구현 및 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증) |
-| Phase D-R02 · 오류 안내 Preview | IMPLEMENTED | [오류 안내 Preview](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md) |
-
-사용자 시각 검수는 **UI PREVIEW REVIEW — DEFERRED**, iPhone Safari·설치형 PWA는 **PENDING — DEVICE VALIDATION**, Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**이다. 과거 서버 중단 원인은 **UNKNOWN**이다. 다음 작업은 WORK 10의 주간 일정 드래그 및 날짜 스와핑이며, 이후 WORK 12에서 설정의 고객지원 및 정보 영역을 다룬다. [후속 검수](reports/WORK11-TECHNICAL-CLOSEOUT.md#후속-검수) · [다음 작업](reports/WORK11-TECHNICAL-CLOSEOUT.md#다음-작업)
-
 ## 구조화 기록
 
 Backend는 SLF4J·Logback과 Spring Boot 4.1의 `StructuredLogFormatter`를 사용한다. 공통 검수의 접근·업무·진단 logger만 INFO로 활성화한다. 일반 프레임워크 경고는 고정 이벤트, logger·예외 클래스와 사용 가능한 Request ID만 출력한다. 프록시와 실행기는 유한 큐를 사용해 JSONL을 기록한다. 구조화 레코드는 한 줄이고 UTF-8을 사용한다. [Spring Boot 로깅](https://docs.spring.io/spring-boot/4.1/reference/features/logging.html)
@@ -67,7 +50,7 @@ Servlet 진입 전에 거부된 HTTP/TLS는 앞단에서 확인한다. Security�
 
 브라우저 큐는 탭별 `sessionStorage`를 사용하며 기존 운동 IndexedDB와 수명이 분리된다. 24시간·100건·128KiB, 8건씩, 동시 전송 1개, 실패당 최대 5회, 요청 5초 및 5초 기반 지수 backoff, 429 최대 300초 반영, 30초 중복 억제 정책이다. 계정 변경 및 확인된 운동 초기화에서 큐를 비운다. 저장 공간/전송 실패 시 유한 메모리 큐 또는 폐기가 가능하며 업무 요청을 기다리게 하지 않는다. JavaScript가 실행되지 않으면 이 큐를 사용할 수 없다. Worker의 진단 메시지는 best effort다. 운영에서 Source Map을 사용하면 해당 릴리스의 private artifact에 따로 보관한다.
 
-Phase C에서 공통 검수 v0.9.1의 전용 브라우저 진입점에 초기화가 빠져 있음을 확인했다. C-R01에서 공통 v0.9.2를 적용했고, PC·LAN Chromium의 실제 오류가 Spring 수집 로그에 해당 진단 ID와 함께 남는 것을 확인했다. 부재를 조사할 때는 서버 수신 상태와 브라우저 진입점 및 실제 전송을 함께 확인한다. [C-R01 배포 증거](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md)
+브라우저 진단이 보이지 않으면 서버 수신 상태, 브라우저 진입점의 초기화, 실제 전송을 함께 확인한다.
 
 ## 사용자용 오류 상세
 
@@ -94,7 +77,7 @@ HTTP 완료 집계는 서버 응답 처리의 관측이다. 실제 네트워크 
 
 ## 저장 경로와 보존
 
-`logs/common-review/observability/`는 공통 검수에서 실제 수집할 신규 경로다. 기존 gateway.jsonl, TLS·카탈로그·기동 로그는 별도의 과거 근거다.
+`logs/common-review/observability/`는 공통 검수에서 실제 수집할 신규 경로다.
 
 | 디렉터리 / 출처 | 적용 정책 |
 | --- | --- |

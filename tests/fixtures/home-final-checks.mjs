@@ -95,10 +95,6 @@ export async function runHomeFinal(d){
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('[aria-label="홈"] header').firstElementChild).fontWeight`),'700')
   assert.equal(await evaluate(`!!document.querySelector('[data-review-sample] b')`),false)
   await screenshot('header-off-393','[aria-label="홈"] header')
-  await send('Page.navigate',{url:'http://127.0.0.1:3000/__review/wireframe'});await wait(()=>evaluate(`!!document.querySelector('.v12-brand')`),'official HTML')
-  await evaluate(`state.homeTags=['PUSH','PULL',null,'PUSH','PULL','LEGS',null];draw()`)
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.v9-week-trunc')].map(e=>e.textContent)`),['PUSH','PULL','휴식','PUSH','PULL','LEGS','휴식'])
-  await screenshot('html-tags-fixture-393','.v9-week')
   assert.deepEqual(await checked('GET','/api/v1/routines'),list)
   for(const r of routineDetails)assert.deepEqual(await checked('GET','/api/v1/routines/'+r.id),r)
   assert.deepEqual(await checked('GET',schedulePath),schedule)
@@ -107,7 +103,6 @@ export async function runHomeFinal(d){
   passed.push('Retained real API mixed running session: frozen plan 2 weight + 1 treadmill, current actual 2/2 + 1/1, complete')
   passed.push('18px/700/0.06em brand ON/OFF, 18px simplified icon, 393/320 no overflow and three actual record cases')
   passed.push('Existing routines, current/pending schedule and all baseline sessions unchanged; no active session; temporary partial removed only')
-  passed.push('Official HTML tag sample uses only explicit agreed tags; real routines remain untagged')
   await writeFile(resolve(directory,'final-result.json'),JSON.stringify({runId:evidence.runId,passed,header,retainedSessionId:running.id,routineName:running.initialPlan.routineName,achievement,plan:running.initialPlan,cardio:running.snapshot.state.cardioResults,preservedSessionIds:original.map(r=>r.id),temporaryPartialSessionId:partial?.id,temporaryPartialLogicallyDeleted:true,realIPhone:false},null,2))
   console.log(JSON.stringify({passed,retainedSessionId:running.id,achievement,screenshots:directory},null,2))
 }

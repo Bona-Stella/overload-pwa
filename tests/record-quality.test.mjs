@@ -485,41 +485,6 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await t.test('search tags and filtering', () => verifySeventhUi(recordChecks))
   await t.test('recent records and exercise details', () => verifyEighthUi(recordChecks))
   await t.test('pointer search interactions', () => verifyNinthUi(recordChecks))
-  // The reference authoring shell is removed only inside this isolated test page.
-  // The original HTML, its phone contents, styles and data remain unchanged on disk.
-  await go('/docs/product/Overload_UI_Baseline_Wireframe_v0.9.html')
-  await evaluate('(()=>{const style=document.createElement("style");style.textContent="body{padding:0}.head,.footer,#notes,.topnote{display:none!important}.layout{display:block!important}.phone{width:100%!important;max-width:none!important;border:0;border-radius:0;box-shadow:none}.scroll{padding:20px 21px 8px}";document.head.append(style)})()')
-  const reference=async(screen)=>{await set('#screen',screen);await delay(50)}
-  await reference('recorddash');for(const w of [320,375,390,430])await capture('records-main','html',w)
-  await reference('activity');for(const w of [320,375,390,430])await capture('activity','html',w)
-  for(const scope of ['all','exercise','group','muscle']){
-   await evaluate(`document.querySelector('#recordTabScope').click();document.querySelector('[data-act="recordtab-scope-${scope}"]').click()`)
-   await set('#recordTabSearch',scope==='all'?'프레스':'');for(const w of [320,375,390,430])await capture('search-'+scope,'html',w)
-  }
-  await reference('plananalysis');await set('#analysisPreset',await evaluate('document.querySelector("#analysisPreset").options[1].value'));for(const w of [320,375,390,430])await capture('plan-groups','html',w)
-  await click('근육별');for(const w of [320,375,390,430])await capture('plan-muscles','html',w)
-  await reference('muscles');for(const w of [320,375,390,430])await capture('stats-groups','html',w)
-  await click('근육별');for(const w of [320,375,390,430])await capture('stats-muscles','html',w)
-  await reference('growth');for(const w of [320,375,390,430])await capture('growth','html',w)
-  await reference('history');for(const w of [320,375,390,430])await capture('history','html',w)
-  await reference('home');for(const w of [320,375,390,430])await capture('home-week','html',w)
-  await reference('result')
-  await evaluate('document.querySelector("#notes [data-act=review-sample-eligible]").click()')
-  await title('운동 기록 상세')
-  await title('중량 변경 승인 이력')
-  const historyRows=await evaluate('document.querySelectorAll("#viewer [data-wd-review]").length')
-  assert.ok(historyRows>0,'the approval sample populates the record detail')
-  assert.equal(await evaluate('!!document.querySelector("#viewer [data-act=review-edit], #viewer [data-review-check]")'),false,'historical approvals are read-only')
-  await reference('result')
-  await title('운동 기록 요약')
-  const editButton='#viewer button[data-act="review-edit"]'
-  assert.equal(await evaluate('document.querySelectorAll("#viewer [data-wd-review]").length'),historyRows)
-  for(const w of [320,375,390,430])await capture('approval-normal','html',w)
-  await click('수정',editButton)
-  await wait(()=>evaluate('document.querySelector("#viewer [data-act=review-edit]")?.textContent.trim()==="수정 완료"'),'summary approval edit mode')
-  assert.equal(await evaluate('document.querySelectorAll("#viewer input[data-review-check]:checked").length'),historyRows)
-  assert.equal(await evaluate('document.querySelectorAll("#viewer button[data-act^=review-weight-]:not(:disabled)").length'),historyRows)
-  for(const w of [320,375,390,430])await capture('approval-edit','html',w)
   report.apiRequests=api;report.errors=errors;if(captureEvidence)await writeFile(resolve(root,'verification.json'),JSON.stringify(report,null,2))
  }catch(error){if(socket?.readyState===1)console.error((await body()).slice(0,1800));throw error}
  finally{
