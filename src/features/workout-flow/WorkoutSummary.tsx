@@ -8,7 +8,6 @@ import type {RecordSummary} from '../workout-online/record-summary.ts'
 import { Fragment } from 'react'
 import type { ReactNode, Ref } from 'react'
 import type { RecordField } from '../workout-online/record-changes.ts'
-import { useLayoutEffect } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { cardioPlansMatch } from '../workout-online/cardio-draft.ts'
@@ -51,24 +50,15 @@ export function WeightApprovalHistory({ children, summaryRef }: { children: Reac
   </Card>
 }
 
-export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, weights, cardio, manufacturers, plannedSets, whole, onBack, backLabel, detail = false, recordMenu, children, timing, reviewExcluded = false, previewApproval = false, historicalWeights = [], onPreviewApprove, reviewContent, recordFacts, recordRange, achievementReasons = {}, takeInitialScroll, recordChanges, recordFooter }: {
+export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, weights, cardio, manufacturers, plannedSets, whole, onBack, backLabel, detail = false, recordMenu, children, timing, reviewExcluded = false, previewApproval = false, historicalWeights = [], onPreviewApprove, reviewContent, recordFacts, recordRange, achievementReasons = {}, recordChanges, recordFooter }: {
   recordFacts?:RecordSummary;recordRange?:string;achievementReasons?:Record<string,string[]>
   routine: string; date: string; recordTime?:string; elapsed?: number; deload: boolean; weights: WeightSummary[]
   onPreviewApprove?:(choices:{id:string;nextKg:string}[])=>Promise<boolean>;reviewContent?:ReactNode; historicalWeights?: WeightSummary[]; previewApproval?: boolean; reviewExcluded?: boolean; timing?: { start: string; end: string }; detail?: boolean; recordMenu?: ReactNode; children?: ReactNode
   cardio: CardioSummary[]; manufacturers: Manufacturer[]; plannedSets: number; whole: boolean; onBack: () => void; backLabel?: string
-  takeInitialScroll?: () => boolean
   recordFooter?: ReactNode
   recordChanges?: { preview?: boolean; deleted?: ReadonlySet<string>; corrected: ReadonlyMap<string, ReadonlySet<RecordField>>;
     controls: (recordId: string, label: string) => { trigger?: ReactNode; editor?: ReactNode } }
 }) {
-  useLayoutEffect(() => {
-    if (detail || !takeInitialScroll) return
-    // The confirmation dialog's history entry can restore scroll during the transition.
-    const frame = requestAnimationFrame(() => {
-      if (takeInitialScroll()) document.scrollingElement?.scrollTo({ top: 0, behavior: 'instant' })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [detail, takeInitialScroll])
   const isDeleted = (id?: string) => !!id && recordChanges?.deleted?.has(id) === true
   const results = weights.flatMap(weight => weight.results.filter(set => !isDeleted(set.recordId)))
   const volume = sumVolume(results)

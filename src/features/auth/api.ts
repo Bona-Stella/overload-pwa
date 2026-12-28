@@ -390,11 +390,6 @@ export class AuthApi {
     if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     this.clearCsrf()
   }
-  async loginPrivateReview(email: string, deviceId: string) {
-    const { status, evidence } = await this.post('/api/v1/auth/private-review/login', { email, deviceId })
-    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
-    this.clearCsrf()
-  }
   async requestOtp(email: string, signup?: GoogleSignup) {
     const { status, data, evidence } = signup
       ? await this.post('/api/v1/auth/google/signup/request', { attemptId: signup.attemptId, allowLink: true, email: signup.link ? undefined : email })

@@ -24,4 +24,3 @@ export const cardioPhaseLabel: Record<CardioFocusData['phase'], string> = {
   ready: '유산소 준비', running: '유산소 진행 중', paused: '유산소 일시정지',
   review: '유산소 완료 확인', completed: '유산소 완료', skipped: '명시 건너뜀',
 }
-export type WeightAdvice = { text: string; advice?: 'increase' | 'decrease' | 'maintain'; kg?: string; reps?: string }

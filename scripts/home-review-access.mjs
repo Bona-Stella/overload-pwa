@@ -46,22 +46,14 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest, develope
       if (developerOtp) {
         issued.delete(id); json(res, 200, { code: developerOtp }); return
       }
-      if (evidence.reviewControlKey || [30, 31, 37, 39, 40].includes(evidence.migrations) || evidence.approvedCatalogReview?.approvedExercises === 30) {
-        const delivery = await withV22Connection(evidence, 'control', async send => {
-          const headers = { 'Content-Type': 'application/json' }
-          if (evidence.reviewControlKey) headers['X-Review-Key'] = evidence.reviewControlKey
-          const response = await send('/otp', { method: 'POST', headers }, JSON.stringify({ issuanceId: id }))
-          const bytes = Buffer.concat(await Array.fromAsync(response))
-          return response.statusCode === 200 ? JSON.parse(bytes.toString()) : null
-        })
-        if (!delivery || !/^\d{6}$/.test(delivery.code)) { json(res, 404, { code: 'REVIEW_CODE_UNAVAILABLE' }); return }
-        issued.delete(id); json(res, 200, { code: delivery.code }); return
-      }
-      const inbox = await fetch(evidence.inboxOrigin + '/inbox', { method: 'POST', headers: { 'X-Review-Run': evidence.runId }, signal: AbortSignal.timeout(5000) })
-      if (!inbox.ok) throw Error('Review delivery unavailable')
-      const message = (await inbox.json()).messages.find(m => m.challengeId === id)
-      if (!message) { json(res, 404, { code: 'REVIEW_CODE_UNAVAILABLE' }); return }
-      issued.delete(id); json(res, 200, { code: message.code }); return
+      const delivery = await withV22Connection(evidence, 'control', async send => {
+        const headers = { 'Content-Type': 'application/json', 'X-Review-Key': evidence.reviewControlKey }
+        const response = await send('/otp', { method: 'POST', headers }, JSON.stringify({ issuanceId: id }))
+        const bytes = Buffer.concat(await Array.fromAsync(response))
+        return response.statusCode === 200 ? JSON.parse(bytes.toString()) : null
+      })
+      if (!delivery || !/^\d{6}$/.test(delivery.code)) { json(res, 404, { code: 'REVIEW_CODE_UNAVAILABLE' }); return }
+      issued.delete(id); json(res, 200, { code: delivery.code }); return
     }
     const reviewAccount = reviewAccountRequest(path, req.method, body, evidence.reviewEmail)
     if (req.headers.origin && req.headers.origin !== origin || !liveEmail && !reviewAccount) { json(res, 403, { code: 'REVIEW_ACCOUNT_ONLY' }); return }

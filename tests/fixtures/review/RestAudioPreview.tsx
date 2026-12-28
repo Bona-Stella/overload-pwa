@@ -1,5 +1,5 @@
 import { reviewCombinationMemos, reviewSettings } from './workout-model.ts'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { navigateBack, useScreenHistory } from '../../../src/app/navigation.ts'
 import { Button } from '../../../src/components/ui.tsx'
@@ -19,6 +19,8 @@ import { newId } from '../../../src/id.ts'
 import { activities, exercises, reviewHome, reviewSample, reviewToday } from './routine-samples.ts'
 import { framed } from './preview-mode.ts'
 import { processWeightReview } from './process-weight-review.ts'
+import { useSummaryEntry } from './useSummaryEntry.ts'
+import './preview-tools.css'
 import '../../../src/features/workout-online/online.css'
 
 // Long enough to look at the timer; `shortRest` shows the last seconds and the end alert.
@@ -156,27 +158,24 @@ function ProcessSession({ editor, data, reset, screen, setScreen }: {
   screen: ProcessScreen; setScreen: (next: ProcessScreen, replace?: boolean) => void
 }) {
   const state = useReviewEditor(editor)
-  const pendingSummary = useRef(true)
-  const takeInitialScroll = useCallback(() => {
-    const pending = pendingSummary.current
-    pendingSummary.current = false
-    return pending
-  }, [])
   const resume = () => {
     setScreen('workout')
     window.scrollTo(0, 0)
   }
   const finished = editor.finished()
+  const markSummaryEntry = useSummaryEntry(screen === 'summary' ? finished?.id : undefined)
   const weightReview = editor.weightReview()
   useEffect(() => {
-    if (finished && screen === 'workout') setScreen('summary', true)
-  }, [finished, screen, setScreen])
+    if (!finished || screen !== 'workout') return
+    markSummaryEntry(finished.id)
+    setScreen('summary', true)
+  }, [finished, markSummaryEntry, screen, setScreen])
   const focused = screen === 'workout' && !finished
   const back = () => navigateBack(() => setScreen('home', true))
   return <AppShell authenticated focused={screen !== 'home'} tab="home" onNavigate={() => {}}>
     {screen === 'home' && <ProcessHome data={data} onStart={reset} editor={finished ? undefined : editor} local={state.workout} onResume={resume} />}
     {finished && weightReview && screen === 'summary' && <WorkoutSummary {...summaryData(finished, exercises)}
-      takeInitialScroll={takeInitialScroll} manufacturers={[]} onBack={back}
+      manufacturers={[]} onBack={back}
       reviewContent={<SavedWeightReview api={weightReview} session={finished} readOnly={false} disabled={false} preview
         authorized={() => true} onChanged={async () => {}} />}
     />}

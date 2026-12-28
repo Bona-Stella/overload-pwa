@@ -1,0 +1,4 @@
+.demo-banner { margin: 0 auto; padding: 14px 20px; width: min(100%, 520px); border: 1px solid var(--line); border-radius: var(--radius-card-compact, 5px); background: var(--card); font-size: .8rem; }
+.record-preview-controls { margin: 0; color: var(--text-muted); font-size: 10px; }
+.record-review-banner { display: block !important; margin-bottom: 0 !important; padding: 6px 9px !important; font-size: 10px !important; }
+.record-review-banner > :is(label, small) { display: none !important; }

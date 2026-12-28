@@ -179,7 +179,7 @@ export function AuthApp() {
   const checkingSession = state.status === 'checking' || state.pending === 'restore'
   const anonymousEntry = state.status === 'anonymous' && !checkingSession
   const welcomeVisible = anonymousEntry && entry.screen === 'welcome' && !legal
-  const onDemo = import.meta.env?.MODE === 'private-review' ? undefined : () => { void controller.loginPublicDemo() }
+  const onDemo = () => { void controller.loginPublicDemo() }
   const checkingHome = checkingSession && tab === 'home' && typeof window !== 'undefined' && window.location.pathname === '/' &&
     !Object.entries(window.history.state?.overloadNavigation?.values ?? {}).some(([key, value]) =>
       key.startsWith('app:') && value && typeof value === 'object' && 'tab' in value && value.tab !== 'home')
@@ -629,7 +629,7 @@ export function AuthApp() {
       welcome={welcomeVisible} anonymousEntry={anonymousEntry && !legal}>
     {state.status === 'anonymous' && <WelcomeScreen embedded hidden={!welcomeVisible} busy={busy} onStart={entry.start} onDemo={onDemo}
       onTerms={() => changeScreenPath(legalPaths.terms)} onPrivacy={() => changeScreenPath(legalPaths.privacy)}
-      demoNotice={onDemo && <PublicDemoNotice id="welcome-demo-notice" compact />}
+      demoNotice={<PublicDemoNotice id="welcome-demo-notice" compact />}
       feedback={welcomeVisible && <AuthFeedback state={state} />}/>}
     {state.status === 'anonymous' && entry.screen === 'login' && <LoginScreens hidden={!!legal || checkingSession} state={state} controller={controller} now={now}
       onBack={entry.back} onCancel={entry.cancelStep} onDemo={onDemo} onLegal={document => changeScreenPath(legalPaths[document])} />}

@@ -15,7 +15,6 @@ import type { Period, PerformedQuery, StatisticsApi } from '../../../src/feature
 import { PresetAssignmentEditor } from '../../../src/features/statistics/WeeklySchedulePanel.tsx'
 import type { Assignment } from '../../../src/features/statistics/weekly-schedule.ts'
 import { defaultRestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
-import { useWorkoutSummaryEntry } from '../../../src/features/workout-flow/useWorkoutSummaryEntry.ts'
 import { useWorkoutMotion } from '../../../src/features/workout-flow/workoutMotion.ts'
 import type { WorkoutApi } from '../../../src/features/workout-online/api.ts'
 import { RoutineCreatedDialog } from '../../../src/features/workout-online/PresetControls.tsx'
@@ -33,6 +32,7 @@ import { changeRemoteRecord, exampleFile, exampleRecord, importRoutines, initial
 import { onboardingGroups, onboardingScenarios } from './onboarding-scenarios.ts'
 import { SpotlightHome } from './SpotlightHome.tsx'
 import { SpotlightReveal } from './SpotlightGuide.tsx'
+import { useSummaryEntry } from './useSummaryEntry.ts'
 import { guideCases, guideSteps } from './spotlight.ts'
 import type { GuideCase, Step } from './spotlight.ts'
 import type { OnboardingScenario, Screen } from './onboarding-scenarios.ts'
@@ -192,7 +192,7 @@ function OnboardingExperience({ scenario, replay, guide, ...tools }: {
   const [recordOrigin, setRecordOrigin] = useState<'home' | 'history' | null>(null)
   const [lastFinish, setLastFinish] = useState<string>()
   const summaryContent = useRef<HTMLDivElement>(null)
-  const { markSummaryEntry, takeInitialScroll } = useWorkoutSummaryEntry(opened?.session.id)
+  const markSummaryEntry = useSummaryEntry(screen === 'summary' ? opened?.session.id : undefined)
   useWorkoutMotion(summaryContent, screen === 'summary' ? opened?.session.id ?? null : null, '[data-workout-summary-arrival]', 'arrival')
   const audio = useRestAudio(defaultRestAlerts.sound || defaultRestAlerts.middle, defaultRestAlerts.volume)
   const [hiddenAdvice, setHiddenAdvice] = useState<ReadonlySet<string>>(() => new Set())
@@ -422,7 +422,7 @@ function OnboardingExperience({ scenario, replay, guide, ...tools }: {
         }} />}
       {screen === 'summary' && opened && <div ref={summaryContent}>
         <WorkoutRecordReview record={opened} detail={!!recordOrigin} onBack={() => go(recordOrigin ?? 'home')}
-          backLabel={recordOrigin === 'history' ? '기록으로' : '홈으로'} takeInitialScroll={takeInitialScroll} />
+          backLabel={recordOrigin === 'history' ? '기록으로' : '홈으로'} />
       </div>}
       {screen === 'history' && <Card aria-label="최근 운동 기록">{reads.recent.map(row => <SessionRecordCard key={row.id} row={row} onOpen={openRecord} />)}</Card>}
       {confirmDialog}

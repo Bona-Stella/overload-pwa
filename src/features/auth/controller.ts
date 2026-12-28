@@ -298,7 +298,6 @@ export class AuthController {
   }
   async requestOtp(email: string) {
     if (this.running || this.state.status !== 'anonymous') return
-    if (import.meta.env?.MODE === 'private-review') return this.loginPrivateReview(email)
     const signup = this.state.signup
     if (!signup && isPublicDemoEmail(email)) return this.loginPublicDemo()
     if (this.now() < this.state.resendAt) return
@@ -335,29 +334,8 @@ export class AuthController {
       if (error instanceof AuthError && error.code === 'LOGOUT_REQUIRED') await this.recoverSession()
     } finally { await this.finish() }
   }
-  private async loginPrivateReview(email: string) {
-    const address = email.trim().toLowerCase()
-    if (address !== 'developer@overload.test' && !isPublicDemoEmail(address)) {
-      this.set({ issue: { code: 'REVIEW_ACCOUNT_REQUIRED', message: '허용된 검수 계정의 이메일을 입력해 주세요.' } })
-      return
-    }
-    const generation = this.generation
-    this.running = true
-    this.set({ pending: 'verify', challenge: null, issue: null, notice: '' })
-    try {
-      await this.api.loginPrivateReview(address, await this.loginDeviceId())
-      await this.confirmEmailSession(generation, isPublicDemoEmail(address))
-    } catch (error) {
-      if (error instanceof AuthError && error.status === 403) {
-        this.set({ issue: { code: 'ACCESS_DENIED', message: '검수 접속에 사용한 계정의 이메일을 입력해 주세요.' } })
-      } else {
-        this.set({ issue: authIssue(error) })
-        if (error instanceof AuthError && error.status === 409) await this.recoverSession()
-      }
-    } finally { await this.finish() }
-  }
   async loginPublicDemo() {
-    if (this.running || this.state.status !== 'anonymous' || this.state.signup || this.state.challenge || import.meta.env?.MODE === 'private-review') return
+    if (this.running || this.state.status !== 'anonymous' || this.state.signup || this.state.challenge) return
     const generation = this.generation
     this.running = true
     this.set({ pending: 'demo', challenge: null, issue: null, notice: '' })

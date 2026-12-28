@@ -40,7 +40,7 @@ import type { SettingsReviewView } from './SettingsReview.tsx'
 import { defaultDeloadPolicy } from '../../../src/features/deload/policy.ts'
 import { WorkoutReview } from './WorkoutReview.tsx'
 import { WorkoutRecordReview } from './WorkoutRecordReview.tsx'
-import { useWorkoutSummaryEntry } from '../../../src/features/workout-flow/useWorkoutSummaryEntry.ts'
+import { useSummaryEntry } from './useSummaryEntry.ts'
 import { reviewResumeProgress } from './workout-resume-progress.ts'
 import { useRestAudio } from './useRestAudio.ts'
 import { captureReview, guideCombinationMemos, reviewCombinationMemos, startReview } from './workout-model.ts'
@@ -48,6 +48,7 @@ import type { ReviewRecord, ReviewSession } from './workout-model.ts'
 import { completedReview, editedSession, workoutSample, workoutScenarios } from './workout-samples.ts'
 import type { WorkoutScenario } from './workout-samples.ts'
 import styles from './Review.module.css'
+import './preview-tools.css'
 import '../../../src/features/workout-online/online.css'
 
 type Editor =
@@ -232,7 +233,7 @@ function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour
   const editPreset = editor?.type === 'schedule' ? editor.base.presets.find(p => p.id === editor.id) : undefined
   const modalPreset = modal?.type === 'rename' || modal?.type === 'deletePreset' ? schedule.presets.find(p => p.id === modal.id) : undefined
   const reviewRecord = records.find(record => record.session.id === (recordRoute?.id ?? summaryId))
-  const { markSummaryEntry, takeInitialScroll } = useWorkoutSummaryEntry(reviewRecord?.session.id)
+  const markSummaryEntry = useSummaryEntry(reviewRecord?.session.id)
   const homeRecordOpen = tab === 'home' && !!recordRoute && home.recent.has(recordRoute.id)
   const showRecords = tab === 'history' || homeRecordOpen
   const [visitedRecords, setVisitedRecords] = useState(false)
@@ -260,7 +261,7 @@ function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour
 
   if ((tab === 'history' || homeRecordOpen) && reviewRecord) return <ReviewShell authenticated tab={tab} onNavigate={navigate} focused
     displayTheme={reviewRecord.session.deload ? 'deload' : 'normal'}>
-    <WorkoutRecordReview onPreviewApprove={async choices=>{setRecords(previous=>previous.map(r=>r.session.id!==reviewRecord.session.id?r:{...r,judgments:r.judgments?.map(w=>{const choice=choices.find(c=>c.id===w.id);return choice&&w.review?{...w,review:{...w.review,previewApproval:{nextWeightKg:choice.nextKg,occurredAt:new Date().toISOString()}}}:w})}));return true}} detail={!!recordRoute} takeInitialScroll={takeInitialScroll} record={reviewRecord} backLabel={backLabel} onBack={recordRoute ? backFromRecord : () => navigateBack(() => navigate('home'))} />
+    <WorkoutRecordReview onPreviewApprove={async choices=>{setRecords(previous=>previous.map(r=>r.session.id!==reviewRecord.session.id?r:{...r,judgments:r.judgments?.map(w=>{const choice=choices.find(c=>c.id===w.id);return choice&&w.review?{...w,review:{...w.review,previewApproval:{nextWeightKg:choice.nextKg,occurredAt:new Date().toISOString()}}}:w})}));return true}} detail={!!recordRoute} record={reviewRecord} backLabel={backLabel} onBack={recordRoute ? backFromRecord : () => navigateBack(() => navigate('home'))} />
   </ReviewShell>
 
   const explore = () => {

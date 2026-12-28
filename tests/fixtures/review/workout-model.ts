@@ -12,7 +12,7 @@ import type { CardioPlan, Equipment, InitialPlan, Routine, Session, StandardExer
 import { countDraft, decimalDraft } from '../../../src/features/workout-online/validation.ts'
 import { restSeconds } from '../../../src/features/workout-local/model.ts'
 import { suggestedReps } from '../../../src/features/workout/reps.ts'
-import type { ActualCardio, CardioFocusData, SetDraft, SetResult, SetRow, WeightAdvice, WeightFocusData } from '../../../src/features/workout-flow/types.ts'
+import type { ActualCardio, CardioFocusData, SetDraft, SetResult, SetRow, WeightFocusData } from '../../../src/features/workout-flow/types.ts'
 import { defaultRestPolicy } from '../../../src/features/workout-online/workout-settings.ts'
 import type { WorkoutSettingsResponse } from '../../../src/features/workout-online/types.ts'
 import { newId } from '../../../src/id.ts'
@@ -178,6 +178,7 @@ export function recordCardio(cardio: ReviewCardio, estimate = false): ActualCard
   return projectCardioResult({ timerMs, ...cardioCompletionInput(cardio.draft, cardio.plan.kind, timerMs, estimate) })
 }
 
+type WeightAdvice = { text: string; advice?: 'increase' | 'decrease' | 'maintain'; kg?: string; reps?: string }
 export function sessionAdvice(session: ReviewSession, weight: ReviewWeight, final = false): WeightAdvice {
   const initial = session.initialPlan.weightExercises.find(p => p.sessionExerciseId === weight.id)
   if (session.deload) return { text: '디로딩 운동 · 검토 제외' }

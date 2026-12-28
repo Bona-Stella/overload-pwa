@@ -16,6 +16,7 @@ import { deloadReviewBands, recordPreviewData, reviewRecordSession } from './rec
 import { previewClosedPage, previewRoutineCandidates, previewExerciseKey } from './closed-records.ts'
 import { framed, previewOption } from './preview-mode.ts'
 import theme from '../../../src/app/theme.module.css'
+import './preview-tools.css'
 import { activitySample } from './activity-sample.ts'
 
 const reads = { normal: '정상', empty: '빈 기록', loading: '느린 조회', error: '조회 오류' }

@@ -140,7 +140,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
     <Toast toast={recovery.toast} onDismiss={recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
-export function ClosedWorkoutView({ state, controller, writesReady = true, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, takeInitialScroll }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; writesReady?: boolean; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
+export function ClosedWorkoutView({ state, controller, writesReady = true, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; state: ClosedState; controller: ClosedWorkoutController; writesReady?: boolean; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
   const publicDemo = usePublicDemo()
   const readOnly = useContext(ReadOnlyDetailContext)
   const [baseline, setBaseline] = useState<Session | null>(null)
@@ -281,7 +281,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   return <><WorkoutSummary reviewContent={renderReview ? renderReview(correcting) : reviewContent} {...data}
     recordFacts={preview?.recordFacts ?? data.recordFacts} manufacturers={manufacturers}
     onBack={async () => { if (!correcting || await canDiscard()) { closeMode(); onBack() } }} backLabel={backLabel}
-    detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={readOnly ? undefined : menu} recordFooter={footer}
+    detail={!summary} recordMenu={readOnly ? undefined : menu} recordFooter={footer}
     recordChanges={{ preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
     {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name} semantics={server.loadSemanticsByExercise}/>}
     {state.changesIssue && <Card><h2>기록 변경 이력</h2>

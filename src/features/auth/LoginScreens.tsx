@@ -17,8 +17,6 @@ import type { LegalDocument } from './legal-document.ts'
 import styles from './LoginScreens.module.css'
 import controls from './AuthControls.module.css'
 
-const privateReview = import.meta.env?.MODE === 'private-review'
-
 type Actions = Pick<AuthController, 'requestOtp' | 'verifyOtp' | 'cancelOtp' | 'googleLogin'>
 
 export function LoginScreens({ state, controller, now, onLegal, legalLinks = legalPaths, hidden = false, initialEmail = '', onBack, onCancel, onDemo }: {
@@ -51,7 +49,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   const clock = Math.max(now, state.updatedAt ?? now)
   const resend = Math.max(0, Math.ceil((state.resendAt - clock) / 1000))
   const demo = !signup && !challenge && isPublicDemoEmail(email)
-  const directDemo = !privateReview && !signup && !challenge && !!onDemo && !demo
+  const directDemo = !signup && !challenge && !!onDemo && !demo
   const cancel = () => { setCode(''); if (onCancel) onCancel(); else void controller.cancelOtp() }
   const requestLimit = !demo && state.resendLimited ? resend : 0
   const verifyWait = Math.max(0, Math.ceil(((state.verifyAt ?? 0) - clock) / 1000))
@@ -62,7 +60,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   const submitDisabled = challenge ? codeDisabled || code.length !== 6 :
     busy || !demo && resend > 0 || !signup?.link && (!nativeEmailValid || !isLoginEmail(email.trim()))
   const submitLabel = challenge ? state.pending === 'verify' ? '인증 중…' : verifyWait > 0 ? `${durationLabel(verifyWait * 1000)} 후 인증 가능` : '인증하기' :
-    state.pending === 'request' ? '인증코드 요청 중…' : demo ? '데모 시작하기' : privateReview ? '로그인' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : signup ? '인증코드 요청' : '이메일로 계속하기'
+    state.pending === 'request' ? '인증코드 요청 중…' : demo ? '데모 시작하기' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : signup ? '인증코드 요청' : '이메일로 계속하기'
   const legalLink = (document: LegalDocument, label: string) => <a href={legalLinks[document]} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -91,14 +89,12 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
           : '로그인에 사용할 이메일을 입력해 주세요. 이미 가입한 주소라면 인증 후 그 계정에 Google을 연결해요.'}</p>
         {signup.link && <p className={styles.address}>{signup.maskedEmail}</p>}
       </div> : <>
-        {privateReview ? <p id="auth-eligibility" className={styles.eligibility}>허용된 검수 계정의 이메일로 로그인해 주세요.</p> : <>
-          <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드예요. 운영 중 데이터가 초기화될 수 있어요.</p>
-          <Button className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
-            <img src={googleG} width="18" height="18" alt="" />
-            {state.pending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}
-          </Button>
-          <div className={styles.divider}>또는</div>
-        </>}
+        <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드예요. 운영 중 데이터가 초기화될 수 있어요.</p>
+        <Button className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
+          <img src={googleG} width="18" height="18" alt="" />
+          {state.pending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}
+        </Button>
+        <div className={styles.divider}>또는</div>
       </>}
     </div>
 
@@ -145,7 +141,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
         onRequest={() => { setCode(''); void controller.requestOtp(challenge.email) }} />
       <p>새 코드를 요청하면 기존 코드는 사용할 수 없어요.</p>
     </div> : <div className={styles.legal}>
-      {privateReview ? <p>{legalLink('terms', '이용약관')}</p> : <p>{signup ? '인증코드를 요청하면' : '계속하기를 선택하면'} 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 돼요.</p>}
+      <p>{signup ? '인증코드를 요청하면' : '계속하기를 선택하면'} 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 돼요.</p>
       <p>개인정보 처리에 관한 사항은 {legalLink('privacy', '개인정보 처리방침')}을 확인해 주세요.</p>
     </div>}
   </section>
