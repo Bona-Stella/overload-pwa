@@ -131,6 +131,7 @@
 }
 
 .layer[data-opened]:not([data-leaving]) .card { animation: none; }
+.layer[data-step-motion]:not([data-leaving="cover"]) :is(.spot, .spot i, .card) { animation: none; }
 .layer[data-expanded] .card { border-radius: 12px; animation: none; }
 .layer[data-expanded] .card::before, .layer[data-expanded] .card > :not(.top) { display: none; }
 .layer[data-missing], .reveal { background: rgb(0 0 0 / 76%); }

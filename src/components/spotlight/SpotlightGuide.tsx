@@ -3,6 +3,8 @@ import type { MouseEvent, ReactNode, RefObject } from 'react'
 import { Glyph } from '../icons/Glyph.tsx'
 import { positionGuide, temporaryStyles } from './spotlight-position.ts'
 import type { SpotlightStep } from './spotlight-types.ts'
+import { useStepMotion } from './spotlight-motion.ts'
+import type { StepFrame } from './spotlight-motion.ts'
 import styles from './Spotlight.module.css'
 
 type Exit = 'skip' | 'complete'
@@ -29,11 +31,14 @@ type Tap = { step: number; pointer: string; x: number; y: number }
 type LayerProps = Omit<SpotlightProps, 'children'> & {
   originRef: RefObject<HTMLElement | null>
   tapRef: RefObject<Tap | null>
+  frameRef: RefObject<StepFrame | null>
 }
 
 export function SpotlightGuide({ children, visible = true, ...guide }: SpotlightProps) {
   const originRef = useRef<HTMLElement | null>(null)
   const tapRef = useRef<Tap | null>(null)
+  const frameRef = useRef<StepFrame | null>(null)
+  useLayoutEffect(() => { if (!visible) frameRef.current = null }, [visible])
   useLayoutEffect(() => () => { tapRef.current = null }, [visible, guide.revision])
 
   useEffect(() => {
@@ -57,7 +62,7 @@ export function SpotlightGuide({ children, visible = true, ...guide }: Spotlight
       <span>예시</span>
     </div>}
     <div className={styles.mount} hidden={!visible}>
-      {visible && <SpotlightLayer key={guide.step + ':' + (guide.revision ?? 0)} originRef={originRef} tapRef={tapRef} {...guide} />}
+      {visible && <SpotlightLayer key={guide.step + ':' + (guide.revision ?? 0)} originRef={originRef} tapRef={tapRef} frameRef={frameRef} {...guide} />}
     </div>
   </div>
 }
@@ -99,7 +104,7 @@ function background(stage: HTMLElement, tabs: HTMLElement | null) {
   return { update, clear: () => blocked.forEach(release) }
 }
 
-function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additionalControls, returnReady, onStep, onClose, onIntent, notice, advance, onFailure, exampleLabel, reserveDocks }: LayerProps) {
+function SpotlightLayer({ steps, step, revision, originRef, tapRef, frameRef, navigation, additionalControls, returnReady, onStep, onClose, onIntent, notice, advance, onFailure, exampleLabel, reserveDocks }: LayerProps) {
   const layer = useRef<HTMLDivElement>(null)
   const item = steps[step - 1]
   const [request, setRequest] = useState<{ next: number | Exit; tap: Tap | null }>()
@@ -128,22 +133,28 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
   }, [step, tapRef, request, onIntent])
   const exiting = typeof destination === 'string'
   const fadeOnly = exiting && !item.example
-  const leaving = destination !== undefined && (!fadeOnly || returnReady)
+  const leaving = exiting && (!fadeOnly || returnReady)
 
   useLayoutEffect(() => {
     const overlay = layer.current
-    if (!overlay || !leaving || destination === undefined || (exiting && !returnReady)) return
+    if (!overlay || destination === undefined || (exiting && !returnReady)) return
     // Finish an interrupted first entrance once. Keep this backdrop mounted across step changes.
     overlay.closest(`.${styles.mount}`)?.getAnimations().forEach(animation => animation.finish())
+    if (typeof destination === 'number') {
+      if (delivered.current) return
+      delivered.current = true
+      tapRef.current = advance ? null : request?.tap ?? null
+      onStep(destination)
+      return
+    }
     const effect = fadeOnly ? overlay : overlay.querySelector('[data-spotlight]')
     let active = true
     // CSS is the timing source. Hidden layers and reduced motion have no animation to await.
-    void Promise.allSettled(effect?.getAnimations().map(animation => animation.finished) ?? []).then(() => {
+    void Promise.allSettled(effect?.getAnimations().filter(a => a.id !== 'spot-step').map(a => a.finished) ?? []).then(() => {
       if (!active || delivered.current) return
       delivered.current = true
-      tapRef.current = advance ? null : request?.tap ?? null
-      if (typeof destination === 'number') onStep(destination)
-      else onClose(destination)
+      tapRef.current = null
+      onClose(destination)
     })
     return () => { active = false }
   }, [advance, destination, exiting, fadeOnly, leaving, onClose, onStep, request, returnReady, tapRef])
@@ -349,6 +360,8 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
     }
   }, [item, navigation, additionalControls, originRef, move, onFailure, reserveDocks])
 
+  useStepMotion(layer, frameRef, step, revision, leaving)
+
   // The example itself paints before a fading card can identify it. Keep the
   // marker outside both opacity animations, including while the old step exits.
   useLayoutEffect(() => {
@@ -356,7 +369,7 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
     const marker = mount?.previousElementSibling
     if (!mount || !(marker instanceof HTMLElement) || !marker.hasAttribute('data-example-transition')) return
     const opening = mount.getAnimations()
-    const effects = [...opening, ...layer.current!.querySelector('[role=dialog]')!.getAnimations()]
+    const effects = [...opening, ...layer.current!.querySelector('[role=dialog]')!.getAnimations().filter(a => a.id !== 'spot-step')]
     marker.toggleAttribute('hidden', !leaving && !effects.length)
     marker.toggleAttribute('data-opening', opening.length > 0)
     let active = true

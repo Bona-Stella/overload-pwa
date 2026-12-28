@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.80', date: '2026-12-28', notes: [
+    { title: '사용 가이드', items: ['이전과 다음 단계로 이동할 때 강조 영역과 설명이 부드럽게 바뀌어요.'] },
+  ] },
   { version: '0.15.76', date: '2026-12-24', notes: [
     { title: '홈에서 루틴 준비', items: ['새 루틴을 저장하면 홈과 완료 안내가 함께 열려요.', '마지막 루틴을 지운 뒤 새로 만들거나 가져온 루틴을 홈에서 바로 찾을 수 있어요.'] },
   ] },

@@ -73,11 +73,22 @@ async function checkTaps() {
   }
 
   await start()
+  const stepEffects = () => host.getAnimations({ subtree: true }).filter(a => a.id === 'spot-step')
+  const effects = stepEffects()
+  check(matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? !effects.length
+    : [160, 170, 120, 140].every(ms => effects.some(a => a.effect?.getTiming().duration === ms)),
+  'paired target fades without moving its shadows')
+  window.dispatchEvent(new Event('resize'))
+  window.dispatchEvent(new Event('scroll'))
+  check(stepEffects().every(a => effects.includes(a)), 'remeasurement cannot replay step effects')
+  check(document.activeElement === element('[role=dialog]'), 'arriving step already owns focus')
   const arriving = element('[role=dialog]').getAnimations().some(animation => animation.playState === 'running')
   check(tap(skip(), 200) === !arriving, 'same point, next becomes skip')
   check(tap(skip(), 206) === !arriving, 'small contact drift')
   check(tap(skip(), 50), 'distinct skip during arrival')
   await finishMove()
+  check(effects.every(a => a.playState === 'idle'), 'exit cancels step effects')
   check(events.join() === 'skip', 'single close')
   events.length = 0
   flushSync(() => root.render(null))
