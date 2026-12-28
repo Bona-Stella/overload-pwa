@@ -51,7 +51,9 @@ import '../../App.css'
 import './auth.css'
 
 type RiskView = 'workout-reset' | 'account-withdrawal'
-type TabRequest = { tab: AppTab; userId: string; origin: unknown; guarded: boolean; accountOpen: boolean }
+type TabRequest = { tab: AppTab; userId: string; origin: unknown; guarded: boolean; accountOpen: boolean; fromWorkout: boolean }
+/** Marks a Settings visit whose previous History entry is the running workout. */
+const workoutReturnKey = 'workout-return'
 function sameTabOrigin(request: TabRequest) {
   const entry = window.history.state?.overloadNavigation
   return request.guarded ? JSON.stringify(entry) === JSON.stringify(request.origin) : entry === request.origin
@@ -110,6 +112,8 @@ export function AuthApp() {
   }
   const [navigating, setNavigating] = useState(false)
   const [enteringAccount, setEnteringAccount] = useState(false)
+  const [settingsFromWorkout] = useScreenHistory(workoutReturnKey, false)
+  const [returningToWorkout, setReturningToWorkout] = useState(false)
   const accountEntry = useRef(false)
   const [reloadPending, setReloadPending] = useState(false)
   const reloading = useRef(false)
@@ -178,12 +182,12 @@ export function AuthApp() {
   const checkingHome = checkingSession && tab === 'home' && typeof window !== 'undefined' && window.location.pathname === '/' &&
     !Object.entries(window.history.state?.overloadNavigation?.values ?? {}).some(([key, value]) =>
       key.startsWith('app:') && value && typeof value === 'object' && 'tab' in value && value.tab !== 'home')
-  const navigateFromTabs = (next: AppTab) => {
+  const navigateFromTabs = (next: AppTab, fromWorkout = false) => {
     if (next !== tab) {
       if (!state.userId || latestTabRequest.current?.tab === next) return
       supersedePendingDestination()
       const request = { tab: next, userId: state.userId, origin: window.history.state?.overloadNavigation,
-        guarded: !!restExitGuard.current, accountOpen: state.accountOpen }
+        guarded: !!restExitGuard.current, accountOpen: state.accountOpen, fromWorkout }
       if (next === 'home') workspaceActions.current?.retryDeloadHome()
       latestTabRequest.current = request
       setTabRequest(request)
@@ -225,7 +229,7 @@ export function AuthApp() {
     const isReady = () => tabReadiness.current?.request === preparingTab && tabReadiness.current.verify()
     const publish = async () => {
       if (!current() || !isReady()) return
-      try { await navigate(preparingTab.tab, false, {}, () => current() && isReady()) }
+      try { await navigate(preparingTab.tab, false, preparingTab.fromWorkout ? { [workoutReturnKey]: true } : {}, () => current() && isReady()) }
       catch { if (current()) setLocalExitIssue(true) }
       finally { if (requested() && (!sameTabOrigin(preparingTab) || isReady())) cancelTabRequest() }
     }
@@ -490,6 +494,13 @@ export function AuthApp() {
     }
   }, [settingsMain, supportOpen, supportReturnScroll, state.userId])
   const rememberSettings = (button: HTMLButtonElement) => { settingsTrigger.current = button }
+  const returnToWorkout = async () => {
+    if (returningToWorkout) return
+    setReturningToWorkout(true)
+    const resume = async () => { await workspaceActions.current?.resumeWorkout() }
+    try { if (settingsFromWorkout) navigateBack(() => void resume()); else await resume() }
+    finally { setReturningToWorkout(false) }
+  }
   const settingsBack = (canLeave?: RestExitGuard) => navigateBack(async () => {
     if (!canLeave || await canLeave()) setSelection(current => current && { ...current,
       settingsView: current.exportFrom ?? 'main', exportFrom: undefined, supportReturnScroll: undefined }, true)
@@ -552,11 +563,11 @@ export function AuthApp() {
     navigateTabRoot('app:' + state.userId, { userId: state.userId, tab: 'settings' }, {}, '/', true)
   })
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
-    preparingTab={preparingTab?.tab} onTabPrepared={publishTab}
+    preparingTab={preparingTab?.tab} onTabPrepared={publishTab} onWorkoutSettings={() => navigateFromTabs('settings', true)}
     settingsReloadReady={settingsMain && !!settingsSummary && settingsSummary.request === settingsAccountRetry}
     catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} homeImportOpen={homeImportOpen} onHomeImport={openHomeImport}
     restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
-    renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId) => {
+    renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId, subScreen) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppUpdateBoundary recovery={async () => {
         const before = controller.getSnapshot()
@@ -600,7 +611,7 @@ export function AuthApp() {
           // Storage or safety evidence could not be read. Leave the current Worker and data in place.
           return 'unknown'
         }
-      }}><AppShell authenticated={authenticated} unreadNotices={unreadNotices} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={navigateFromTabs} onRetap={() => {
+      }}><AppShell authenticated={authenticated} unreadNotices={unreadNotices} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={next => navigateFromTabs(next)} onRetap={() => {
         cancelTabRequest()
         if (tab === 'settings') {
           if (settingsSummary?.request !== settingsAccountRetry) return
@@ -608,7 +619,7 @@ export function AuthApp() {
         }
         workspaceActions.current?.refreshTab()
       }}
-      focused={!!legal || !!routineFileMode || deloadSettingsOpen || convenienceOpen || supportOpen || noticesOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}
+      focused={!!legal || focused || subScreen || (tab === 'settings' ? !settingsMain : state.accountOpen || homeImportOpen)} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}
       welcome={welcomeVisible} anonymousEntry={anonymousEntry && !legal}>
     {state.status === 'anonymous' && <WelcomeScreen embedded hidden={!welcomeVisible} busy={busy} onStart={entry.start} onDemo={onDemo}
       onTerms={() => changeScreenPath(legalPaths.terms)} onPrivacy={() => changeScreenPath(legalPaths.privacy)}
@@ -634,6 +645,7 @@ export function AuthApp() {
         localDeviceId={localDeviceId} activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
     {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} tier={state.tier} publicDemo={!!state.publicDemoDeviceId} hidden={!settingsMain || focused} busy={busy || enteringAccount} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
+      onReturnToWorkout={activeEditor && activeEditor === localDeviceId ? returnToWorkout : undefined} returningToWorkout={returningToWorkout}
       onAccount={async event => {
         if (accountEntry.current || state.publicDemoDeviceId) return
         accountEntry.current = true

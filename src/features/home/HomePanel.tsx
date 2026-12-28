@@ -4,7 +4,7 @@ import { compactDuration, formatDuration } from '../../components/duration.ts'
 import type { ReactNode } from 'react'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
-import { ErrorDetails, ErrorDetailsLine } from '../../components/common-ui/ErrorDetails.tsx'
+import { ErrorDetailsLine } from '../../components/common-ui/ErrorDetails.tsx'
 import { useRetryDelay } from '../../components/useRetryDelay.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
@@ -667,7 +667,7 @@ export function HomeView(props: HomeViewProps) {
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
   const issueDetails = props.feedbackVisible !== false && !checkingStart ? props.issueDetails : undefined
   const feedback = useReadErrorToast(props.feedbackVisible !== false
-    ? unconfirmed ? null : props.issue ?? (data && (!routineReadFailed ? props.startReadIssue ?? props.refreshIssue ?? (routineRefresh?.failed ? '최신 루틴을 불러오지 못했어요.' : null) : null))
+    ? unconfirmed ? active ? null : '운동이 시작됐는지 확인하지 못했어요.' : props.issue ?? (data && (!routineReadFailed ? props.startReadIssue ?? props.refreshIssue ?? (routineRefresh?.failed ? '최신 루틴을 불러오지 못했어요.' : null) : null))
     : null, unconfirmed || props.issue && props.startIssueTone === 'warning' ? 'warning' : 'error')
   const homeError = !active && !data && (props.homeFailed || !loading)
   const weekError = !overview && props.weekFailed || props.scheduleRecheck === 'failed'
@@ -718,8 +718,6 @@ export function HomeView(props: HomeViewProps) {
         {startNotice && <p className="muted small" role="status">{startNotice}</p>}
         </>}
       </Card>}
-      {!active && unconfirmed && <StatusNotice block>운동이 시작됐는지 확인하지 못했어요.
-        <ErrorDetails details={issueDetails} /></StatusNotice>}
       {props.sharedWorkoutBusy ? <StatusNotice>다른 사용자가 운동 체험 중이에요. 현재 운동이 종료된 후 새로운 운동을 시작할 수 있어요.
         <RefreshButton loading={props.busy || props.tabRefreshing} onRefresh={props.onRefresh} />
       </StatusNotice>
@@ -735,7 +733,7 @@ export function HomeView(props: HomeViewProps) {
         {startLabel}</Button>}
       {props.attempt && !props.active && !props.sharedWorkoutBusy && !checkingStart && props.onCancelStart &&
         <Button loading={props.cancellingStart} disabled={props.busy && !props.cancellingStart} onClick={props.onCancelStart}>시작 취소</Button>}
-      {(active || !unconfirmed) && issueDetails && <ErrorDetailsLine details={issueDetails} />}
+      {issueDetails && <ErrorDetailsLine details={issueDetails} />}
       {waitingToRetry && !active && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}
       {!props.hideChooser && !offerFirstRoutine && !setupReadFailed && (data && !checkingSetup && !checkingRecord ? <ConnectedDropdown className={guideRoutineChoice || chooseAfterRecord ? styles.setupChooser : undefined} label={guideRoutineChoice || chooseAfterRecord ? '오늘 할 루틴 선택' : '오늘만 다른 루틴 선택'}>{close => {
         const restOption = <button className={dropdown.item} data-dropdown-item data-description data-rest-option type="button" aria-pressed={restSelected || !!props.temporary && !chosenId} disabled={chooserLocked}

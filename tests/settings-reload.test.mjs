@@ -94,6 +94,7 @@ test('WORK 15 mandatory update confirms an existing START without submitting it 
 test('WORK 15 mandatory update coordinates two idle windows from one application click', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-idle-windows'))
 test('WORK C-R1 partial multi-window update reports counts only in developer logs', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-partial-windows'))
 test('a second workout window explains its read-only state and regains editing after the owner closes', { timeout: 90_000 }, t => runSettingsBrowser(t, 'editor-window-recovery'))
+test('a running workout opens Settings and returns to the same place', { timeout: 90_000 }, t => runSettingsBrowser(t, 'workout-settings'))
 test('WORK 15 mandatory update asks once before discarding an unrecoverable local workout', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-discard'))
 test('WORK 11 collects a startup DTO failure and uncaught browser errors without credentials or source text',
   { timeout: 90_000 }, t => runSettingsBrowser(t, 'diagnostics'))
@@ -201,7 +202,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const restoredServer = mode === 'restored-server'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
   const editorWindowRecovery = mode === 'editor-window-recovery'
-  const updateMode = optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate || resumeUpdate || automaticUpdate || editorWindowRecovery
+  const workoutSettings = mode === 'workout-settings'
+  const updateMode = optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate || resumeUpdate || automaticUpdate || editorWindowRecovery || workoutSettings
   const archived = archivedRelease ?? (workoutUpdate ? process.env.OVERLOAD_UPDATE_WORKOUT_BASELINE : updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined)
   const reviewTarget = archived && (!workoutUpdate || activeDeloadUpdate) ? process.env.OVERLOAD_UPDATE_TARGET : undefined
   let nextDirectory = reviewTarget
@@ -1460,12 +1462,60 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         return
       }
 
+      if (workoutSettings) {
+        assert.equal(await textIs('운동으로 돌아가기'), false, 'Settings has no way back without a workout')
+        active = session({ editorDeviceId: DEVICE })
+        await idbRequest('meta', 'put', DEVICE, 'editorDeviceId')
+        const original = createLocalWorkout(active)
+        original.warmupCompleted = true
+        await idbRequest('localWorkouts', 'put', original)
+        await refresh()
+        await button('홈', 'nav')
+        await button('운동 이어가기')
+        const inWorkout = () => evaluate(`!!document.querySelector('[data-workout-frame]')?.checkVisibility() && !document.querySelector('nav[aria-label="기본 탐색"]')`)
+        const inSettings = () => evaluate(`!!document.querySelector('section[aria-label="설정"]')?.checkVisibility() && document.querySelector('${settingsTab}')?.getAttribute('aria-current') === 'page'`)
+        const position = () => evaluate('history.state.overloadNavigation.index')
+        await until(inWorkout, 'the workout opens from Home')
+        await button('운동 시작하기')
+        await until(() => evaluate(`!!document.querySelector('button[data-click-action$=":complete:1"]:enabled')`), 'the first set has started')
+        const workoutEntry = await position()
+        const reps = () => evaluate(`document.querySelector('[aria-label="1세트 이번 반복 횟수"] > button:nth-child(2)').textContent`)
+        await button('1세트 이번 반복 횟수 증가')
+        const changedReps = await reps()
+
+        await button('설정', '[data-workout-frame]')
+        await until(inSettings, 'the workout leads to Settings')
+        assert.equal(await position(), workoutEntry + 1)
+        await button('세트 사이 휴식')
+        await until(() => evaluate(`!!document.querySelector('section[aria-label="세트 사이 휴식"]')?.checkVisibility()`), 'a settings detail opens')
+        await button('설정으로')
+        await until(inSettings, 'the detail returns to Settings')
+        await button('진행 중인 운동으로 돌아가기')
+        await until(inWorkout, 'Settings returns to the workout')
+        assert.equal(await position(), workoutEntry, 'the return adds no History entry')
+        assert.equal(await reps(), changedReps, 'the unfinished input is kept')
+
+        await evaluate('history.back()')
+        await until(() => evaluate(`[...document.querySelectorAll('main button')].some(button => button.textContent.trim() === '운동 이어가기' && button.checkVisibility())`), 'Back leaves the workout for Home')
+        await button('설정', 'nav')
+        await until(inSettings, 'the Settings tab opens from Home')
+        const settingsEntry = await position()
+        await button('진행 중인 운동으로 돌아가기')
+        await until(inWorkout, 'the Settings tab also resumes the workout')
+        assert.equal(await reps(), changedReps)
+        await button('설정', '[data-workout-frame]')
+        await until(inSettings, 'a workout resumed from Settings goes back there')
+        assert.equal(await position(), settingsEntry)
+        return
+      }
+
       if (mode === 'auto-repeated-releases') {
         const shells = () => evaluate("caches.keys().then(names => names.filter(name => name.startsWith('overload-static-shell-v1-')).length)")
         // The growth screen loads its own script and stylesheet into the running document.
         await button('기록', 'nav')
         await button('성장 추적')
         await until(() => evaluate(`!!document.querySelector('link[href*="GrowthPanel"]')`), 'growth screen adds its files to the document')
+        await until(() => evaluate(`(() => { const back = document.querySelector('button[aria-label="기록으로"]'); back?.click(); return !!back })()`), 'back from the growth screen')
         await openSettings()
         await button('버전 확인', versionRow)
         const lazyScreen = await until(() => evaluate(`(() => {
@@ -3223,6 +3273,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         .find(button => button.checkVisibility() && button.textContent.trim() === '편집')`
       await until(() => evaluate(`!!(${restEdit})`), 'rest settings edit button')
       assert.deepEqual(detailsStyle, await actionStyle(restEdit))
+      assert.equal(await evaluate(`!!${navBar}`), false, 'the bottom menu belongs to the main screens')
       await clickBack('설정으로')
       await until(() => evaluate(`${navBar}?.checkVisibility()`), 'settings tab restored')
       await evaluate(`${navBar}.querySelector('button[data-tab=routines]').click()`)
@@ -3463,6 +3514,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       await clickLabel('내 계정')
       await until(() => evaluate(`document.querySelector('[aria-label="계정 설정"]')?.checkVisibility()`), 'deload account settings')
       assert.deepEqual(await themeIcons('[aria-label="계정 설정"]'), ['deload', true])
+      assert.equal(await evaluate(`!!${navBar}`), false, 'account settings hide the bottom menu')
       await clickBack('설정으로')
       await tab('home')
       const activeHome = 'section[aria-label="디로딩 홈"]'
@@ -3566,6 +3618,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       await clickBack('운동 현황')
       await until(() => evaluate("document.querySelector('.activity-trend-canvas svg')?.checkVisibility()"), 'general activity uses the common graph')
       assert.equal(await shellTheme(), 'normal')
+      assert.equal(await evaluate(`!!${navBar}`), false, 'record sub screens hide the bottom menu')
       assert.equal(await evaluate(`(() => {
         const screen = document.querySelector('section[aria-label="운동 기록·분석"]');
         return !screen.querySelector('[data-deload-band], [aria-label="운동량 추이의 디로딩 기간"]')

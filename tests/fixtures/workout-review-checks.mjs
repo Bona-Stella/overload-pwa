@@ -477,13 +477,12 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
     const buttons = [...document.querySelectorAll('button')]
     const end = buttons.find(b => b.textContent === '운동 종료')
     const cancel = buttons.find(b => b.textContent === '운동 취소')
-    const edit = buttons.find(b => b.textContent === '운동·세트 편집')
-    const box = edit.getBoundingClientRect(), left = cancel.getBoundingClientRect(), right = end.getBoundingClientRect()
-    const endStyle = getComputedStyle(end), editStyle = getComputedStyle(edit)
-    return [endStyle.color, endStyle.backgroundColor === editStyle.backgroundColor,
-      endStyle.borderColor === endStyle.color, end.getBoundingClientRect().height === edit.getBoundingClientRect().height,
-      Math.abs(left.left - box.left) < 1 && Math.abs(right.right - box.right) < 1 && Math.abs(left.width - right.width) < 1, endStyle.borderTopWidth]
-  })()`), ['rgb(214, 188, 101)', true, true, true, true, '2px'])
+    const left = cancel.getBoundingClientRect(), right = end.getBoundingClientRect()
+    const endStyle = getComputedStyle(end), cancelStyle = getComputedStyle(cancel)
+    return [endStyle.fontSize, cancelStyle.color, endStyle.color !== cancelStyle.color,
+      [endStyle, cancelStyle].every(style => style.backgroundColor === 'rgba(0, 0, 0, 0)'),
+      left.height >= 44 && right.height >= 44, left.right <= right.left && left.top === right.top]
+  })()`), ['13px', 'rgb(169, 173, 183)', true, true, true, true], 'cancel and finish stay small, quiet and distinguishable')
   assert.deepEqual(await evaluate(`(() => {
     const card = document.querySelector('[aria-label="진행 중량"]')
     const heading = document.querySelector('[role=table]').parentElement.firstElementChild
@@ -965,8 +964,8 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
   assert.equal(await evaluate(`(() => {
     const last = document.querySelector('article').lastElementChild.getBoundingClientRect()
-    return last.bottom <= document.querySelector('nav[aria-label="기본 탐색"]').getBoundingClientRect().top - 8
-  })()`), true, 'summary has only normal navigation clearance')
+    return !document.querySelector('nav[aria-label="기본 탐색"]') && last.bottom <= innerHeight - 8
+  })()`), true, 'the summary ends in view without a bottom menu')
   const resultEntry = await evaluate('history.state.overloadNavigation.index')
   await evaluate('history.back()')
   await wait(()=>evaluate('!!document.querySelector("section[aria-label=홈]")'),'completed workout back to home')
@@ -984,7 +983,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await has('운동 기록 상세')
   assert.equal(await evaluate('!!document.querySelector(\'[aria-label="중량 검토 카드"]\')'),false,'historical records never expose actionable weight approval')
 
-  await click('홈', 'ariaLabel', 'nav button')
+  await click('기록으로', 'ariaLabel'); await click('홈', 'ariaLabel', 'nav button')
   await set(scenario, 'workout-weight')
   await click('운동 시작')
   await click('준비운동 완료')
@@ -1034,12 +1033,12 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await has('전체 완료')
   assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false)
   assert.match(await body(),/중량 변경 검토 사항/,'banner dismissal leaves end review intact')
-  await click('홈', 'ariaLabel', 'nav button')
+  await click('홈으로 돌아가기')
   await click('운동 시작');await click('준비운동 완료')
   await has('이전 기준 기록');assert.match(await body(),/25kg → 30kg/)
   assert.match(await evaluate('document.querySelector("[role=table]").parentElement.textContent'),/0\/3/)
   for(const w of [320,375,390,430]){await verifyWidth(w);await verifyFrameClearance('benchmark')}
-  await click('운동 종료');await dialogClick('운동 종료');await has('운동 기록 요약');await click('홈', 'ariaLabel', 'nav button')
+  await click('운동 종료');await dialogClick('운동 종료');await has('운동 기록 요약');await click('홈으로 돌아가기')
   await set(scenario, 'workout-edited')
   await has('진행 중인 운동')
   assert.ok(await evaluate(`(() => {
@@ -1076,7 +1075,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   assert.doesNotMatch(await body(), /중량 변경 검토 사항|디로딩 운동 · 검토 제외/)
   assert.equal(await evaluate('!!document.querySelector(\'[aria-label="웨이트 수행"]\')'),true)
 
-  await click('홈', 'ariaLabel', 'nav button')
+  await click('홈으로 돌아가기')
   await set(scenario, 'workout-weight')
   await click('운동 시작')
   await click('준비운동 완료')
@@ -1152,7 +1151,7 @@ export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
   await verifyFrameLayouts('cardio-review')
   assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'cardio plan, goals, timer, pause and completion review fonts')
   await has('평균 심박수\n정식 버전에서 제공')
-  await press('실제 거리 수정');await dialogClick('직접 입력');await set('dialog[open] input','0.012');await dialogClick('확인');await notOpen()
+  await press('실제 거리 수정');await dialogClick('직접 입력');await set('dialog[open] input','0.12');await dialogClick('확인');await notOpen()
   await click('완료 취소 · 일시정지로 돌아가기')
   await click('유산소 완료')
   await press('실제 활동 시간 수정')
@@ -1178,7 +1177,7 @@ export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
     };
   })()`), { fields: [
     ['실제 활동 시간 (수정됨)', ['0:35'], '0:35'],
-    ['실제 거리', ['0.012 km'], null],
+    ['실제 거리', ['0.12 km'], null],
     ['평균 속도', ['—'], null],
     ['실제 경사도', ['—'], null],
   ], twoColumns: true, secondRow: true, editOnly: true })

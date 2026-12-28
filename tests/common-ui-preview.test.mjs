@@ -866,6 +866,7 @@ async function openPreview() {
         })()`)
         await waitFor(() => showing(text), state + ' preview')
       }
+      assert.ok(await evaluate(`document.querySelector(${JSON.stringify(summary)} + ' .app-card').getBoundingClientRect().height`) < 120, 'a failed week keeps no empty space')
       await click('다시 시도')
       await waitFor(() => showing('계획한 3일 중 1일 운동 완료'), 'retry recovery')
       await click('디로딩')

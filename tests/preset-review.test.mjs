@@ -1330,9 +1330,9 @@ async function openPresetReview(entry) {
       Object.defineProperty(viewport, 'height', {configurable:true, value:innerHeight-280});
       viewport.dispatchEvent(new Event('resize'));
     })()`)
-    await wait(() => evaluate(`!document.querySelector('${nav}') && !!document.querySelector(${JSON.stringify(restSeconds)})`), 'keyboard hides capsule without leaving edit')
+    await wait(() => evaluate(`!document.querySelector('${nav}') && !!document.querySelector(${JSON.stringify(restSeconds)})`), 'the keyboard keeps the edit open')
     await evaluate(`delete window.visualViewport.height; window.visualViewport.dispatchEvent(new Event('resize'))`)
-    await activeTab('설정')
+    await wait(() => evaluate(`!document.querySelector('${nav}') && !!document.querySelector(${JSON.stringify(restSeconds)})`), 'a settings detail has no bottom menu')
     for (const invalid of ['', '-1', '2.5', '2147483648']) {
       await set('dialog[open] input', invalid)
       await click('확인', 'textContent', 'dialog[open] button')
@@ -1343,7 +1343,7 @@ async function openPresetReview(entry) {
     await click('취소', 'textContent', cardAction)
     await click('취소', 'textContent', 'dialog[open] button')
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).textContent`), '185')
-    await navTo('홈')
+    await click('설정으로', 'ariaLabel', restPage + ' button')
     await click('취소', 'textContent', 'dialog[open] button')
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).textContent`), '185')
     await click('취소', 'textContent', cardAction)

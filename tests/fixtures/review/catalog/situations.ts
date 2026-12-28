@@ -251,6 +251,7 @@ export const categories: Category[] = [
       at('settings-plus', 'PLUS 계정', 'settingsScreen=main&tier=PLUS', 'PLUS'),
       at('settings-test', 'TEST 계정', 'settingsScreen=main&tier=TEST', 'TEST'),
       ...each('settings', 'settingsScreen=main&main=', [
+        ['workout', '운동 진행 중 · 운동으로 돌아가기', '운동으로 돌아가기'],
         ['both', '이메일과 Google 로그인', '이메일 · Google'],
         ['demo', '공개 체험 계정', '공개 체험 계정'],
         ['loading', '계정 정보 불러오는 중', '내 계정'],

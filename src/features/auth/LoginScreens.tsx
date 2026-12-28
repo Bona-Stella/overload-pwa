@@ -133,8 +133,8 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
     </form>
 
     {directDemo && <div className={styles.form}>
-      <ActionButton appearance="secondary" disabled={busy && state.pending !== 'demo'} loading={state.pending === 'demo'} loadingLabel="데모 시작 중…"
-        onClick={onDemo} aria-describedby="auth-demo-notice">데모 체험하기</ActionButton>
+      <Button disabled={busy && state.pending !== 'demo'} loading={state.pending === 'demo'} loadingLabel="데모 시작 중…"
+        onClick={onDemo} aria-describedby="auth-demo-notice">데모 체험하기</Button>
       <PublicDemoNotice id="auth-demo-notice" compact />
     </div>}
 

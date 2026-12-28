@@ -32,14 +32,14 @@ const wait = (ms: number) => new Promise<void>(resolve => window.setTimeout(reso
 const answers = { ok: true, failed: true, unconfirmed: true, conflict: true, slow: true, empty: true, loading: true, error: true }
 const answer = previewOption('answer', answers, 'ok')
 
-const mains = { member: true, demo: true, loading: true, failed: true, stale: true, both: true }
+const mains = { member: true, workout: true, demo: true, loading: true, failed: true, stale: true, both: true }
 function MainScreen() {
   const tier = useAccountTier() ?? 'FREE'
   const state = previewOption('main', mains, 'member')
   const known = { email: 'r•••@e•••.test', loginMethods: state === 'both' ? ['email' as const, 'google' as const] : ['email' as const], deviceCount: 2 }
   return <SettingsMain review tier={tier} publicDemo={state === 'demo'} account={state === 'loading' || state === 'failed' ? undefined : known}
     accountLoading={state === 'loading'} accountIssue={state === 'failed' || state === 'stale' ? '계정 정보를 불러오지 못했어요.' : undefined}
-    onRetryAccount={state === 'failed' || state === 'stale' ? ignore : undefined}
+    onRetryAccount={state === 'failed' || state === 'stale' ? ignore : undefined} onReturnToWorkout={state === 'workout' ? ignore : undefined}
     {...settingsActions} unreadNotices {...state === 'demo' ? { onWorkoutReset: undefined, onWithdraw: undefined } : {}} />
 }
 

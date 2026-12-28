@@ -273,7 +273,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.equal(await evaluate(`document.querySelector('${slider}').disabled`), true)
   assert.deepEqual(await volume(), beforeFlashChange)
   await flashed([[false, false], [true, false]])
-  await wait(() => evaluate(`document.querySelector('${mock}').getBoundingClientRect().bottom <= document.querySelector('nav[aria-label="기본 탐색"]').getBoundingClientRect().top`), 'inline preview clears fixed navigation')
+  await wait(() => evaluate(`document.querySelector('${mock}').getBoundingClientRect().bottom <= innerHeight && !document.querySelector('nav[aria-label="기본 탐색"]')`), 'the inline preview stays in view without a bottom menu')
   await advance(9100); await flashed([[false, true], [true, false]])
   await wait(() => evaluate(`document.querySelector('${mock} [data-flash]')?.getAnimations().length > 0`), 'active flash animation')
   assert.ok(await evaluate(`(() => {
@@ -337,7 +337,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.equal(await heads('화면 어둡게'), 'true')
   assert.equal(await heads('중간 알림음'), 'true')
   await left('35%')
-  await click('홈', 'ariaLabel', 'nav button')
+  await press('설정으로'); await click('홈', 'ariaLabel', 'nav button')
   await click('운동 시작'); await click('준비운동 완료')
   const beforeWorkoutRest = await tones()
   await click('1세트 완료')

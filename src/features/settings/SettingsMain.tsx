@@ -18,8 +18,9 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onConvenience, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onNotices, unreadNotices = false, onTerms, onPrivacy, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewPwa }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onReturnToWorkout, returningToWorkout = false, onAccount, onRest, onRestAlerts, onConvenience, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onNotices, unreadNotices = false, onTerms, onPrivacy, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewPwa }: {
   hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; tier?: AccountTier; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
+  onReturnToWorkout?: () => void; returningToWorkout?: boolean
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onConvenience?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
   onSupport?: Click; onNotices?: Click; unreadNotices?: boolean; onTerms?: Click; onPrivacy?: Click
   userId?: string | null
@@ -31,12 +32,18 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
   const emailId = useId()
   const accountFeedback = useReadErrorToast(account && !hidden && !accountLoading ? accountIssue : null)
   const recovery = useReadRecoveryToast(hidden ? null : userId ?? 'review', accountLoading ? 'pending' : accountIssue || onRetryAccount ? 'failed' : account ? 'ready' : 'pending')
+  const accountFailed = !account && !!onRetryAccount
   const accountRetry = onRetryAccount && <RefreshButton appearance={account ? 'refresh' : 'retry'} loading={accountLoading} failure={!account ? accountIssue : null} onRefresh={() => recovery.retry(onRetryAccount)} />
   const methods = account?.loginMethods ?? (account?.loginMethod ? [account.loginMethod] : [])
   const loginMethod = methods.map(method => method === 'google' ? 'Google' : '이메일').join(' · ') || '확인 불가'
   const devices = account?.deviceCount === undefined ? '—' : account.deviceCount + '대'
   return <section aria-label="설정" className={styles.page} hidden={hidden} data-tab-overview>
-    <Card hero aria-busy={accountLoading}>
+    {onReturnToWorkout && <button type="button" className={styles.workoutReturn} aria-label="진행 중인 운동으로 돌아가기" disabled={busy || returningToWorkout}
+      data-button-pending={busy || returningToWorkout || undefined} onClick={onReturnToWorkout}>
+      <span>운동 진행 중</span><strong>운동으로 돌아가기<SettingsIcon name="forward" /></strong>
+    </button>}
+    <Card hero aria-label={accountFailed ? '계정 정보' : undefined} aria-busy={accountLoading}>
+      {accountFailed ? <ReadError action={accountRetry} /> : <>
       <button type="button" className={styles.accountLink} onClick={onAccount} disabled={busy || publicDemo} data-button-pending={busy || undefined} aria-label={publicDemo ? '공개 체험 계정' : '내 계정'} aria-describedby={tier ? `${emailId}-tier ${emailId}` : emailId}>
         <span className={styles.avatar} aria-hidden="true">{initial?.toUpperCase()}</span>
         <span className={styles.text}>
@@ -52,7 +59,8 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
         <div><dt>로그인 방식</dt><dd><SettingsIcon name="shield" />{account && loginMethod}</dd></div>
         {!publicDemo && <div><dt>로그인된 기기</dt><dd><SettingsIcon name="devices" />{account && devices}</dd></div>}
       </dl>
-      {onRetryAccount && (account ? accountRetry : <ReadError action={accountRetry} />)}
+      {accountRetry}
+      </>}
     </Card>
     <Card className={styles.rows} aria-label="운동 설정">
       <SettingsRow icon="timer" title="세트 사이 휴식" description="목표의 최대 반복 횟수별 휴식 시간" onClick={onRest} busy={busy} />

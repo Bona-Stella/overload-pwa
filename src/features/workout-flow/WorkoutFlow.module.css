@@ -131,7 +131,7 @@
 .topNav button { padding-inline: 0; width: 100%; }
 .topNav button:first-child { text-align: left; }
 .topNav button:last-child { text-align: right; }
-.topNav :global(button.quiet).endNavigation { color: var(--status-warning); }
+.topNav :global(button.quiet).endNavigation, .flow .workoutExit > .endWorkout { color: color-mix(in srgb, var(--status-warning) 78%, var(--surface-page)); }
 .topNav strong { min-width: 0; display: grid; font-size: 15px; }
 .topNav strong > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .topNav[data-exercise-navigation] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); }
@@ -239,9 +239,10 @@
 @media (prefers-reduced-motion: reduce) {
   .memoToggle svg, .setProgress > span, .segments > span, .setRow > b { transition: none; }
 }
-.flow .workoutExit > :global(button.outline) { min-height: 48px; border-width: 2px; padding-block: 8px; }
-.flow .workoutExit > .endWorkout { color: var(--status-warning); border-color: var(--status-warning); }
-.flow .workoutExit > .cancelWorkout { color: var(--status-danger-text); border-color: var(--status-danger-icon); }
+/* Rarely needed during a workout, so both stay small and quiet. Only the finish keeps a softened yellow. */
+.flow .workoutExit { justify-content: center; gap: 0; }
+.flow .workoutExit > button { position: relative; flex: none; min-height: 44px; padding: 0 18px; color: var(--text-muted); font-size: 13px; font-weight: 500; }
+.flow .workoutExit > button + button::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 16px; width: 1px; background: var(--border-subtle); }
 .setActions { grid-column: 1 / -1; display: flex; gap: 8px; padding-block: 3px; }
 .setActions > button { flex: 1; min-width: 0; min-height: 44px; padding: 7px 6px; font-size: 12px; }
 .footer { --workout-action-height: 50px; position: fixed; z-index: 8; bottom: 0; left: 50%; transform: translateX(-50%); width: min(calc(100% - 2 * var(--side-clearance, 0px)), 520px); display: grid; gap: 6px; padding: 9px var(--space-page) calc(9px + env(safe-area-inset-bottom)); background: var(--surface-page); border-top: 1px solid var(--line); }

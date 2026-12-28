@@ -32,8 +32,8 @@ import type { ReviewCardio, ReviewRecord, ReviewSession, ReviewWeight } from './
 
 type Modal = 'weight' | 'list' | 'add' | 'replace' | 'cardio' | 'end' | 'cancel' | 'remove' | 'undo-cardio' | { undo: number }
 
-export function WorkoutReview({ session, onChange, onHome, onEnd, history, alerts, shortRest, audio, records = [], hiddenRecommendations, onDismissRecommendation, estimate = false, weightGuide = true, autoStartMinutes, weightPreparation = false, showReviewNote = true }: {
-  session: ReviewSession; onChange: (session: ReviewSession) => void; onHome: () => void
+export function WorkoutReview({ session, onChange, onHome, onSettings, onEnd, history, alerts, shortRest, audio, records = [], hiddenRecommendations, onDismissRecommendation, estimate = false, weightGuide = true, autoStartMinutes, weightPreparation = false, showReviewNote = true }: {
+  session: ReviewSession; onChange: (session: ReviewSession) => void; onHome: () => void; onSettings?: () => void
   estimate?: boolean; weightGuide?: boolean; autoStartMinutes?: number; weightPreparation?: boolean; showReviewNote?: boolean
   onEnd: (endedAt: number) => void; history: Session[]; records?: ReviewRecord[]; hiddenRecommendations:ReadonlySet<string>; onDismissRecommendation:(key:string)=>void; alerts: RestAlerts; shortRest: boolean; audio: ReturnType<typeof useRestAudio>
 }) {
@@ -240,7 +240,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
         description={exerciseDescription(sessionExercises.find(e => e.id === weight.standardId) ?? { id: weight.standardId, name: weight.name, aliases: [] })}
         manufacturers={manufacturers} progressNote={original ? `디로딩 목표 ${source?.approvedWeightKg}kg · 원본 목표 ${original.approvedWeightKg}kg × ${original.setCount}세트` : undefined}
         issue={preview ? null : issueView} resting={restRemaining(weight, now) > 0} editing={!preview && editing}
-        onList={() => setModal('list')} onEnd={requestEnd} onCancel={() => setModal('cancel')}
+        onList={() => setModal('list')} onEnd={requestEnd} exit={{ onSettings, onCancel: () => setModal('cancel') }}
         onWeight={() => setModal('weight')} onEdit={() => setEditing(value => !value)} onComplete={complete} onUndo={undo => setModal({ undo })}
         onReps={(id, reps) => {
           updateWeight({ ...weight, sets: weight.sets.map(s => s.id === id && !s.result

@@ -6,7 +6,8 @@
   min-block-size: calc(258px + clamp(0px, 6.4vw - 22.4px, 6.4px));
   grid-template-rows: auto 1fr;
 }
-.main .weeklySummary > .firstWorkout { padding: 16px 0; }
+.main .weeklySummary[data-compact] { min-block-size: 0; row-gap: 10px; }
+.main .weeklySummary > .firstWorkout { padding: 0; }
 .summaryPending { display: grid; align-content: center; }
 .achievementSlot { display: flow-root; min-block-size: 102px; }
 .planNotice { display: grid; min-block-size: 102px; align-content: center; justify-items: center; gap: 4px; text-align: center; padding-block: 8px; }

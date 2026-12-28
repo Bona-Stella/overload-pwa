@@ -137,7 +137,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     </header>)}
     <Card className={styles.weekSection} aria-label="루틴 주간 일정" aria-busy={scheduleLoading || undefined}>
       <div className={styles.weekContent} hidden={scheduleEditing}>
-        {presetHeader ? presetHeader(viewToggle) : <div className={styles.title}><strong>이번 주 일정</strong>{viewToggle}</div>}
+        {presetHeader ? presetHeader(viewToggle) : <div className={styles.title}><strong>이번 주 일정</strong>{(!scheduleState || scheduleLoading) && viewToggle}</div>}
         <div inert={presetSelecting} data-preset-motion-region={presetHeader ? true : undefined}>{scheduleState ?? <WeekDateGrid days={dates.map(date => {
           const weekday = dayNames[dayOfWeek(date) - 1]
           const routine = dayRoutine(date)

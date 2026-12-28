@@ -69,7 +69,7 @@ export default function AppManagementReview() {
   const tier = useAccountTier() ?? 'FREE'
   const screen = previewOption('app', screens, 'settings')
   if (screen === 'email') return <iframe className={styles.emailFrame} src="./otp-login-preview.html" title="인증 이메일" sandbox="allow-same-origin" />
-  return <AppShell authenticated tab="settings" onNavigate={ignore}>
+  return <AppShell authenticated focused={screen === 'icons'} tab="settings" onNavigate={ignore}>
     {screen === 'icons' ? <AppIcons /> : <SettingsMain review tier={tier}
       account={{ email: 'r•••@e•••.test', loginMethod: 'email', deviceCount: 1 }} {...settingsActions}
       reviewPwa={<PwaStatusReview onBack={ignore} />} />}

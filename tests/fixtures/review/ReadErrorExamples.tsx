@@ -62,7 +62,7 @@ function SectionExample({ scenario }: { scenario: ReadErrorScreen }) {
 
 function PageExample({ scenario, details }: { scenario: ReadErrorScreen; details?: ErrorDetailsData }) {
   const guide = useExampleRead(scenario)
-  return <AppShell tab="settings" authenticated onNavigate={noop}>
+  return <AppShell tab="settings" authenticated focused onNavigate={noop}>
     <RecordSubpageHeader title="사용 가이드" backLabel="설정으로" onBack={noop} />
     {guide.ready ? <Card><h2>루틴 만들기</h2></Card>
       : <ReadError layout="page" title="가이드를 불러오지 못했어요" details={details} action={guide.retry} />}

@@ -64,7 +64,7 @@ function CardioKindRow({ total }: { total: CardioTotal }) {
     <span>{total.distanceKm !== null && <strong>{displayDecimal(total.distanceKm)} km</strong>}<small>{origin.join(' · ') || '거리 미입력'}</small></span>
   </li>
 }
-type RecordScreen = 'summary' | 'activity' | 'muscles' | 'growth' | 'plan' | 'history'
+export type RecordScreen = 'summary' | 'activity' | 'muscles' | 'growth' | 'plan' | 'history'
 export function WeeklySummaryCard({ planning, week, issue }: { planning: Overview | null; week: Period; issue?: ReactNode }) {
   const firstWorkout = planning?.hasCompletedWorkout === false
   const data = planning?.statistics
@@ -73,7 +73,7 @@ export function WeeklySummaryCard({ planning, week, issue }: { planning: Overvie
   const rate = noCompletedSessions ? '0' : data?.routineAchievementPercent
   const effectiveDays = noCompletedSessions ? '0' : planning?.effectiveWorkoutDays
   const dates = [week.fromDate, addDays(week.toDateExclusive, -1)].map(date => date.slice(5).replace('-', '.')).join(' – ')
-  return <Card className={styles.weeklySummary} aria-busy={!planning && !issue}>
+  return <Card className={styles.weeklySummary} data-compact={firstWorkout || !!issue && !(data && planning) || undefined} aria-busy={!planning && !issue}>
       <div className={styles.summaryHeading}><h2>이번 주 요약</h2><span>{dates}</span></div>
       {firstWorkout ? <EmptyState className={styles.firstWorkout} embedded icon={<FeedbackIcon name="record" size={24} />}
         title="첫 운동을 기록해 보세요" description={<>운동을 완료하면 이번 주 루틴 달성률과<br />운동 시간, 수행 세트를 확인할 수 있어요.</>} />

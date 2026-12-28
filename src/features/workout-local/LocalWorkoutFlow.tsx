@@ -19,7 +19,7 @@ import { draftSaveFailure } from '../../components/common-ui/message-copy.ts'
 import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import { WorkoutFrame, Warmup, RestActions, StartActions, ExerciseNavigation, WeightRecommendation } from '../workout-flow/WorkoutFrame.tsx'
 import type { ExerciseScrollPosition } from '../workout-flow/WorkoutFrame.tsx'
-import { CancelWorkoutButton, WeightFocus, EquipmentEditor } from '../workout-flow/WeightFocus.tsx'
+import { WorkoutExit, WeightFocus, EquipmentEditor } from '../workout-flow/WeightFocus.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import type { ToastMessage } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
@@ -62,13 +62,13 @@ const cancelIssues: Record<Exclude<CancelResult, 'cancelled'>, string> = {
   failed: '취소 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
 }
 const FINAL_SET_REVIEW_WINDOW_MS = 750
-export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, equipmentApi, onInvalidEquipment, visible = true, timingVisible = visible, currentCardioReference, onHome = () => {}, backLabel, statusMessage, notices, progressAssessment, progressAssessmentPending = false, readRecovery, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, accountIssue, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
+export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, equipmentApi, onInvalidEquipment, visible = true, timingVisible = visible, currentCardioReference, onHome = () => {}, onSettings, openingSettings, backLabel, statusMessage, notices, progressAssessment, progressAssessmentPending = false, readRecovery, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, accountIssue, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
   settings?: WorkoutSettingsResponse; state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
   timingVisible?: boolean
   currentCardioReference?: { id: string; reference?: RecentCardio['previous'] }
   activities?: CardioActivity[]; suggestions?: Suggestions<RecentPerformance>; cardioSuggestions?: Suggestions<RecentCardio>
   equipmentApi?: Pick<WorkoutApi, 'recentPerformance'>; onInvalidEquipment?: (error: unknown) => void
-  visible?: boolean; onHome?: () => void; backLabel?: string; statusMessage?: string; notices?: ReactNode
+  visible?: boolean; onHome?: () => void; onSettings?: () => void; openingSettings?: boolean; backLabel?: string; statusMessage?: string; notices?: ReactNode
   progressAssessment?: ProgressAssessment; progressAssessmentPending?: boolean; benchmarks?: SessionBenchmarks
   readRecovery?: { toast: ToastMessage | null; dismiss: (id: ToastMessage['id']) => void }
   createSetId?: () => string; preparingSummary?: boolean; confirmingFinish?: boolean; navigationIssue?: string; recheckIssue?: string
@@ -353,6 +353,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   // The server keeps a deload workout that has a recorded performance.
   const requestCancel = workout.initialPlan.routineId === null && (workout.snapshot.performedSets.length > 0 || workout.snapshot.cardioResults.some(result => result.status === 'COMPLETED'))
     ? undefined : () => { if (!blocked) setModal('cancel') }
+  const exit = { onSettings, openingSettings, onCancel: requestCancel }
   const cancelWorkout = async () => {
     if (action.current || blocked) return
     action.current = true
@@ -599,7 +600,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
           w.excludedSetOrdinals = { ...w.excludedSetOrdinals, [id]: [...(w.excludedSetOrdinals?.[id] ?? []), ordinal] }
         })}
         onWeight={() => setModal('weight')} onEdit={() => setEditing(true)}
-        onList={() => setModal('list')} onEnd={requestEnd} onCancel={requestCancel}
+        onList={() => setModal('list')} onEnd={requestEnd} exit={exit}
         editTools={<>{visible && !blocked && <EquipmentEditor key={`${id}:${!!equipmentApi}`} equipment={weight} manufacturers={manufacturers} editingWeight={!editing || modal === 'weight'}
           readWeight={async (value, field, signal) => {
             feedback.clear()
@@ -643,7 +644,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
           <Button onClick={() => setModal('add')}><AddLabel>종목 추가</AddLabel></Button>
           <Button disabled={activity.phase === 'completed' || activity.phase === 'skipped'} onClick={() => setModal('edit-cardio')}>유산소 계획 편집</Button>
           <Button variant="danger" disabled={!!workout.snapshot.cardioResults.find(c => c.sessionActivityId === id) || activity.phase === 'running' || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button></Card>} />}
-      {activity && requestCancel && <div className={`${styles.actions} ${styles.workoutExit}`}><CancelWorkoutButton onCancel={preview ? undefined : requestCancel} /></div>}
+      {activity && <WorkoutExit {...exit} preview={preview} />}
     </>
   }
   return <>
@@ -691,7 +692,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       <fieldset inert={finishInFlight} disabled={blocked && !finishInFlight} className={styles.controls}>
         {warmup ? <Warmup next={weight ? { name: weight.name, target: `${weight.working || '중량 미지정'}kg · ${weight.min}–${weight.max}회 × ${weight.plannedCount ?? weight.sets.length}세트`,
           equipment: equipmentLabel(weight, manufacturers) } : { name: activity!.plan.name, target: '목표 ' + formatDuration(activity!.plan.targetSeconds * 1000) }} /> : renderExercise(index)}
-        {warmup && requestCancel && <div className={`${styles.actions} ${styles.workoutExit}`}><CancelWorkoutButton onCancel={requestCancel} /></div>}
+        {warmup && <WorkoutExit {...exit} />}
       </fieldset>
     </WorkoutFrame>
     {openedError && <ErrorDetailsDialog details={openedError} onClose={() => setOpenedError(undefined)} />}

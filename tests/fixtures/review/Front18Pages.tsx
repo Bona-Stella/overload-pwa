@@ -24,6 +24,7 @@ import { useReviewRecovery } from './review-read.ts'
 import type { ReadExample } from './front18-pages.ts'
 import styles from './CommonUiPreview.module.css'
 
+export const recentRecordsKey = 'review-records-recent'
 export type PageExample = 'home' | 'routine' | 'schedule' | 'records' | 'growth' | 'rest' | 'catalog'
 const authenticated: AuthState = { status: 'authenticated', userId: scope.userId, pending: null, challenge: null,
   resendAt: 0, verifyAt: 0, issue: null, notice: '', updatedAt: 0, accountOpen: false, account: emptyAccount() }
@@ -47,7 +48,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
   const routes = useRoutineEditorRoutes(scope)
   const [, selectPlan] = useScreenHistory<string | null>('routine-plan:' + scope.userId + ':' + scope.dataGeneration, null)
   const [readsCleared, setReadsCleared] = useState(0)
-  const [recent, setRecent] = useState(true)
+  const [recent, setRecent] = useScreenHistory(recentRecordsKey, true)
   const [recordPage, setRecordPage] = useState<RecordFeedPage | null>(null)
   const [catalogMode, setCatalogMode] = useState<'normal' | 'empty' | 'failed' | 'retained'>('normal')
   const catalogRead = useReviewRecovery()

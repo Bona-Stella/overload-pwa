@@ -177,7 +177,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       ['맨몸 추가 중량 범위 오류', '1세트 완료', '입력한 중량을 확인해 주세요.'],
       ['유산소 활동 시간 없음', '유산소 기록 확정', '운동 시간을 기록해 주세요.'],
       ['유산소 시간 정정 범위 오류', '유산소 기록 확정', '정정한 운동 시간을 확인해 주세요.'],
-      ['유산소 거리 범위 오류', '유산소 기록 확정', '0.001~500 범위'],
+      ['유산소 거리 범위 오류', '유산소 기록 확정', '거리는 0.1~200km로 입력해 주세요.'],
       ['거리·속도를 지원하지 않는 종목', '유산소 기록 확정', '거리와 속도는 러닝머신·자전거·야외 운동에만'],
     ]) {
       await tools(scenario)
@@ -604,12 +604,11 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       await evaluate(`document.querySelector('[data-click-action="start"]').click()`)
       await shown('운동이 시작됐는지 확인하지 못했어요.')
       const after = await homePosition()
-      assert.deepEqual(after.boxes.slice(0, 2), before.boxes.slice(0, 2), `home header and routine at ${width}px`)
+      assert.deepEqual(after.boxes, before.boxes, `home header, routine and start button at ${width}px`)
       assert.equal(after.scrollY, before.scrollY)
       assert.equal(after.overflow, false)
-      assert.deepEqual(after.boxes[2].slice(2), before.boxes[2].slice(2), `retry target at ${width}px`)
       const bounds = await evaluate(`(() => {
-        const matches = [...document.querySelectorAll('[aria-label="홈"] [role="status"]')]
+        const matches = [...document.querySelectorAll('[aria-label="홈"] [data-screen-fixed]')]
           .filter(element => element.textContent.includes('운동이 시작됐는지 확인하지 못했어요.'));
         if (matches.length !== 1) return false;
         const box = matches[0].getBoundingClientRect();

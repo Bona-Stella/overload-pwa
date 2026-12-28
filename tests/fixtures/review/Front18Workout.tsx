@@ -130,7 +130,7 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
         onReconnect={retry} onRecheckSession={() => setHandoff(true)}
         navigationIssue={state.unsavedDrafts ? navigationIssue : undefined} permissionIssue={permissionIssue}
         accountIssue={localOnly ? authIssue(new AuthError('NETWORK')).message : undefined}
-        onHome={() => { if (!framed) setToolsOpen(true) }} backLabel={framed ? undefined : '운동 검수 도구'} />}
+        onSettings={() => {}} onHome={() => { if (!framed) setToolsOpen(true) }} backLabel={framed ? undefined : '운동 검수 도구'} />}
     {framed ? <div data-preview-tools>{controls}</div> : <div className={`${styles.controls} ${styles.workoutTools}`}>
       <Button onClick={() => setToolsOpen(true)}>운동 검수 도구 열기</Button>
       <Button onClick={onExit}>검수 분류로 돌아가기</Button>

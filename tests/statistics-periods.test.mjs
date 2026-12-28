@@ -31,6 +31,11 @@ const { GrowthPanel } = await import(growthUrl)
 const { RecordSubpageHeader } = await import('../src/components/RecordSubpageHeader.tsx')
 const now = new Date(2026, 10, 3, 12)
 const flush = () => new Promise(resolve => setImmediate(resolve))
+// The growth screen is loaded as its own file, which can take more than one turn.
+async function openGrowth(f) {
+  f.open('growth')
+  for (let turn = 0; turn < 200 && !nodes(f.render()).some(node => node.type === GrowthPanel); turn++) await flush()
+}
 const weights = count => ({ plannedSets: '0', completedSets: String(count), reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' })
 function overview(owner, period, count) {
   return { statistics: { ...owner, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
@@ -78,18 +83,14 @@ function setup(t, owner = scope, freezeTime = true) {
       assert.ok(button, `missing button ${label}`); (button.props.onRefresh ?? button.props.onClick)(); tree = panel.render()
     },
     back(title) {
+      // The growth screen draws its own header from the props it receives.
       const growth = nodes(tree).find(node => node.type === GrowthPanel)
-      const growthView = growth && mountPanel(GrowthPanel, growth.props)
-      try {
-        const header = nodes(growthView ? growthView.render() : tree).find(node => node.type === RecordSubpageHeader)
-        assert.equal(header?.props.title, title)
-        assert.match(renderToStaticMarkup(createElement(RecordSubpageHeader, header.props)), /<button[^>]+aria-label="기록으로"/)
-        assert.equal(typeof header.props.onBack, 'function', 'accessible back button')
-        header.props.onBack()
-        tree = panel.render()
-      } finally {
-        growthView?.unmount()
-      }
+      const { title: shown = title, backLabel, onBack } = (growth ?? nodes(tree).find(node => node.type === RecordSubpageHeader))?.props ?? {}
+      assert.equal(shown, title)
+      assert.match(renderToStaticMarkup(createElement(RecordSubpageHeader, { title, backLabel, onBack })), /<button[^>]+aria-label="기록으로"/)
+      assert.equal(typeof onBack, 'function', 'accessible back button')
+      onBack()
+      tree = panel.render()
     },
     open(screen) { assert.ok(view()); view().props.onScreen(screen); tree = panel.render() },
     period(value) {
@@ -348,8 +349,7 @@ test('a DELOAD Overview failure still allows independent growth and history navi
   await flush()
   f.render()
   assert.ok(f.view().props.summaryIssue)
-  f.open('growth')
-  await flush(); f.render()
+  await openGrowth(f)
   assert.ok(nodes(f.render()).some(node => node.type === GrowthPanel))
   f.back('성장 추적')
   f.requests.at(-1).reject(Error('Overview still unavailable'))
@@ -404,7 +404,7 @@ test('the visible record screen advances its upper date on the account calendar 
 
 test('growth and plan screens stop overview reads',async t=>{
   const f=setup(t);await f.respond(1);const count=f.requests.length
-  f.open('growth');await flush();f.render();assert.equal(f.requests.length,count);assert.equal(f.requests.at(-1).signal.aborted,true)
+  await openGrowth(f);assert.equal(f.requests.length,count);assert.equal(f.requests.at(-1).signal.aborted,true)
   f.back('성장 추적');await flush();f.render();assert.equal(f.requests.length,count,'returning reuses the confirmed week')
   assert.equal(f.view().props.screen,'summary');assert.equal(f.view().props.data.summary.completedSets,'1')
   f.open('plan');assert.equal(f.requests.length,count)

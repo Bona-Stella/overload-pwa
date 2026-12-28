@@ -21,6 +21,7 @@
 .otpIntro p { color: var(--text-muted); line-height: 1.45; }
 .otpIntro .address { color: var(--text-primary); margin-top: 4px; overflow-wrap: anywhere; }
 .form { display: grid; gap: 12px; min-width: 0; }
+.form + .form { margin-top: 12px; }
 .form label { font-size: 14px; font-weight: 600; }
 .google { display: inline-flex; align-items: center; justify-content: center; gap: var(--card-gap); }
 .google img { flex: none; object-fit: contain; }

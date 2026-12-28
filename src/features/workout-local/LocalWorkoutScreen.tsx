@@ -28,12 +28,12 @@ import type { RecentCardio, WeightLookup } from '../workout-online/recent-perfor
 import { useRecentCardio, useRecentPerformance } from '../workout-online/useRecentPerformance.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 
-export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, visible = true, timingVisible = visible, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, progressSaves = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor, onController }: {
+export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, visible = true, timingVisible = visible, preparingSummary = false, onHome, onSettings, openingSettings, backLabel, assessmentApi, recentApi, recordsRevision = 0, progressSaves = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor, onController }: {
   server: Session; settings?: WorkoutSettingsResponse; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
   authorized: () => boolean; localOnly?: boolean; onExitGuard?: ExitGuardRegistration; sync?: SyncOptions; authenticated?: boolean
   onReady?: (workout: LocalWorkout) => void; onWorkoutChange?: (workout: LocalWorkout) => void
   onOpened?: (session: Session) => void; preparingSummary?: boolean
-  visible?: boolean; timingVisible?: boolean; onHome?: () => void; backLabel?: string
+  visible?: boolean; timingVisible?: boolean; onHome?: () => void; onSettings?: () => void; openingSettings?: boolean; backLabel?: string
   assessmentApi?: Pick<WorkoutApi, 'progressAssessment' | 'benchmarks'>; recordsRevision?: number; progressSaves?: number
   recentApi?: Pick<WorkoutApi, 'recentPerformance' | 'recentCardio'>
   navigationIssue?: string; permissionIssue?: string; accountIssue?: string; onReconnect?: () => void; onRecheckSession?: () => void
@@ -242,7 +242,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     definitions={definitions} manufacturers={manufacturers} activities={activities}
     equipmentApi={equipmentApi} onInvalidEquipment={sync?.onInvalid}
     benchmarks={benchmarks} suggestions={suggestions} cardioSuggestions={cardioSuggestions} currentCardioReference={currentReview}
-    visible={visible} timingVisible={timingVisible} onHome={onHome} backLabel={backLabel} statusMessage={statusMessage} notices={notices} progressAssessment={progress.value}
+    visible={visible} timingVisible={timingVisible} onHome={onHome} onSettings={onSettings} openingSettings={openingSettings} backLabel={backLabel} statusMessage={statusMessage} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending} readRecovery={recovery}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}
     recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했어요. 연결을 확인해 주세요.' : checkFailure === 'changed'

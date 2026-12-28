@@ -1,8 +1,12 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { framed } from '../preview-mode.ts'
 import { prepare } from './steps.ts'
 import type { Situation } from './situations.ts'
 import './frame.css'
+
+// A reload keeps the history entry, and the screen saved there would skip the steps below.
+if (framed) window.history.replaceState(null, '')
 
 /** Shows one product screen after the catalog has brought it to the requested situation. */
 export function SituationFrame({ situation, children }: { situation: Situation; children: ReactNode }) {

@@ -39,7 +39,7 @@ function accountExample(example: keyof typeof accountProviders): AuthState {
   }
 }
 
-export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, onDeloadReturn }: {
+export function SettingsReview({ route, onReturnToWorkout, alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, onDeloadReturn }: {
   route: [SettingsReviewView, (next: SettingsReviewView, replace?: boolean) => void]
   alerts?: RestAlerts; onAlerts?: (value: RestAlerts) => void; onRestExitGuard?: (guard: RestExitGuard | null) => void
   takeRestSaveFailure?: () => boolean
@@ -71,7 +71,7 @@ export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeR
   }
 
   return <>
-    <SettingsMain hidden={view !== null} review tier={tier} account={{ email: maskEmail('review@example.test'), loginMethod: 'email', deviceCount: 2 }}
+    <SettingsMain hidden={view !== null} review tier={tier} onReturnToWorkout={onReturnToWorkout} account={{ email: maskEmail('review@example.test'), loginMethod: 'email', deviceCount: 2 }}
       onAccount={event => open('account', event.currentTarget)} onRest={event => open('rest', event.currentTarget)}
       onRestAlerts={alerts && onAlerts ? event => open('alerts', event.currentTarget) : undefined}
       onConvenience={event => open('convenience', event.currentTarget)}

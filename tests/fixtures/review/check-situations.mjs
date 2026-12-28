@@ -94,4 +94,10 @@ export async function checkCatalog({ evaluate, send, waitFor, click, url }) {
   }
   await send('Page.navigate', { url: url + '?view=dialog-delete' })
   await shown('삭제 확인')
+  const reopened = situation => evaluate(`document.documentElement.dataset.situation === ${JSON.stringify(situation)}`)
+  await send('Page.navigate', { url: url + '?frame=statistics-activity&records=normal' })
+  await waitFor(() => reopened('ready'), 'situation in its own tab')
+  await evaluate("document.documentElement.dataset.situation = 'old'")
+  await send('Page.reload')
+  await waitFor(() => reopened('ready'), 'the same situation after a reload')
 }

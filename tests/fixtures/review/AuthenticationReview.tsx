@@ -234,7 +234,7 @@ export function AuthenticationReviewContent({ initial = 'login', onBack, respons
       : <AccountSettings key={revision} state={state} controller={fakeAccount} now={now} onBack={() => choose('login')} DevicesPage={DevicesReview} />
       : state.status !== 'anonymous' ? <><AuthFeedback state={{ ...state, issue: null }} />
         <AuthSessionStatus checking={state.status === 'checking'} busy={state.pending !== null} issue={state.issue} onRetry={() => choose('login')} /></>
-      : <LoginScreens key={revision} state={state} now={now} hidden={!!legal} onLegal={setLegal}
+      : <LoginScreens key={revision} state={state} now={now} hidden={!!legal} onLegal={setLegal} onDemo={() => {}}
         legalLinks={{ terms: '?authAccount=1#terms', privacy: '?authAccount=1#privacy' }}
         initialEmail={scenario === 'invalid' ? 'abc@' : ['entered', 'failed', 'network', 'issue-limited', 'sending', 'google-enter-valid', 'google-requesting'].includes(scenario) ? email : ''}
         controller={{

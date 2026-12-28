@@ -6,6 +6,7 @@ import { CombinationMemoProvider } from '../../../src/features/workout-online/Co
 import { reviewRecordSession } from './record-data.ts'
 import { previewClosedSummary } from './closed-records.ts'
 import { RecordPreview } from './RecordPreview.tsx'
+import { useRecordScreen } from './record-screen.ts'
 import { useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../../src/app/navigation.ts'
 import { useRecordDetailHistory } from '../../../src/features/history/useRecordDetailHistory.ts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -90,6 +91,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
   const { schedule, routines } = data
   const [viewedId, setViewedId] = useState(schedule.activeId)
   const [planPreset] = useScreenHistory<string|null>('routine-plan:review',null)
+  const recordScreen = useRecordScreen()
   const [editorRoute,setEditorRoute]=useScreenHistory<{type:Editor['type'];id?:string;fromDetail?:boolean}|null>('routine-editor:review',null)
   const [editorData,setEditorData]=useState<Editor|null>(null)
   const editor:Editor|null=(()=>{
@@ -236,7 +238,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
 
   if (session && workoutId === session.id) return <ReviewShell authenticated tab={tab} focused displayTheme={session.deload ? 'deload' : 'normal'} onNavigate={navigate}>
     <WorkoutReview estimate={estimate} weightGuide={weightGuide} autoStartMinutes={autoStart.on ? autoStart.minutes : undefined} hiddenRecommendations={hiddenRecommendations} onDismissRecommendation={key=>setHiddenRecommendations(ids=>new Set(ids).add(key))} records={records} session={session} onChange={setSession} history={data.sessions} alerts={alerts} shortRest={shortRest} audio={audio} weightPreparation={weightPreparation}
-      onHome={() => navigateBack(() => setWorkoutId(null, true))}
+      onHome={() => navigateBack(() => setWorkoutId(null, true))} onSettings={() => navigate('settings')}
       onEnd={endedAt => {
         markSummaryEntry(session.id)
         setRecords(previous => [captureReview(session,endedAt,reviewToday), ...previous]); setSession(null)
@@ -244,12 +246,13 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
       }} />
   </ReviewShell>
 
-  if ((tab === 'history' || homeRecordOpen) && reviewRecord) return <ReviewShell authenticated tab={tab} onNavigate={navigate} focused={homeRecordOpen}
+  if ((tab === 'history' || homeRecordOpen) && reviewRecord) return <ReviewShell authenticated tab={tab} onNavigate={navigate} focused
     displayTheme={reviewRecord.session.deload ? 'deload' : 'normal'}>
     <WorkoutRecordReview onPreviewApprove={async choices=>{setRecords(previous=>previous.map(r=>r.session.id!==reviewRecord.session.id?r:{...r,judgments:r.judgments?.map(w=>{const choice=choices.find(c=>c.id===w.id);return choice&&w.review?{...w,review:{...w.review,previewApproval:{nextWeightKg:choice.nextKg,occurredAt:new Date().toISOString()}}}:w})}));return true}} detail={!!recordRoute} takeInitialScroll={takeInitialScroll} record={reviewRecord} backLabel={backLabel} onBack={recordRoute ? backFromRecord : () => navigateBack(() => navigate('home'))} />
   </ReviewShell>
 
-  return <ReviewShell authenticated tab={tab} focused={!!editor || homeRecordOpen || tab === 'settings' && settingsRoute[0] === 'deload'}
+  return <ReviewShell authenticated tab={tab} focused={!!editor || homeRecordOpen || tab === 'settings' && !!settingsRoute[0]
+      || tab === 'routines' && !!planPreset || tab === 'history' && recordScreen !== 'summary'}
     displayTheme={(tab === 'settings' ? deloadSettingsTheme : deloadView) ? 'deload' : 'normal'} onNavigate={navigate}>
     {tab !== 'settings' && !homeRecordOpen && <aside className={styles.controls + (tab === 'history' ? ' record-review-banner' : '')} aria-label="Mock 검토 설정">
       <b>UI 검토 · 합성 데이터</b>
@@ -363,7 +366,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     {visitedRecords && <div hidden={!showRecords}><RecordPreview enabled={showRecords} days={home.overview.plannedDays} initialPreset={planPreset??undefined}
       routines={routines} schedule={schedule} sessions={data.sessions} records={records} selected={recordRoute?.id}
       onOpen={id => openRecord(id)} onBack={backFromRecord} backLabel={backLabel} /></div>}
-    {tab === 'settings' && <SettingsReview route={settingsRoute} alerts={alerts} onAlerts={setAlerts}
+    {tab === 'settings' && <SettingsReview route={settingsRoute} onReturnToWorkout={session ? () => setWorkoutId(session.id) : undefined} alerts={alerts} onAlerts={setAlerts}
       onRestExitGuard={registerRestExit} onDeloadReturn={() => setDeloadSettingsTheme(false)} takeRestSaveFailure={() => {
       if (fault !== 'network') return false
       setFault('none')

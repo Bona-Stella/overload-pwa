@@ -49,6 +49,11 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
  const body=()=>evaluate('document.body.innerText')
  const tab=async name=>{
   const navigation='nav[aria-label="기본 탐색"]'
+  // The bottom menu belongs to the main screens, so a sub screen is left through its back button.
+  if(!await evaluate(`!!document.querySelector('${navigation}')`)){
+   await evaluate(`[...document.querySelectorAll('header button:is([aria-label$="으로"], [aria-label$="돌아가기"])')].find(e=>e.getClientRects().length).click()`)
+   await wait(()=>evaluate(`!!document.querySelector('${navigation}')`),'bottom menu after leaving a sub screen')
+  }
   if(await evaluate(`document.querySelector('${navigation}')?.dataset.collapsed === 'true'`)){
    await click('하단 메뉴 펼치기',navigation+' button:not([inert])')
   }
@@ -162,7 +167,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await title('전체 운동 이력')
   report.navigation.push('home recent card/session detail/top and bottom return/browser back and forward/home scroll/all history')
   await go('/routine-preview?tab=history');await title('이번 주 요약')
-  await click('운동 현황 ›');await title('운동 현황');await tab('홈');await tab('기록');await title('이번 주 요약');report.navigation.push('records/activity/home/records/root')
+  await click('운동 현황 ›');await title('운동 현황');assert.equal(await evaluate('!!document.querySelector(\'nav[aria-label="기본 탐색"]\')'),false);await tab('홈');await tab('기록');await title('이번 주 요약');report.navigation.push('records/activity/home/records/root')
   await click('주간 근육 계획 ›');await title('주간 근육 계획');await tab('루틴');await tab('기록');await title('이번 주 요약');report.navigation.push('records/plan/routines/records/root')
   await click('전체 보기', '.recent-records button');await title('전체 운동 이력');await wait(() => evaluate('!!document.querySelector("button.session-record-card[data-session-id]")'),'first server record card');await click((await evaluate('document.querySelector("button.session-record-card[data-session-id]").textContent.trim()')),'button.session-record-card[data-session-id]');await title('운동 기록 상세');assert.doesNotMatch(await body(),/중량 검토/);await click('기록으로');await title('전체 운동 이력');report.navigation.push('history/detail/back/history')
   await evaluate('history.forward()'); await title('운동 기록 상세')
@@ -181,6 +186,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   async function reactCapture(name){for(const w of [320,375,390,430])await capture(name,'react',w);captures.push(name)}
   await reactCapture('records-main')
   await click('운동 현황 ›');await title('운동 현황');await reactCapture('activity')
+  await tab('기록');await title('이번 주 요약')
   await send('Emulation.setDeviceMetricsOverride', {width:1280,height:860,deviceScaleFactor:1,mobile:false})
   const desktopTabBar = await evaluate(`(() => {
     const root = document.documentElement;
@@ -200,6 +206,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   })()`)
   assert.equal(desktopTabBar.scrollable && desktopTabBar.short, true, JSON.stringify(desktopTabBar))
   assert.deepEqual(desktopTabBar.waiting, desktopTabBar.filled, 'desktop tab bar and active hit area keep their position across document overflow changes')
+  await click('운동 현황 ›');await title('운동 현황')
   const selectableResult = '.record-search:not([aria-busy="true"]) li > button:first-child:not(:disabled)'
   for(const scope of ['all','exercise','group','muscle']){
    await set('.record-search select',scope);await evaluate('document.querySelector(".record-search input").focus()');await set('.record-search input',scope==='all'?'프레스':'')

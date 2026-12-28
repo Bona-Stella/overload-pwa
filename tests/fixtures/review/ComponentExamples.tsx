@@ -199,7 +199,7 @@ export default function ComponentExamples() {
   }
   const emptyExample = empty && emptyExamples[empty]
 
-  return <AppShell tab={tab} onNavigate={setTab} authenticated>
+  return <AppShell tab={tab} onNavigate={setTab} authenticated focused={framed}>
     <div className={styles.intro} data-preview-tools>
       <h1>공통 컴포넌트</h1>
       <p>검토용 예시 데이터</p>

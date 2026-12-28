@@ -15,6 +15,7 @@ import type { RoutineTag } from '../../../src/features/home/tags.ts'
 import { activities } from './routine-samples.ts'
 import styles from '../../../src/components/common-ui/ConnectedDropdown.module.css'
 import filterTags from '../../../src/components/common-ui/FilterTags.module.css'
+import { framed } from './preview-mode.ts'
 import preview from './CommonUiPreview.module.css'
 
 const makers = [
@@ -39,7 +40,7 @@ export default function DropdownFoundationPreview() {
   const [action, setAction] = useState('')
   const [failed, setFailed] = useState(false)
   const [ask, confirmation] = useConfirmation()
-  return <AppShell authenticated tab="routines" onNavigate={() => {}}>
+  return <AppShell authenticated focused={framed} tab="routines" onNavigate={() => {}}>
     <div className={preview.intro} data-preview-tools><h1>드롭다운·검색·메뉴 검수</h1>
       <p>이 페이지의 조작은 합성 예시 값에만 적용됩니다.</p>
       <a href={location.pathname}>공통 UI Preview</a>

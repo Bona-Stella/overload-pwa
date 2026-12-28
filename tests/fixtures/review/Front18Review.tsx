@@ -4,12 +4,13 @@ import type { AppTab } from '../../../src/app/types.ts'
 import { navigateTabRoot, useScreenHistory } from '../../../src/app/navigation.ts'
 import { Button } from '../../../src/components/ui.tsx'
 import { Front18Workout } from './Front18Workout.tsx'
-import { Front18Page } from './Front18Pages.tsx'
+import { Front18Page, recentRecordsKey } from './Front18Pages.tsx'
 import type { PageExample } from './Front18Pages.tsx'
 import { Front18Account, Front18Pwa } from './Front18Account.tsx'
 import { Front18Record } from './Front18Records.tsx'
 import type { RecordExample } from './Front18Records.tsx'
 import { scope } from './routine-samples.ts'
+import { useRoutineEditorRoutes } from '../../../src/features/workout-online/useRoutineEditorRoutes.ts'
 import { SettingsReview, settingsReviewRouteKey } from './SettingsReview.tsx'
 import type { SettingsReviewView } from './SettingsReview.tsx'
 import { defaultRestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
@@ -39,6 +40,11 @@ export default function Front18Review() {
   const [section, setSection] = useScreenHistory<ReviewSection>(route, previewOption<ReviewSection>('section', sections, 'menu'))
   const settingsRoute = useScreenHistory<SettingsReviewView>(settingsReviewRouteKey,
     settingsViews[previewOption('view', settingsViews, 'main')])
+  const routes = useRoutineEditorRoutes(scope)
+  const [plan] = useScreenHistory<string | null>('routine-plan:' + scope.userId + ':' + scope.dataGeneration, null)
+  const [recentRecords] = useScreenHistory(recentRecordsKey, true)
+  const mainScreen = section === 'menu' || section === 'pwa' || section === 'home' || section === 'records' && recentRecords
+    || (section === 'routine' || section === 'schedule') && !routes.focused && !plan || section === 'settings' && settingsRoute[0] === null
   const [alerts, setAlerts] = useState(defaultRestAlerts)
   const [homeRefresh, setHomeRefresh] = useState(0)
   useEffect(() => { window.scrollTo(0, 0) }, [section])
@@ -51,7 +57,7 @@ export default function Front18Review() {
   const tab: AppTab = section === 'routine' || section === 'schedule' ? 'routines'
     : section === 'records' || section === 'growth' || Object.hasOwn(records, section) ? 'history'
     : section === 'account' || section === 'settings' || section === 'pwa' || section === 'rest' || section === 'catalog' ? 'settings' : 'home'
-  return <AppShell authenticated focused={section === 'workout' || Object.hasOwn(records, section) || section === 'settings' && settingsRoute[0] === 'deload'} tab={tab}
+  return <AppShell authenticated focused={!mainScreen} tab={tab}
     onNavigate={next => { if (!framed) open(tabs[next]) }} onRetap={section === 'home' ? () => setHomeRefresh(value => value + 1) : undefined}>
     {section === 'menu' && <>
       <div className={styles.intro}>
