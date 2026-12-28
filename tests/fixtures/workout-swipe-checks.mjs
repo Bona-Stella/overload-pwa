@@ -179,6 +179,7 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
       await wait(() => evaluate('document.querySelector("[data-keyboard-header]").textContent.includes("휴식 시간")'), 'rest timer starts')
       await click('휴식 종료')
       await wait(() => evaluate('document.querySelector("[data-keyboard-header]").textContent.includes("현재 세트 시간")'), 'weight time resumes after rest')
+      await wait(() => evaluate(`!document.getAnimations().some(animation => animation.transitionProperty === 'grid-template-rows')`), 'the memo has finished opening')
       // The signed-in workout renders this shared frame without the preview banner.
       await evaluate("document.querySelector('.demo-banner').style.display = 'none'")
       for (const width of [320, 375, 393, 430]) {

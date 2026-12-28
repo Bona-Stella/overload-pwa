@@ -180,7 +180,7 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
     setter.call(input, '0'); input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`)
   await click('확인', dialog)
-  assert.match(await evaluate('document.querySelector("dialog[open] [role=alert]").textContent'), /0\.001~500/)
+  assert.match(await evaluate('document.querySelector("dialog[open] [role=alert]").textContent'), /0\.1~200/)
   await evaluate(`(() => {
     const input = document.querySelector('dialog[open] input');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -199,12 +199,12 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   await modalClosed()
   assert.equal(await goalValue('목표 거리'), '0.3 km')
   await open('목표 거리 수정')
-  await direct('5.123456')
+  await direct('5.12')
   await modalClosed()
   assert.equal(await goalValue('목표 거리'), '5.1 km')
   await open('목표 거리 수정')
   await click('직접 입력', dialog)
-  assert.equal(await directDraft(), '5.123456')
+  assert.equal(await directDraft(), '5.12')
   await press('Escape', 27)
   await modalClosed()
   await open('목표 거리 수정')
@@ -337,7 +337,7 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   assert.equal(await evaluate(`document.querySelector('${goalButton(incline)}').dataset.wheelEmpty`),'true')
   await open(incline); await click('0.0 %',dialog); await click('확인',dialog); await modalClosed()
   assert.equal(await evaluate(`document.querySelector('${goalButton(incline)}').hasAttribute('data-wheel-empty')`),false)
-  await open(incline); await direct('3.512345'); await modalClosed()
+  await open(incline); await direct('3.51'); await modalClosed()
   await open(incline); await focusSelection(); await press('ArrowDown',40)
   assert.equal(await selected(),'3.6 %'); await press('ArrowUp',38); assert.equal(await selected(),'3.5 %')
   await capture('incline-wheel-393','dialog[open]')
@@ -345,7 +345,7 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   assert.equal(await valueOf(incline),'3.5 %')
   await open(incline); await click('확인',dialog); await modalClosed()
   await open(incline); await click('직접 입력',dialog)
-  assert.equal(await directDraft(),'3.512345')
+  assert.equal(await directDraft(),'3.51')
   await press('Escape',27); await modalClosed()
   await open(incline); await direct(''); await modalClosed()
   assert.equal(await evaluate(`document.querySelector('${goalButton(incline)}').dataset.wheelEmpty`),'true')
@@ -380,9 +380,9 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   await open('목표 저항'); await click('직접 입력',dialog)
   assert.equal(await directDraft(),'7.5')
   await press('Escape',27); await modalClosed()
-  await open('목표 저항'); await direct('7.123456'); await modalClosed(); assert.equal(await valueOf('목표 저항'),'7')
+  await open('목표 저항'); await direct('7.12'); await modalClosed(); assert.equal(await valueOf('목표 저항'),'7')
   await open('목표 저항'); await click('직접 입력',dialog)
-  assert.equal(await directDraft(),'7.123456')
+  assert.equal(await directDraft(),'7.12')
   await press('Escape',27); await modalClosed()
   await open('목표 저항'); await direct(''); await modalClosed(); assert.equal(await valueOf('목표 저항'),'—')
 

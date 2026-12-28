@@ -744,16 +744,17 @@ async function otherTabs() {
       scrollTo(0, 80)
       await flush()
       const beforeRoot = scrollY
-      if (collapsed()) await tap(name)
-      await tap(name)
+      check('the bottom menu is hidden on a history subpage', !!tab(name), false)
+      button('기록으로').click()
       await until(() => !visible('.record-search input'), 'history returns to root')
-      check('T08 history subpage retap follows navigation without settings GET', count(settings, 'GET', subpage), 0)
-      check('F-17 history subpage retap reaches the root top', [beforeRoot > 0, scrollY], [true, 0])
+      await flush()
+      check('T08 leaving a history subpage sends no settings GET', count(settings, 'GET', subpage), 0)
+      check('F-17 leaving a history subpage reaches the root top', [beforeRoot > 0, scrollY], [true, 0])
       history.forward()
       const reopened = await until(() => visible('.record-search input'), 'history Forward restores search')
       check('T08 History Forward preserves the search term', reopened.value, '벤치')
       check('F-17 History Forward enters the subpage at the top', scrollY, 0)
-      await tap(name)
+      button('기록으로').click()
       await until(() => !visible('.record-search input'), 'history root restored')
       padding.remove()
     }
@@ -833,10 +834,12 @@ async function tabReentryScroll() {
     await flush()
     check('F-17 accepted app Back returns to the top and restores focus', [scrollY, document.activeElement === restLink], [0, true])
     await editRest('1235')
+    check('the bottom menu is hidden while the rest draft is open', !!tab('home'), false)
+    visible('section[aria-label="세트 사이 휴식"] button[aria-label="설정으로"]').click()
+    ;(await until(() => button('버리기'), 'leaving protects the rest draft')).click()
     await tap('home')
-    ;(await until(() => button('버리기'), 'tab navigation protects the rest draft')).click()
     await until(() => selectedTab() === 'home' && startButton(), 'Home after draft discard')
-    check('F-59 the draft confirmation completes the waiting tab navigation', scrollY, 0)
+    check('F-59 Home opens at the top after the draft is discarded', scrollY, 0)
   } finally { padding.remove() }
 }
 
@@ -1560,6 +1563,7 @@ async function deloadPerformances() {
     const stepped = new Promise(resolve => addEventListener('popstate', resolve, { once: true }))
     await choose('닫기')
     await stepped
+    await choose('기록으로')
     await navigateTab('home')
     await openDetail()
     await choose('일반 모드로 복귀')

@@ -216,13 +216,13 @@ async function denied(source, reason) {
   f.render()
   await until(() => f.calls.detail.length && f.calls.weightReview.length)
   f.calls[source][0].reject(reason)
-  await until(() => !article() && button('새로고침'))
+  await until(() => !article() && button('다시 시도'))
   for (const [name,calls] of Object.entries(f.calls)) {
     calls[0].resolve(name==='detail' ? f.server : name==='changes' ? historyFor(f.server) : reviewFor(f.server))
   }
   await frame()
   check('T07 ' + source + ' ' + (reason.code ?? reason.status) + ' evicts cache and bars late responses',
-    [article(), menu(), f.cache.size, visible(button('새로고침'))], [null,null,0,true])
+    [article(), menu(), f.cache.size, visible(button('다시 시도'))], [null,null,0,true])
   close()
 }
 

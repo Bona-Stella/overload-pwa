@@ -235,7 +235,8 @@ export function screenStability(env) {
       release(unlink, 'POST')
       await until(() => auth.getSnapshot().pending === null && named('Google 계정 연결', page), 'unlink completed')
       check('F-42 only the required email remains', auth.getSnapshot().account.identities.map(i => i.provider), ['email'])
-      await click('설정으로')
+      // The address handling that closes this page lives in AuthProvider, which the fixture leaves out.
+      auth.closeAccount()
       await flush()
     } finally {
       release(reauth + '/request', 'POST')
