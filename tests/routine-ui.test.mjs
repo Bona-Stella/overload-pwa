@@ -405,8 +405,8 @@ for (const temporary of [false, true]) {
       await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
       await click('삭제','dialog[open]')
       if (temporary) {
-        await wait(() => visibleText('저장 결과 확인'))
-        await click('저장 결과 확인')
+        await wait(() => visibleText('다시 확인'))
+        await click('다시 확인')
       }
       await wait(async () => !await active())
       if (temporary) {

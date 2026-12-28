@@ -1491,7 +1491,7 @@ async function deloadPerformances() {
     await choose('디로딩 취소')
     await until(() => document.querySelector('dialog[open]'), 'period cancellation confirmation')
     await choose('디로딩 취소')
-    await choose('기간 종료 결과 확인')
+    await choose('다시 확인')
     await until(startButton, 'general training returns immediately after cancellation')
     const ends = requests.filter(row => row.path.endsWith('/cancel'))
     check('cancellation retries the exact request and preserves the prior analysis epoch',
@@ -1541,7 +1541,7 @@ async function deloadPerformances() {
     check('recorded activity suppresses the period cancellation action', !!button('디로딩 취소'), false)
     await choose('디로딩 완료')
     await choose('완료')
-    await choose('기간 종료 결과 확인')
+    await choose('다시 확인')
     await until(() => has('디로딩이 완료되었어요.'), 'completed day protection')
     check('same-day completion keeps protection and refreshes the analysis', [!!startButton(), deloadAnalysis.version], [false, '1'])
     await choose('홈으로')
