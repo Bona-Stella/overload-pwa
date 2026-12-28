@@ -313,7 +313,7 @@ export function session(v: unknown): v is Session {
 /** Normalize user drafts without rounding or binary floating-point conversion. */
 export function decimalDraft(value: string): string {
   const trimmed = value.trim()
-  if (!/^\d+(\.\d{0,6})?$/.test(trimmed)) throw new Error('소수점 여섯 자리 이내의 0 이상 값을 입력해 주세요.')
+  if (!/^\d+(\.\d{0,6})?$/.test(trimmed)) throw new Error(/^\d+\.\d+$/.test(trimmed) ? '소수점 여섯 자리까지 입력해 주세요.' : '0 이상의 숫자로 입력해 주세요.')
   const [whole, fraction = ''] = trimmed.split('.')
   const result = (whole.replace(/^0+(?=\d)/, '') || '0') + (fraction.replace(/0+$/, '') ? '.' + fraction.replace(/0+$/, '') : '')
   if (!decimal(result)) throw new Error('허용 중량 범위를 확인해 주세요.')

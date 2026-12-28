@@ -8,7 +8,7 @@ import { CardioNumberField } from './CardioNumberField.tsx'
 import { CardioTimeField } from './CardioTimeField.tsx'
 import { LaterCardioRow } from '../workout-flow/CardioValueRow.tsx'
 import { DisclosureSummary } from '../../components/common-ui/DisclosureSummary.tsx'
-import { adjustCardioWheel, adjustPaceWheel, cardioCadenceUnit, cardioGoalRangeBounds, cardioPaceSeconds, cardioResistanceValue, cardioWheelValue, parseGoalRange, missingCardioTime, paceDirectValue, paceFromSeconds, paceLabel, supportsCardioMotion, supportsCardioResistance } from './cardio-draft.ts'
+import { adjustCardioWheel, adjustPaceWheel, cardioCadenceUnit, cardioGoalRangeBounds, cardioPaceSeconds, cardioEntryValue, cardioResistanceValue, cardioWheelValue, parseGoalRange, missingCardioTime, paceDirectValue, paceFromSeconds, paceLabel, supportsCardioMotion, supportsCardioResistance } from './cardio-draft.ts'
 import type { CardioDraft } from './cardio-draft.ts'
 import { decimalDraft } from './validation.ts'
 import styles from './CardioFields.module.css'
@@ -63,7 +63,7 @@ export function CardioPlanFields({ value, onChange }: {
 
 function PaceGoal({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const seconds = cardioPaceSeconds(value)
-  const seed = seconds ? Math.max(10, Math.round(seconds / 5) * 5) : 0
+  const seed = seconds ? Math.max(60, Math.round(seconds / 5) * 5) : 0
   return <div className={numeric.tile}>
     <span>목표 페이스 · 선택</span>
     <NumberWheel tile label="목표 페이스 (분/km)" value={value} unit="분/km" hideSteps showEmptyUnit valueState={value ? 'confirmed' : 'empty'}
@@ -76,7 +76,7 @@ function PaceGoal({ value, onChange }: { value: string; onChange: (value: string
 
 function ResistanceGoal({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const seed = cardioResistanceValue(value || '0')
-  const validate = (next: string) => cardioWheelValue(next, 'resistance')
+  const validate = (next: string) => next.trim() === value ? value : cardioEntryValue(next, 'resistance')
   return <div className={numeric.tile}>
     <span>목표 저항 · 선택</span>
     <NumberWheel tile label="목표 저항" unit="" value={value} hideSteps showEmptyUnit valueState={value ? 'confirmed' : 'empty'}

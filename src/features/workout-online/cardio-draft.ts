@@ -25,29 +25,43 @@ export const supportsCardioMotion = (kind: CardioPlan['kind']) => kind === 'TREA
 export const supportsCardioResistance = ({ kind, activityId }: Pick<CardioPlan, 'kind' | 'activityId'>) =>
     kind === 'BIKE' && activityId !== 'ca000000-0000-4000-8000-000000000008'
 
-export const cardioWheelBounds = {
-    distance: { min: '0.001', max: '500' },
-    speed: { min: '0.1', max: '100' },
-    actualSpeed: { min: '0', max: '100' },
-    pace: { min: '0.1', max: '60' },
-    incline: { min: '0', max: '50' },
-    resistance: { min: '1', max: '100' },
-} as const
+type CardioField = 'distance' | 'speed' | 'actualSpeed' | 'pace' | 'incline' | 'resistance'
+/** What a person can sensibly enter, and the sentence shown for anything else. */
+const cardioEntry: Record<CardioField, { min: number; max: number; message: string }> = {
+    distance: { min: .1, max: 200, message: '거리는 0.1~200km로 입력해 주세요.' },
+    speed: { min: .1, max: 60, message: '속도는 0.1~60km/h로 입력해 주세요.' },
+    actualSpeed: { min: 0, max: 60, message: '속도는 0.1~60km/h로 입력해 주세요.' },
+    pace: { min: 1, max: 60, message: '페이스는 1:00~60:00으로 입력해 주세요.' },
+    incline: { min: 0, max: 50, message: '경사도는 0~50%로 입력해 주세요.' },
+    resistance: { min: 1, max: 100, message: '저항은 1~100으로 입력해 주세요.' },
+}
+/** Estimated, calculated and reduced values may lie outside the entry range. They only need the server's limits. */
+const cardioStored: Partial<Record<CardioField, { min: number; max: number }>> = {
+    distance: { min: .001, max: 500 }, speed: { min: .1, max: 100 }, actualSpeed: { min: 0, max: 100 }, pace: { min: .1, max: 60 },
+}
+const paceMinimum = cardioEntry.pace.min * 60
 
-export function cardioWheelValue(value: string, field: keyof typeof cardioWheelBounds) {
-    if (!value.trim()) return ''
-    const number = decimalDraft(value)
-    const { min, max } = cardioWheelBounds[field]
-    if (Number(number) < Number(min) || Number(number) > Number(max)) {
-        throw Error(`${min}~${max} 범위로 입력해 주세요.`)
-    }
+export function cardioWheelValue(value: string, field: CardioField) {
+    const input = value.trim()
+    if (!input) return ''
+    const { min, max } = cardioStored[field] ?? cardioEntry[field]
+    if (!/^\d+(\.\d{0,6})?$/.test(input) || Number(input) < min || Number(input) > max) throw Error(cardioEntry[field].message)
+    return decimalDraft(input)
+}
+
+/** Checks a value the user typed or picked, not one that was already there. */
+export function cardioEntryValue(value: string, field: CardioField) {
+    const { min, max, message } = cardioEntry[field]
+    if (/^\d+\.\d{3,}$/.test(value.trim())) throw Error('소수점 둘째 자리까지 입력해 주세요.')
+    const number = cardioWheelValue(value, field)
+    if (number && (Number(number) < min || Number(number) > max)) throw Error(message)
     return number
 }
 
 export function adjustCardioWheel(value: string, direction: -1 | 1, field: 'distance' | 'speed' | 'incline' | 'resistance') {
     const scale = field === 'resistance' ? 1 : 10
     const next = Math.round(Number(value) * scale) + direction
-    return next >= 0 && next <= Number(cardioWheelBounds[field].max) * scale ? (next / scale).toFixed(scale === 1 ? 0 : 1) : null
+    return next >= 0 && next <= cardioEntry[field].max * scale ? (next / scale).toFixed(scale === 1 ? 0 : 1) : null
 }
 
 export function paceLabel(seconds: number) {
@@ -88,13 +102,13 @@ export function paceDirectValue(value: string) {
     const clock = /^(\d+):([0-5]\d)$/.exec(input)
     if (!clock) throw Error('분:초 형식으로 입력해 주세요.')
     const seconds = Number(clock[1]) * 60 + Number(clock[2])
-    if (seconds < 6 || seconds > 3600) throw Error('0:06~60:00 범위로 입력해 주세요.')
+    if (seconds < paceMinimum || seconds > 3600) throw Error(cardioEntry.pace.message)
     return paceFromSeconds(String(seconds))
 }
 
 export function adjustPaceWheel(value: string, direction: -1 | 1) {
     const seconds = Number(value)
-    const next = seconds === 0 && direction === 1 ? 10 : seconds === 10 && direction === -1 ? 0 : seconds + direction * 5
+    const next = seconds === 0 && direction === 1 ? paceMinimum : seconds === paceMinimum && direction === -1 ? 0 : seconds + direction * 5
     return next >= 0 && next <= 3600 ? String(next) : null
 }
 
