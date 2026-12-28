@@ -9,6 +9,12 @@ const formatTick = (value: number) => value.toLocaleString('ko-KR', {
   notation: value >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1,
 })
 
+/** Approximate Pretendard label width in em. */
+const labelWidth = (label: string) => [...label].reduce((width, letter) => width + (/[,.]/.test(letter) ? .3 : /[\d–]/.test(letter) ? .63 : .9), 0)
+/** 12px, or smaller only when neighbouring labels would touch. */
+const labelSize = (labels: string[], column: number, minimum: number) =>
+  Math.max(minimum, Math.min(12, (column - 2) / Math.max(1, ...labels.map(labelWidth))))
+
 function formatExact(value: string) {
   const [integer, fraction] = value.split('.')
   return BigInt(integer).toLocaleString('ko-KR') + (fraction ? '.' + fraction : '')
@@ -42,6 +48,9 @@ export function ActivityTrendChart({ data, label, unit }: {
   const y = (value: number) => bottom - (bottom - top) * value / maximum
   const column = (width - left - right) / Math.max(1, data.length)
   const barWidth = Math.min(22, column * 0.75)
+  const values = data.map(point => point.value === null ? '?' : formatTick(Number(point.value)))
+  const valueSize = labelSize(values, column, 9)
+  const periodSize = labelSize(data.map(point => point.label), column, 10)
   const description = (point: RecordChartPoint) => point.value === null ? '확인 불가' : formatExact(point.value) + unit
   const active = data.findIndex(point => point.id === (focused ?? hovered ?? selected))
 
@@ -78,8 +87,8 @@ export function ActivityTrendChart({ data, label, unit }: {
             <rect x={x} y={top} width={column} height={bottom - top} className={active === index ? 'record-chart-selection' : styles.activityTrendHit} />
             {point.value !== null && <rect x={middle - barWidth / 2} y={barTop} width={barWidth} height={bottom - barTop}
               rx={4} fill="var(--chart-primary)" data-value={point.value} />}
-            {point.value !== '0' && <text x={middle} y={barTop - 6} textAnchor="middle" fill="var(--text-primary)" className={styles.activityTrendValue}>{point.value === null ? '?' : formatTick(Number(point.value))}</text>}
-            <text x={middle} y={bottom + 15} textAnchor="middle">{point.label}</text>
+            {point.value !== '0' && <text x={middle} y={barTop - 6} textAnchor="middle" fill="var(--text-primary)" fontSize={valueSize}>{values[index]}</text>}
+            <text x={middle} y={bottom + 15} textAnchor="middle" fontSize={periodSize}>{point.label}</text>
           </g>
         })}
       </svg>

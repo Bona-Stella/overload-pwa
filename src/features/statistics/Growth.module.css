@@ -29,7 +29,7 @@
 .delta[data-direction='increase'] { color: var(--status-done); background: color-mix(in srgb, var(--status-done) 15%, transparent); }
 .delta[data-direction='decrease'] { color: var(--status-warning); background: color-mix(in srgb, var(--status-warning) 15%, transparent); }
 .comparison { flex-direction: column; gap: 3px; margin-block-start: calc(var(--latest-label-font) * var(--latest-label-line) + var(--latest-gap)); margin-inline-start: auto; padding: 7px 9px; border-radius: 7px; font-size: 16px; }
-.comparison small { font-size: 10px; }
+.comparison small { font-size: 12px; }
 
 .chart { display: grid; gap: 4px; min-width: 0; }
 .chart h3 { margin: 0; font-size: 15px; font-weight: 600; }

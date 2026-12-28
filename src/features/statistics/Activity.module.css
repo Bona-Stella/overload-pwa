@@ -35,7 +35,7 @@
 .chartHeading > b { flex: none; }
 .chartContent { min-height: 220px; }
 .activityTrendCanvas { position: relative; min-height: 220px; }
-.activityTrendPlot { display: block; font-size: 10px; fill: var(--text-muted); }
+.activityTrendPlot { display: block; font-size: 12px; fill: var(--text-muted); }
 .activityTrendPlot:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; border-radius: var(--radius-control); }
 .activityTrendHit { fill: transparent; }
 .activityTrendTooltip { position: absolute; inset-block-start: 0; inset-inline-end: 0; max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal; pointer-events: none; }
@@ -74,5 +74,3 @@
   .achievementSummary { flex-wrap: wrap; }
   .cardioMetrics strong { font-size: 17px; }
 }
-
-@media (max-width: 374px) { .activityTrendValue { font-size: 9px; } }
