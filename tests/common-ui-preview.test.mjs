@@ -2197,6 +2197,14 @@ async function openPreview() {
           assert.equal(selected.othersHollow, true); assert.equal(selected.inside, true); assert.equal(selected.info, true)
         }
       }
+      // Selecting redraws the chart. The points stay, so the keyboard works right after a tap and keeps its place.
+      await evaluate("document.querySelector('[data-chart-point]').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}))")
+      for (const [index, press] of [[0, ['Enter', 'Enter', 13]], [1, [' ', 'Space', 32]]]) {
+        const id = await evaluate(`(() => { const point = document.querySelectorAll('[data-chart-point]')[${index}]; point.focus(); return point.dataset.chartPoint })()`)
+        await key(...press)
+        await waitFor(() => evaluate(`document.querySelector('[data-chart-point][aria-pressed=true]').dataset.chartPoint === ${JSON.stringify(id)}`), 'growth point selected with ' + press[1])
+        assert.equal(await evaluate('document.activeElement.dataset.chartPoint'), id, 'keyboard focus stays on the point')
+      }
       await click('기록으로')
       await click('주간 근육 통계')
       await waitFor(() => evaluate("!!document.querySelector('[aria-label=\"주간 세트 달성률\"]')"), 'weekly set achievement')

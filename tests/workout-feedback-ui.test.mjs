@@ -1519,9 +1519,9 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     }
     await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
     assert.equal(await evaluate('document.querySelector(".search-disclosure").getAttribute("aria-expanded")'),'false','screenshots preserve search state')
-    await evaluate('document.querySelector(".recharts-line-dots circle").scrollIntoView({block:"center"})')
+    await evaluate('document.querySelector("[data-chart-point] circle").scrollIntoView({block:"center"})')
     await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
-    const graphPoint=await evaluate('(()=>{const r=document.querySelector(".recharts-line-dots circle").getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()')
+    const graphPoint=await evaluate('(()=>{const r=document.querySelector("[data-chart-point] circle").getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()')
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',...graphPoint})
     await wait(()=>evaluate('document.querySelector(\'[aria-label="선택한 승인 기록"]\')?.textContent.includes("55.000001kg")'))
     await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:1,mobile:true})

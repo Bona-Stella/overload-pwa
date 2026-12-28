@@ -1,5 +1,5 @@
 import { Glyph } from '../../components/icons/Glyph.tsx'
-import { Bar, BarChart, CartesianGrid, DefaultZIndexes, LabelList, Line, LineChart, ReferenceDot, Tooltip, XAxis, YAxis, ZIndexLayer, usePlotArea, useXAxisScale } from 'recharts'
+import { Bar, BarChart, CartesianGrid, DefaultZIndexes, LabelList, Line, LineChart, ReferenceDot, Tooltip, XAxis, YAxis, ZIndexLayer, usePlotArea, useXAxisScale, useYAxisScale } from 'recharts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { RecordGauge } from './RecordGauge.tsx'
 
@@ -16,6 +16,32 @@ function SelectedPointArea({ data, selectedId }: { data: RecordChartPoint[]; sel
   const right = Math.min(plot.x + plot.width, center + column / 2)
   return <rect className="record-chart-selection" data-chart-selection={selectedId} x={left} y={plot.y}
     width={Math.max(0, right - left)} height={plot.height} pointerEvents="none" aria-hidden="true" />
+}
+
+/** Drawn here because a chart Line makes its dots again on every update, which drops the keyboard focus. */
+function SelectablePoints({ points, unit, selectedId, onSelect, onPreview }: {
+  points: (RecordChartPoint & { plot: number | null })[]; unit: string; selectedId?: string
+  onSelect?: (id: string) => void; onPreview?: (id: string) => void
+}) {
+  const x = useXAxisScale(), y = useYAxisScale()
+  return points.map(point => {
+    const cx = x?.(point.timestamp ?? point.label), cy = point.plot === null ? undefined : y?.(point.plot)
+    if (cx === undefined || cy === undefined) return null
+    const selected = point.id === selectedId
+    return <g key={point.id} role="button" tabIndex={0} aria-pressed={selected} aria-label={point.label + (point.start ? ' · 첫 기록' : '') + ' · ' + point.value + unit}
+      data-chart-point={point.id} cursor="pointer" onClick={() => onSelect?.(point.id)}
+      onPointerEnter={event => { if (event.pointerType === 'mouse') onPreview?.(point.id) }}
+      onKeyDown={event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        onSelect?.(point.id)
+      }}>
+      <circle cx={cx} cy={cy} r={11} fill="transparent" />
+      <circle cx={cx} cy={cy} r={selected ? 5 : 4} fill={selected ? 'var(--chart-primary)' : point.start ? 'var(--text-primary)' : 'var(--surface-card)'} stroke="var(--chart-primary)" strokeWidth={2} />
+      {selected && points.some(other => other.id !== point.id && other.timestamp === point.timestamp && other.plot === point.plot && (point.timestamp !== undefined || other.label === point.label)) &&
+        <ZIndexLayer zIndex={DefaultZIndexes.activeDot}><circle cx={cx} cy={cy} r={5} fill="var(--chart-primary)" stroke="var(--chart-primary)" strokeWidth={2} pointerEvents="none" aria-hidden="true" /></ZIndexLayer>}
+    </g>
+  })
 }
 
 /** Shared rendering only. Original decimal strings remain the source for labels and tooltips. */
@@ -56,24 +82,8 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
           <SelectedPointArea data={data} selectedId={selectedId} />
           {series.map(id => <Line key={id} type="linear" dataKey={(point: (typeof points)[number]) => point.series === id ? point.plot : null}
             stroke="var(--chart-primary)" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} connectNulls />)}
-          <Line type="linear" dataKey="plot" stroke="none" activeDot={false} isAnimationActive={false} dot={({ cx, cy, payload }) => {
-            if (cx === undefined || cy === undefined || !payload || payload.plot === null) return null
-            const point = payload as (typeof points)[number]
-            const selected = point.id === selectedId
-            return <g key={point.id} role="button" tabIndex={0} aria-pressed={selected} aria-label={point.label + (point.start ? ' · 첫 기록' : '') + ' · ' + point.raw + unit}
-              data-chart-point={point.id} cursor="pointer" onClick={() => onPointSelect?.(point.id)}
-              onPointerEnter={event => { if (event.pointerType === 'mouse') onPointPreview?.(point.id) }}
-              onKeyDown={event => {
-                if (event.key !== 'Enter' && event.key !== ' ') return
-                event.preventDefault()
-                onPointSelect?.(point.id)
-              }}>
-              <circle cx={cx} cy={cy} r={11} fill="transparent" />
-              <circle cx={cx} cy={cy} r={selected ? 5 : 4} fill={selected ? 'var(--chart-primary)' : point.start ? 'var(--text-primary)' : 'var(--surface-card)'} stroke="var(--chart-primary)" strokeWidth={2} />
-              {selected && points.some(other => other.id !== point.id && other.timestamp === point.timestamp && other.plot === point.plot && (point.timestamp !== undefined || other.label === point.label)) &&
-                <ZIndexLayer zIndex={DefaultZIndexes.activeDot}><circle cx={cx} cy={cy} r={5} fill="var(--chart-primary)" stroke="var(--chart-primary)" strokeWidth={2} pointerEvents="none" aria-hidden="true" /></ZIndexLayer>}
-            </g>
-          }} />
+          <Line type="linear" dataKey="plot" stroke="none" dot={false} activeDot={false} isAnimationActive={false} />
+          <ZIndexLayer zIndex={DefaultZIndexes.scatter}><SelectablePoints points={points} unit={unit} selectedId={selectedId} onSelect={onPointSelect} onPreview={onPointPreview} /></ZIndexLayer>
         </LineChart>:<BarChart width={width} height={height} data={points} layout={kind==='horizontal'?'vertical':'horizontal'} margin={compact?{top:guide===undefined?0:14,right:0,bottom:0,left:0}:{top:20,right:8,bottom:4,left:0}} barSize={kind==='horizontal'?8:22}>
           {!compact&&<CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false}/>}
           <XAxis {...axis} hide={compact} type={kind==='horizontal'?'number':'category'} dataKey={kind==='horizontal'?undefined:'label'} domain={kind==='horizontal'?[0,maximum??'auto']:undefined} allowDataOverflow tickFormatter={kind==='horizontal'?tick:undefined}/>
