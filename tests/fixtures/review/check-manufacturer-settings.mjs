@@ -29,7 +29,7 @@ export async function checkManufacturerSettings({ evaluate, until, send, evidenc
   const button = (label, root = 'main') => `[...document.querySelectorAll(${JSON.stringify(root + ' button')})].find(b =>
     b.checkVisibility() && !b.disabled && !b.closest('[inert]') && [b.textContent.trim(), b.ariaLabel, b.querySelector('strong')?.textContent].includes(${JSON.stringify(label)}))`
   const click = (label, root) => until(() => evaluate(`(() => { const b = ${button(label, root)}; if (!b) return false; b.click(); return true })()`), label)
-  const viewport = width => send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: true })
+  const viewport = (width, height = 760) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true })
   const screenshot = async name => {
     if (!evidence) return
     await delay(250)
@@ -162,6 +162,22 @@ export async function checkManufacturerSettings({ evaluate, until, send, evidenc
       if (width === 393) await screenshot(deload ? '04-deload-dropdown' : '03-general-dropdown')
     }
     assert.ok(sides.size > 0)
+    // The open list follows its button when the phone turns or the visible height shrinks.
+    for (const [width, height] of [[320, 480], [844, 390], [320, 360], [393, 760]]) {
+      await viewport(width, height)
+      await until(() => evaluate(`innerWidth === ${width} && innerHeight === ${height}`), 'resized viewport')
+      await evaluate(pageSettled)
+      const turned = await evaluate(`(() => {
+        const rect = node => { const { top, bottom } = node.getBoundingClientRect(); return { top, bottom } }
+        const panel = document.querySelector(${JSON.stringify(drop)})
+        return { header: rect(document.querySelector('form.online-routine > header')).bottom, footer: rect(document.querySelector('form.online-routine footer')).top,
+          button: rect(${activeTrigger}), panel: rect(panel), list: panel.querySelector('[role=listbox]').clientHeight }
+      })()`)
+      for (const part of [turned.button, turned.panel]) {
+        assert.ok(part.top >= turned.header && part.bottom <= turned.footer, JSON.stringify({ width, height, turned }))
+      }
+      assert.ok(turned.list >= 40, JSON.stringify({ width, height, turned }))
+    }
     const choice = deload ? '다온' : '가람'
     await click(choice, drop)
     const value = await until(() => evaluate(`(${activeTrigger}).dataset.value`), 'selected manufacturer')

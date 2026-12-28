@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { FeedbackIcon } from './FeedbackIcon.tsx'
+import { addToast, arrangeToasts } from './toast-stack.ts'
 import styles from './Toast.module.css'
 
 export type ToastMessage = {
@@ -39,6 +40,9 @@ function ToastPill({ toast, onDismiss, bottomClearance, passThrough }: Required<
   const dismiss = useEffectEvent((scheduledId: ToastMessage['id']) => {
     if (!paused && scheduledId === id) onDismiss(id)
   })
+
+  useLayoutEffect(() => addToast(pill.current!), [id])
+  useLayoutEffect(arrangeToasts, [id, message, bottomClearance])
 
   useEffect(() => {
     if (paused) return

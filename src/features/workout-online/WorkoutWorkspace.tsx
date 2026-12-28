@@ -386,7 +386,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   const scheduleUnchanged = scheduleEditor && schedule && schedule.version === scheduleEditor.base.version &&
     (scheduleEditor.type === 'order' || schedule.presets.find(preset => preset.id === scheduleEditor.id)?.version === scheduleEditor.base.presets.find(preset => preset.id === scheduleEditor.id)?.version)
   const confirmSchedule = scheduleUnchanged && !training.loading && training.writeIssueTone === 'warning' &&
-    <Button disabled={busy} onClick={() => { training.clearWriteIssue(); training.refresh() }}>최신 일정 확인</Button>
+    <Button data-toast-clear disabled={busy} onClick={() => { training.clearWriteIssue(); training.refresh() }}>최신 일정 확인</Button>
   const retryRoutines = <RefreshButton appearance="retry" loading={state.status === 'loading'} disabled={busy} retryAt={state.retryAt}
     failure={!state.data ? state.issue : null} onRefresh={() => routinesRecovery.retry(() => void controller.refresh())} />
   const staleRoutines = !!state.data && state.readIssue && !!state.issue && <ReadError title="새로고침하지 못했어요" details={state.issueDetails} action={retryRoutines} />

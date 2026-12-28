@@ -32,7 +32,7 @@ export function RefreshButton({ onRefresh, appearance = 'refresh', loading = fal
     })
   }
   return <>
-    {retry ? <NoticeButton className={className} data-refresh data-appearance="retry" icon={!waiting} loading={pending} pending={locked}
+    {retry ? <NoticeButton className={className} data-refresh data-toast-clear data-appearance="retry" icon={!waiting} loading={pending} pending={locked}
       disabled={disabled || waiting} onClick={refresh}>{waiting ? '잠시 후 가능' : '다시 시도'}</NoticeButton>
       : <button type="button" className={`${styles.refresh} quiet ${className ?? ''}`} data-refresh data-appearance="refresh"
         disabled={pending || disabled || locked || waiting} data-button-pending={pending || (locked && !disabled) || undefined} aria-busy={pending || undefined}

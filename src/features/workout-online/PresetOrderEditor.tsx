@@ -86,8 +86,8 @@ export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly,
     {tooFew && <p role="status">자동 순환에는 일정이 2개 이상 필요해요.</p>}
     <div id="preset-order-help"><InlineNotice icon={<FeedbackIcon name="info" size={16} />}>{readOnly ? '디로딩 보호 중 · 순환 목록 조회 전용' : <>오른쪽 점을 끌면 순서를 바꿀 수 있어요.<span className="sr-only"> 위·아래 방향키로도 바꿀 수 있어요.</span></>}</InlineNotice></div>
     <div className="row"><Button type="button" disabled={busy} onClick={close}>{readOnly ? '닫기' : '취소'}</Button>
-      {readRetry || (stale ? <Button type="button" variant="primary" disabled={busy} onClick={() => leave(onReload)}>최신 일정 확인</Button>
-        : !readOnly && <Button type="button" variant="primary" disabled={busy || locked || !!drag || tooFew || !changed} onClick={async () => {
+      {readRetry || (stale ? <Button type="button" variant="primary" data-toast-clear disabled={busy} onClick={() => leave(onReload)}>최신 일정 확인</Button>
+        : !readOnly && <Button type="button" variant="primary" data-toast-clear disabled={busy || locked || !!drag || tooFew || !changed} onClick={async () => {
         if (await onSave(ordered) && navigationKey) { saved.current = true; navigateBack(onClose) }
       }}>변경사항 저장</Button>)}</div>
     {confirmation}

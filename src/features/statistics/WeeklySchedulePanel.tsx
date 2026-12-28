@@ -89,8 +89,8 @@ export function ScheduleEditor({ state, routines, busy, savedReturning, readOnly
           onChange={routineId => changeAssignment(slot, routineId)} />
       </div>
     })}</fieldset>{readRetry || (preset?.onReload
-      ? <Button type="button" variant="primary" pending={busy} onClick={() => { if (preset.onReload) void leave(preset.onReload) }}>최신 일정 확인</Button>
-      : <Button type="submit" variant="primary" disabled={!canSave} pending={busy}>일정 저장</Button>)}
+      ? <Button type="button" variant="primary" data-toast-clear pending={busy} onClick={() => { if (preset.onReload) void leave(preset.onReload) }}>최신 일정 확인</Button>
+      : <Button type="submit" variant="primary" data-toast-clear disabled={!canSave} pending={busy}>일정 저장</Button>)}
     {confirm && canSubmit && <Dialog title="주간 일정 변경 확인" tone="info" onClose={() => setConfirm(false)}>
       {!dirty && <p>모든 요일을 휴식으로 적용해요.</p>}<DayChangeRows rows={slots.flatMap(({ slot, label, emptyLabel = '휴식' }) => {
       const before = state.assignments.find(a => a.dayOfWeek === slot)?.routineId

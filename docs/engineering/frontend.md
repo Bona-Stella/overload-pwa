@@ -661,7 +661,7 @@ iPhone의 화면 구조를 고려합니다.
 
 - 화면은 제품 컴포넌트를 그대로 쓰고 응답만 합성 데이터로 바꿉니다. 운영 API, IndexedDB, 인증, Service Worker를 사용하지 않으며 프로덕션 빌드에 들어가지 않습니다.
 - 상황은 [situations.ts](../../tests/fixtures/review/catalog/situations.ts)에 이름, 주소, 준비 동작, 도착 확인 문구로 적습니다. 새 화면이나 상태를 만들면 여기에 한 줄을 더합니다.
-- [공통 Preview 검사](../../tests/common-ui-preview.test.mjs)의 `every preview situation opens its product screen`이 모든 상황을 320px에서 엽니다. 도착 문구, 가로 넘침, 예외, 저장소 쓰기를 확인합니다.
+- [공통 Preview 검사](../../tests/common-ui-preview.test.mjs)의 `every preview situation opens its product screen`이 모든 상황을 320px에서 엽니다. 도착 문구, 가로 넘침, 예외, 저장소 쓰기를 확인합니다. `notices, dropdowns and the save panel stay apart`는 320x568과 가로 화면에서 알림·선택 목록·저장 상태 창·하단 버튼이 서로 겹치지 않는지 확인합니다.
 - 직접 만들기 어려운 오류 상태는 `오류·제보` 분류에 있습니다.
 - 목록 없이 `?deload=1`, `?updateFrame=<상태>`, `?authAccount=1&scenario=<상태>`, `?front18=1`, `?components=1`을 열면 자동 검사가 쓰는 조작 도구가 함께 보입니다. `?tier=TEST`와 `?tier=PLUS`로 계정 등급을 바꿉니다.
 

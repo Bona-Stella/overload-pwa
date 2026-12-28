@@ -12,6 +12,7 @@ import { checkFront18Preview } from './fixtures/review/check-front18-preview.mjs
 import { checkControlFoundation } from './fixtures/review/check-control-foundation.mjs'
 import { checkExpandedPreview } from './fixtures/review/check-expanded-preview.mjs'
 import { checkCatalog, checkSituations } from './fixtures/review/check-situations.mjs'
+import { checkSmallScreens } from './fixtures/review/check-small-screens.mjs'
 import { checkErrorUxPreview } from './fixtures/review/check-error-ux-preview.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { auditRefreshMotion } from './fixtures/review/refresh-audit.mjs'
@@ -47,6 +48,7 @@ test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPre
 test('first-routine guidance uses content height before the weekly schedule is assigned', { timeout: 60000 }, () => runPreview('first-routine-guide'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
 test('every preview situation opens its product screen without preparation', { timeout: 300000 }, () => runPreview('situations'))
+test('notices, dropdowns and the save panel stay apart on small and sideways phones', { timeout: 60000 }, () => runPreview('small-screens'))
 test('preview list opens a situation, moves between them and returns', { timeout: 60000 }, () => runPreview('catalog'))
 test('D-R02 error preview recovers, copies details and restores focus', { timeout: 90000 }, () => runPreview('error-ux'))
 test('error report preview walks from the error to the inquiry result for every answer', { timeout: 90000 }, () => runPreview('error-report'))
@@ -2452,6 +2454,10 @@ async function openPreview() {
       })()`), 'choose unassigned routine')
       await waitFor(() => evaluate(`!!document.querySelector('${card} ol li') && !!document.querySelector('${start}:enabled')`), 'selected plan and enabled START')
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('${card}')).minBlockSize`), '176px')
+      return
+    }
+    if (focus === 'small-screens') {
+      await checkSmallScreens({ evaluate, send, waitFor, url })
       return
     }
     if (focus === 'situations' || focus === 'catalog') {

@@ -31,8 +31,8 @@
 .actions > :global(button[data-modal-neutral]) { font-weight: var(--type-button-weight); }
 .summary h4 { margin: 0; font-size: 14px; }
 .eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .11em; }
-.clockDock { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); z-index: 15; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--surface-card); }
-.clock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface-card); border-bottom: 1px solid var(--line); }
+.clockDock { display: flex; flex-direction: column; max-height: calc(100dvh - var(--workout-footer-height, 0px) - 24px); position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); z-index: 15; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--surface-card); }
+.clock { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface-card); border-bottom: 1px solid var(--line); }
 .clock > div { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; padding: 8px 4px; min-width: 0; min-height: 62px; }
 .clock > div + div { border-left: 1px solid var(--line); }
 .clock small { font-size: 10px; color: var(--text-muted); }
@@ -42,7 +42,7 @@
 .saveLabel svg { flex: none; }
 .saveLabel[data-workout-save-status='saved'] svg { color: var(--status-done); }
 .statusMessage { margin: 0; padding: 6px 12px; text-align: center; color: var(--status-warning); background: var(--surface-warning); border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.4; }
-.savePanel { max-height: 50dvh; overflow: auto; overscroll-behavior: contain; padding: 6px 16px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.savePanel { min-height: 0; max-height: 50dvh; overflow: auto; overscroll-behavior: contain; padding: 6px 16px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .saveStatus { display: grid; gap: 12px; min-width: 0; }
 .saveHeading { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: -6px; }
 .saveHeading > h2 { font-size: 16px; font-weight: 600; }
