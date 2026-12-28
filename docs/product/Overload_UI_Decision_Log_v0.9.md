@@ -2023,3 +2023,11 @@ PC에서 미리 확인한 사용법을 운동 장소에서 반복하지 않도�
 ### 03-C-08-R01 · 설계 승인 및 독립 검수 반영 · 2026-12-27
 
 [계정 자격](spotlight-guides.md#exposure), [운동 종류와 START 전 잠정 판단 상한](spotlight-guides.md#start), [최초 안내의 표시 범위](spotlight-guides.md#settings)를 확정했다. C08의 유산소 전용 포함안은 폐기하고 일반 웨이트 포함 신규 운동만 자동 노출 대상으로 한다. [서버 저장·동기화 설계](../../../overload-server/docs/plans/spotlight-guide-state.md)를 승인하고 [장애 반복 차단 방지와 최초 준비](spotlight-guides.md#open)를 보완했다. 설계 승인은 제품 적용·성능 실측·실기기 승인과 구분한다.
+
+<a id="work03-guide-closeout"></a>
+
+### WORK 03-C-10-03 · 사용 가이드 최종 승인 · 2026-12-28
+
+소유자가 [단계 전환](spotlight-guides.md#transitions)을 적용한 설치형 PWA를 직접 검수하고 HOME 3·ROUTINE 5·WORKOUT 6·RECORDS 4단계의 구성과 동작을 최종 승인했다. WORK 03 사용 가이드 개발을 마감한다. 일반 제품 공개와 운영 배포는 별도 승인 대상이다. [검증 결과와 공개 전 확인 사항](../engineering/frontend.md#work03-guide-status)
+
+시작 화면의 최소 2초와 페이드를 유지한다. 최초 공개 시 준비된 대상만 열고 실제 홈을 조작한 뒤에는 늦은 응답으로 덮지 않는다. 설정에서 반복 실행할 수 있으며, 예시의 조작과 기록은 실제 회원 데이터에서 격리한다. [계정별 종료 상태와 재전송](spotlight-guides.md#guide-recovery)은 유지한다. 원화면·History·초점이 복귀한 뒤 허가된 최초 자동 종료에 한해 4초 안내를 최대 한 번 표시한다. 실제 운동의 시작·복구·미전송 보호가 우선이며 가이드를 닫은 입력만으로 운동을 시작하지 않는다.

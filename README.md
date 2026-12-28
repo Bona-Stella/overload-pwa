@@ -1,6 +1,6 @@
 <div align="center">
 
-2026-12-23 · WORK 03-B · v0.15.73. 시작 화면과 실제 인증 진입을 통합했습니다. [현재 진입 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [인증 구현](docs/engineering/authentication.md) · [현재 개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)
+2026-12-28 · WORK 03-C-10-03 · v0.15.80. 사용 가이드 개발과 소유자 PWA 검수를 마쳤습니다. [현재 진입 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [인증 구현](docs/engineering/authentication.md) · [현재 개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)
   <h1>🏋️ overload-app</h1>
 
   <h3>꾸준한 운동을 데이터로, 성장의 과정을 기록으로.</h3>
@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/TypeScript-6.0.3-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Vite-8.4.4-646CFF?style=flat-square&amp;logo=vite&amp;logoColor=white" alt="Vite">
   <img src="https://img.shields.io/badge/PWA-App_Shell-5A0FC8?style=flat-square&amp;logo=pwa&amp;logoColor=white" alt="PWA App Shell">
-  <img src="https://img.shields.io/badge/Status-WORK_03B_v0.15.73-6B7280?style=flat-square" alt="Status">
+  <img src="https://img.shields.io/badge/Status-WORK_03C_v0.15.80-6B7280?style=flat-square" alt="Status">
 </div>
 
 ---
@@ -40,7 +40,7 @@ React와 TypeScript를 기반으로 개발하며, **PWA(Progressive Web App)** �
 
 ### 현재 제품 범위와 후속 작업
 
-V1 출시 전 최신 확정 설계와 [공통 개발 원칙](AGENTS.md#42-v1-출시-전-설계와-호환성)을 적용합니다. 실제 운동 수행·기록·통계·성장·디로딩, 일반 계정/기기 관리, 공개 DEMO와 시작 화면이 구현되어 있으며 적용·미검증 범위는 [개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다. WORK 03-C의 일반 홈 안내는 제품에 적용했고 스팟라이트 4종은 Preview에서 검토할 수 있습니다. [사용자별 가이드 정책](docs/product/spotlight-guides.md)에 따른 자동 실행, 설정 목록, 계정 동기화와 최초 안내는 [실제 계정 격리 빌드](scripts/review/ONBOARDING-PREVIEW.md#guide-integration)에서만 동작합니다. 별도 서비스 소개 웹과 WORK 04 사용 가이드는 후속 예정입니다.
+V1 출시 전 최신 확정 설계와 [공통 개발 원칙](AGENTS.md#42-v1-출시-전-설계와-호환성)을 적용합니다. 실제 운동 수행·기록·통계·성장·디로딩, 일반 계정/기기 관리, 공개 DEMO와 시작 화면이 구현되어 있으며 적용·미검증 범위는 [개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다. WORK 03-C의 일반 홈 안내는 제품에 적용했고 스팟라이트 4종 18단계는 설치형 PWA에서 [최종 승인](docs/product/Overload_UI_Decision_Log_v0.9.md#work03-guide-closeout)을 받았습니다. [사용자별 가이드 정책](docs/product/spotlight-guides.md)에 따른 자동 실행, 설정 목록, 계정 동기화와 최초 안내는 [실제 계정 격리 빌드](scripts/review/ONBOARDING-PREVIEW.md#guide-integration)에서만 동작합니다. 일반 제품 공개와 운영 배포는 별도입니다. 별도 서비스 소개 웹은 [후속 논의 대상](docs/product/requirements.md)입니다.
 
 ### 🎯 프로젝트 목표
 
