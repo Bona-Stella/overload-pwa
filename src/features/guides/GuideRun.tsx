@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { AppShell } from '../../app/AppShell.tsx'
 import { TransientSurface, useTransientSurface } from '../../app/navigation.ts'
 import { temporaryStyles } from '../../components/spotlight/spotlight-position.ts'
-import { hostObstructed, prepareGuide } from './guide-run.ts'
+import { focusGuideHeading, hostObstructed, prepareGuide } from './guide-run.ts'
 import type { Example, ExampleProps, GuideResult } from './guide-run.ts'
 import '../workout-online/online.css'
 import styles from './Guide.module.css'
@@ -167,12 +167,7 @@ function Stage({ Screen, guide, caller, intent, finish, shownRef }: {
       if (document.activeElement === document.body || node.contains(document.activeElement)) {
         const heading = Array.from(host?.querySelectorAll<HTMLElement>('main h1, main h2') ?? [])
           .find(item => !item.closest('[hidden],[inert]') && item.getClientRects().length)
-        if (heading) {
-          const hadIndex = heading.hasAttribute('tabindex')
-          if (!hadIndex) heading.tabIndex = -1
-          heading.focus({ preventScroll: true })
-          if (!hadIndex) heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true })
-        }
+        if (heading) focusGuideHeading(heading)
       }
       window.scrollTo({ top, behavior: 'instant' })
     }

@@ -1,4 +1,16 @@
+/* Keep the live Home out of the splash fade until its first destination is decided. */
+:global(#startup-splash[data-leaving] ~ #root[data-guide-opening]) { visibility: hidden; }
 .run { min-height: 100dvh; overflow-anchor: none; }
+.hint {
+  position: fixed;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  pointer-events: none;
+  z-index: 11;
+}
+.hint [data-screen-fixed] {
+  pointer-events: auto;
+  max-width: calc(100% - 24px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)));
+}
 .label, .run dialog [data-dialog-heading]::before, .run [data-dropdown-panel]::before {
   color: var(--text-secondary);
   font-size: .75rem;

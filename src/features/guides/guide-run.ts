@@ -26,6 +26,17 @@ const modules = {
   workout: () => import('./WorkoutExample.tsx'),
   records: () => import('./RecordsExample.tsx'),
 }
+export function focusGuideHeading(heading: HTMLElement) {
+  const hadIndex = heading.hasAttribute('tabindex')
+  if (!hadIndex) heading.tabIndex = -1
+  heading.focus({ preventScroll: true })
+  if (!hadIndex) {
+    const clear = () => heading.removeAttribute('tabindex')
+    if (document.activeElement === heading) heading.addEventListener('blur', clear, { once: true })
+    else clear()
+  }
+}
+
 export function hostObstructed() {
   return !!document.querySelector('#root dialog[open], #root [data-dropdown][data-open=true], #root [role=alert]:not(:empty):not([hidden]):not([hidden] *)')
 }

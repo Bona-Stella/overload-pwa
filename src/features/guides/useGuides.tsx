@@ -37,6 +37,7 @@ type Run = { session: GuideAccountSession; guide: GuideKind; screen: Example; ta
 type Entry = { guide: GuideKind; session: GuideAccountSession; origin: unknown; tab: AppTab
   screen?: Example; approved?: boolean; committed?: boolean; generation?: string; caller?: HTMLElement }
 export type GuideControls = {
+  running?: boolean
   row?: ReactNode
   page?: ReactNode
   overlay?: ReactNode
@@ -119,6 +120,7 @@ export function useGuides(input: Inputs): GuideControls {
     setClear(undefined)
   }
   const cancel = useCallback(() => {
+    document.getElementById('root')?.removeAttribute('data-guide-opening')
     opportunity.current = null
     click.current?.()
     click.current = null
@@ -129,7 +131,13 @@ export function useGuides(input: Inputs): GuideControls {
     const entry: Entry = { guide, session: account, tab: next, origin: currentEntry(), caller,
       generation: initial ? undefined : latest.current.state.scope?.dataGeneration, committed: initial }
     opportunity.current = entry
-    void account.read(guide).then(ok => { entry.approved = ok })
+    if (initial && document.getElementById('startup-splash')) {
+      document.getElementById('root')?.setAttribute('data-guide-opening', '')
+    }
+    void account.read(guide).then(ok => {
+      entry.approved = ok
+      if (!ok && initial && opportunity.current === entry) document.getElementById('root')?.removeAttribute('data-guide-opening')
+    })
     void load(account, guide).then(screen => { entry.screen = screen }, () => {})
   }, [])
   useLayoutEffect(() => {
@@ -248,6 +256,7 @@ export function useGuides(input: Inputs): GuideControls {
   const reveal = useCallback((healthy: boolean) => {
     const entry = opportunity.current
     if (!entry?.committed || entry.tab !== tab) return
+    document.getElementById('root')?.removeAttribute('data-guide-opening')
     opportunity.current = null
     if (entry.generation === undefined && entry.origin !== currentEntry()) return
     if (!healthy || !session || entry.session !== session || !generation || !normal || !safe || !root ||
@@ -304,7 +313,7 @@ export function useGuides(input: Inputs): GuideControls {
     })
   }
   return {
-    ...settings, prepare, homeReady: reveal, plan: select, cue: active ? undefined : cue, start,
+    ...settings, running: !!active, prepare, homeReady: reveal, plan: select, cue: active ? undefined : cue, start,
     overlay: <>{hintValid && <ReplayHint response={hint.response} returned={hint.returned} dismiss={dismiss} />}
     {active && <GuideRun source="AUTO" guide={run.guide} signal={run.abort.signal} prepared={run.screen} caller={run.caller}
       onIntent={record} onExit={result => {

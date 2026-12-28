@@ -479,6 +479,8 @@ try {
   await click(/가슴·삼두/, '[aria-label="최근 운동"] button'); await text('운동 기록 상세'); await click('홈으로')
   await visit('today-record-failed'); await text('오늘 운동 기록을 불러오지 못했어요.'); await click('새로고침', 'button[data-refresh]'); await text('오늘 할 루틴을 선택하세요')
   await visit('overview-delay'); await tools('주간 조회 응답 반영'); await text('가슴·삼두')
+  // The host OS may already request reduced motion. Exercise both branches explicitly.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
   await visit('empty-home')
   await startVideo('controls-motion')
   await pointerClick('검수 도구 열기', 'button'); await pointerClick('다음 단계', 'dialog[open] button'); await text('첫 루틴을 준비해 보세요')

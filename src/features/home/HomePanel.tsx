@@ -32,7 +32,7 @@ import type { HomeData, HomeWeek } from './load.ts'
 import { loadRecent } from './recent.ts'
 import { HomeReviewContext } from '../../app/review-context.ts'
 import type { GuideControls } from '../guides/useGuides.tsx'
-import { useStartupReveal } from '../../app/useStartupReveal.ts'
+import { useStartupPending, useStartupReveal } from '../../app/useStartupReveal.ts'
 import { supportsWorkoutEditing } from '../workout-local/lock.ts'
 import { RecentWorkout } from './RecentWorkout.tsx'
 import { RecentWorkoutHeading } from '../../components/common-ui/RecentWorkoutHeading.tsx'
@@ -151,6 +151,7 @@ function routineSelection(summaries: RoutineList['routines'], assignments: HomeD
 }
 
 export function HomePanel(props: Props) {
+  const startupPending = useStartupPending()
   const review = useContext(HomeReviewContext)
   const editingSupported = supportsWorkoutEditing()
   const { scope, routines, api, training, statistics, refreshKey, sharedOverviewRevision } = props
@@ -397,9 +398,18 @@ export function HomePanel(props: Props) {
   const navigationReady = canRead && !refreshing && !training.busy
     && (!!protection || !training.analysisPending)
   const homeReady = props.guides?.homeReady
+  const waitedForSplash = useRef(startupPending)
+  // The plan can already be interactive while the header analysis is still loading.
+  const planVisible = canRead && settledPlan && todayRecord !== 'pending'
   useLayoutEffect(() => {
-    if (props.startupHome && navigationReady) homeReady?.(!!week && !!data && !refreshIssue && !detailFailed)
-  }, [props.startupHome, navigationReady, homeReady, week, data, refreshIssue, detailFailed])
+    if (startupPending) return
+    // A later read must never cover a Home that was already released by the splash.
+    const firstFrame = waitedForSplash.current
+    waitedForSplash.current = false
+    if (props.startupHome && (planVisible || firstFrame)) {
+      homeReady?.(planVisible && !props.busy && !training.busy && !!week && !refreshIssue && !detailFailed)
+    }
+  }, [props.startupHome, planVisible, startupPending, homeReady, props.busy, training.busy, week, refreshIssue, detailFailed])
   const { onNavigationReady } = props
   useLayoutEffect(() => { onNavigationReady?.(navigationReady) }, [onNavigationReady, navigationReady])
   const { onPlanReady } = props
@@ -412,7 +422,7 @@ export function HomePanel(props: Props) {
     changingRoutine={changingRoutine} updatingPlan={holdingPlan}
     startReadIssue={props.readIssue ?? training.issue ?? staleIssue}
     setupChecking={!!props.regularSetup && (!settledPlan && !holdingPlan && !training.issue || !!props.routinesStale && props.busy || props.routinesLoading)}
-    setupReadyForMotion={canRead && settledPlan && !props.busy && !training.busy && !weekUnavailable && !props.deloadBlocked}
+    setupReadyForMotion={!startupPending && !props.guides?.running && canRead && settledPlan && !props.busy && !training.busy && !weekUnavailable && !props.deloadBlocked}
     setupWeekFailed={weekUnavailable && !week}
     week={shown.week ?? undefined} weekFailed={weekUnavailable} finishPending={finishPending} today={shown.today} loading={loading}
     todayRecord={shown.today === today ? todayRecord : undefined}
