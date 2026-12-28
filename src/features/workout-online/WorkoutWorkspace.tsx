@@ -1359,7 +1359,7 @@ export function WorkoutWorkspace({ onExitGuard, guideBlocked, tab = 'home', onNa
     root: overviewVisible && !routineRoutes.focused && !homeImportOpen && !deloadDetailVisible && !manufacturerShortcutOpen,
     blocked: !!guideBlocked || !!homeAction || !!homeStartIssue || !!navigationIssue || !!permissionIssue ||
       !!conflicts?.count && conflicts.scope === state.scope || !!scheduleRecheck || !!training.issue || training.busy || training.hasPendingWrite() ||
-      !!homeSetupPending || focused || recordFocused || workoutLoading || !!entry || hasPendingWorkoutSave(homeWorkout),
+      !!homeSetupPending || focused || recordFocused || workoutLoading || !!opening || hasPendingWorkoutSave(homeWorkout),
     guarded: guideGuard, pending: guidePending, exitGuard: guideExitGuard,
   })
   useImperativeHandle(actionsRef, () => ({ prepareGuideTab: guides.prepare, refreshTab, retryDeloadHome, canReload, prepareRequiredUpdate, updateRecovery, hasPendingLogout, protectLogout,

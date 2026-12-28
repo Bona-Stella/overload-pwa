@@ -16,6 +16,7 @@ type Props = Pick<GuideResult, 'guide' | 'source'> & {
   onShown?: () => void
   onIntent?: (result: GuideResult) => void
   prepared?: Example
+  caller?: HTMLElement
 }
 
 class Boundary extends Component<{ children: ReactNode; fail: () => void }> {
@@ -26,7 +27,7 @@ class Boundary extends Component<{ children: ReactNode; fail: () => void }> {
 }
 
 // Mount one instance per launch. Cancellation is explicit, including while importing.
-export function GuideRun({ guide, source, signal, onExit, onShown, prepared, onIntent, prepare = prepareGuide }: Props) {
+export function GuideRun({ guide, source, signal, onExit, onShown, prepared, caller, onIntent, prepare = prepareGuide }: Props) {
   const [Screen, setScreen] = useState<Example | undefined>(() => prepared)
   const [result, setResult] = useState<GuideResult>()
   const shown = useRef(false)
@@ -65,13 +66,14 @@ export function GuideRun({ guide, source, signal, onExit, onShown, prepared, onI
   }, [Screen, result, signal, onShown])
   if (!Screen || result || signal.aborted) return null
   return createPortal(<Boundary fail={() => finish('failure', 'render')}>
-    <Stage Screen={Screen} guide={guide} intent={intent} finish={finish} shownRef={shown} />
+    <Stage Screen={Screen} guide={guide} caller={caller} intent={intent} finish={finish} shownRef={shown} />
   </Boundary>, document.body)
 }
 
 const ignore = () => {}
 
-function Stage({ Screen, guide, intent, finish, shownRef }: {
+function Stage({ Screen, guide, caller, intent, finish, shownRef }: {
+  caller?: HTMLElement
   Screen: Example; guide: Props['guide']; intent: ExampleProps['intent']; shownRef: { current: boolean }
   finish: (reason: GuideResult['reason'], failure?: GuideResult['failure']) => void
 }) {
@@ -155,20 +157,26 @@ function Stage({ Screen, guide, intent, finish, shownRef }: {
       window.removeEventListener('keydown', escape, true)
       inline.clear()
       for (const element of blocked) if (element.getAttribute('inert') === 'inert') element.inert = false
-      if (prior instanceof HTMLElement && prior.isConnected && prior !== document.body) {
-        prior.focus({ preventScroll: true })
-      } else {
-        const heading = document.getElementById('root')?.querySelector<HTMLElement>('h1')
+      // Loading the destination can temporarily disable the initiating tab and blur it.
+      for (const target of [caller, prior]) {
+        if (!(target instanceof HTMLElement) || !target.isConnected || target === document.body ||
+          target.matches(':disabled') || target.closest('[hidden],[inert]') || !target.getClientRects().length) continue
+        target.focus({ preventScroll: true })
+        if (document.activeElement === target) break
+      }
+      if (document.activeElement === document.body || node.contains(document.activeElement)) {
+        const heading = Array.from(host?.querySelectorAll<HTMLElement>('main h1, main h2') ?? [])
+          .find(item => !item.closest('[hidden],[inert]') && item.getClientRects().length)
         if (heading) {
           const hadIndex = heading.hasAttribute('tabindex')
           if (!hadIndex) heading.tabIndex = -1
           heading.focus({ preventScroll: true })
-          if (!hadIndex) heading.removeAttribute('tabindex')
+          if (!hadIndex) heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true })
         }
       }
       window.scrollTo({ top, behavior: 'instant' })
     }
-  }, [close, dismissChild, finish])
+  }, [caller, close, dismissChild, finish])
   useLayoutEffect(() => { if (ready) shownRef.current = true }, [shownRef, ready])
   const tab = guide === 'records' ? 'history' : guide === 'routine' ? 'routines' : 'home'
   return <div className={styles.run} ref={attach} data-example={guide} role="region"

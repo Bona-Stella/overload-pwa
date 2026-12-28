@@ -235,9 +235,11 @@ export class AuthApi {
   private readonly timeoutMs: number
   constructor(fetcher: typeof fetch = (input, init) => fetch(input, init), timeoutMs = 10_000) { this.fetcher = fetcher; this.timeoutMs = timeoutMs }
   clearCsrf() { this.csrfGeneration++; this.csrf = null }
-  protected call(path: string, method = 'GET', body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
+  protected call(path: string, method = 'GET', body?: unknown, csrf?: Csrf, parent?: AbortSignal, beforeDispatch?: () => void) {
     const generation = this.csrfGeneration
     const send = () => {
+      // The shared update lock can be granted after the caller's eligibility changed.
+      beforeDispatch?.()
       if (csrf && generation !== this.csrfGeneration) throw Object.assign(new AuthError('REQUEST_SUPERSEDED'), { beforeDispatch: true })
       return this.send(path, method, body, csrf, parent)
     }

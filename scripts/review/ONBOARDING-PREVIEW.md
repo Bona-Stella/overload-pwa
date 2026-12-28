@@ -1,11 +1,13 @@
 # WORK 03-C-P01 · 첫 운동 및 홈 상태 Preview
 
 <a id="guide-integration"></a>
-## WORK 03-C-09-05 가이드 실제 계정 연동
+## WORK 03-C-09-06 가이드 실제 계정 연동
 
 PWA 루트에서 `node_modules/.bin/vite.cmd build --config scripts/review/guide-integration.ts --outDir <격리된 새 경로>`로 빌드한다. macOS에서는 `vite.cmd` 대신 같은 경로의 `vite`를 실행한다. 기본 빌드의 [진입 모듈](../../src/features/guides/entry.ts)을 빌드 시점에만 [실제 구현](../../src/features/guides/useGuides.tsx)으로 교체한다. 공개 주소나 계정 설정에 전환 옵션을 두지 않는다.
 
-[서버 테스트 환경](../../../overload-server/docs/engineering/test-environment.md)의 일회용 V22 실행과 `tests/fixtures/v22-browser.mjs`의 격리 브라우저에 해당 출력 경로를 연결한다. 새 프로필과 일회용 계정으로 시작한다. 실제 PATCH가 최초 안내 권한을 소비할 수 있다. 06 검증용 계정·공통 환경과 분리하고 종료 시 세션과 테스트 환경의 정리를 확인한다. 기본 빌드와 검수 빌드를 같은 주소에 번갈아 설치하지 않는다.
+[서버 테스트 환경](../../../overload-server/docs/engineering/test-environment.md)의 일회용 V22 실행과 `tests/fixtures/v22-browser.mjs`의 격리 브라우저에 해당 출력 경로를 연결한다. 새 프로필과 일회용 계정으로 시작한다. 실제 PATCH가 최초 안내 권한을 소비할 수 있다. 후속 검수용 계정·공통 환경과 분리하고 종료 시 세션과 테스트 환경의 정리를 확인한다. 기본 빌드와 검수 빌드를 같은 주소에 번갈아 설치하지 않는다.
+
+[복구 검수](../../docs/product/spotlight-guides.md#guide-recovery)는 같은 계정의 독립 프로필 두 개와 한 프로필의 동일 출처 탭 두 개를 구분한다. 전송 전 실패와 서버 커밋 후 응답 유실을 별도로 주입하고 표식·서버 행·응답 권한·실제 안내 횟수를 비교한다. 빈 프로필에서 처음 설치한 Worker의 필수 자산과 선택 자산을 구별하고 제어권을 얻은 뒤 오프라인·해시 불일치·대기 업데이트를 확인한다. 공통 환경 적용과 실기기 승인은 별도다.
 
 공통 UI Preview에서 **첫 운동 및 홈 상태**를 엽니다. 그룹을 펼치고 상태를 선택하면 별도 로그인과 데이터 입력 없이 해당 화면이 표시됩니다. 주소의 `scenario`로 상태를 공유하고 `tier=FREE|PLUS|TEST`로 검수 등급을 정합니다. 새로고침은 주소의 상태를 초기화하며 브라우저 뒤로가기와 앞으로가기로 이전에 선택한 상태를 다시 엽니다. 잘못된 시나리오 주소는 목록을 표시합니다. [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=onboarding) · [iPhone LAN HTTPS](https://192.168.0.3:4176/common-ui-preview.html?fixture=onboarding)
 

@@ -40,7 +40,7 @@ React와 TypeScript를 기반으로 개발하며, **PWA(Progressive Web App)** �
 
 ### 현재 제품 범위와 후속 작업
 
-V1 출시 전 최신 확정 설계와 [공통 개발 원칙](AGENTS.md#42-v1-출시-전-설계와-호환성)을 적용합니다. 실제 운동 수행·기록·통계·성장·디로딩, 일반 계정/기기 관리, 공개 DEMO와 시작 화면이 구현되어 있으며 적용·미검증 범위는 [개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다. WORK 03-C의 일반 홈 안내는 제품에 적용했고 스팟라이트 4종은 Preview에서 검토할 수 있습니다. [사용자별 가이드 정책](docs/product/spotlight-guides.md)은 03-C-08-R01에서 확정했고 제품 연동은 예정입니다. 별도 서비스 소개 웹과 WORK 04 사용 가이드는 후속 예정입니다.
+V1 출시 전 최신 확정 설계와 [공통 개발 원칙](AGENTS.md#42-v1-출시-전-설계와-호환성)을 적용합니다. 실제 운동 수행·기록·통계·성장·디로딩, 일반 계정/기기 관리, 공개 DEMO와 시작 화면이 구현되어 있으며 적용·미검증 범위는 [개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다. WORK 03-C의 일반 홈 안내는 제품에 적용했고 스팟라이트 4종은 Preview에서 검토할 수 있습니다. [사용자별 가이드 정책](docs/product/spotlight-guides.md)에 따른 자동 실행, 설정 목록, 계정 동기화와 최초 안내는 [실제 계정 격리 빌드](scripts/review/ONBOARDING-PREVIEW.md#guide-integration)에서만 동작합니다. 별도 서비스 소개 웹과 WORK 04 사용 가이드는 후속 예정입니다.
 
 ### 🎯 프로젝트 목표
 
