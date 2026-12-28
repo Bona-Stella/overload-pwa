@@ -2,8 +2,7 @@ import { useState } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { errorDetails } from '../../../src/app/request-issue.ts'
 import type { ErrorDetailsData } from '../../../src/app/request-issue.ts'
-import { ContentError } from '../../../src/components/common-ui/ContentFeedback.tsx'
-import { ErrorDetails } from '../../../src/components/common-ui/ErrorDetails.tsx'
+import { ReadError } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { Toast } from '../../../src/components/common-ui/Toast.tsx'
 import type { ToastMessage } from '../../../src/components/common-ui/Toast.tsx'
@@ -103,11 +102,10 @@ export function RestoredExample({ failed }: { failed: boolean }) {
   return <AppShell tab="home" authenticated={false} onNavigate={noop}>
     {adopted ? <HomeView active={null} attempt={false} busy={false} localReady issue={null} data={data} overview={{ plannedDays: [] }} recentRows={[]}
       today={today} canStart onStart={async () => {}} onRetry={noop} onResume={noop} onNavigate={noop} onOpen={noop} onRefresh={noop} />
-      : <ContentError title="홈을 불러오지 못했어요." description={issue} action={<div className="stack">
-        <RefreshButton loading={loading} onRefresh={() => { setLoading(true); void pause().then(() => setLoading(false)) }} />
-        <ErrorDetails details={details} />
+      : <ReadError layout="page" title="홈을 불러오지 못했어요" details={details}
+        action={<RefreshButton appearance="retry" loading={loading} failure={issue} onRefresh={() => { setLoading(true); void pause().then(() => setLoading(false)) }} />}>
         <RestoredServer busy={false} onAdopt={async () => { await pause(); if (!failed) setAdopted(true); return !failed }} />
-      </div>} />}
+      </ReadError>}
   </AppShell>
 }
 

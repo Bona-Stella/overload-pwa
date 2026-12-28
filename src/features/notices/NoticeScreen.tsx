@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
+import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
-import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
+import { Card, StatusNotice } from '../../components/ui.tsx'
 import { LegalBody } from '../auth/LegalScreen.tsx'
 import { legalPaths } from '../auth/legal-document.ts'
 import type { LegalDocument } from '../auth/legal-document.ts'
@@ -35,9 +38,9 @@ export function NoticeListScreen({ items, loading, issue, onBack, onOpen, onRetr
   }, [returnId])
   return <section className={settings.page} aria-busy={loading}>
     <RecordSubpageHeader title="공지사항" onBack={onBack} backLabel={backLabel} headingRef={heading} />
-    {issue && <StatusNotice error>{issue}</StatusNotice>}
-    {!items ? (loading ? <StatusNotice>공지사항을 불러오고 있어요.</StatusNotice>
-      : <Button variant="secondary" shape="control" onClick={onRetry}>다시 확인</Button>)
+    {items && issue && <StatusNotice error>{issue}</StatusNotice>}
+    {!items ? (loading && !issue ? <StatusNotice>공지사항을 불러오고 있어요.</StatusNotice>
+      : <ReadError layout="page" title="공지사항을 불러오지 못했어요" action={<RefreshButton appearance="retry" loading={loading} failure={issue} onRefresh={onRetry} />} />)
       : !items.length ? <StatusNotice>등록된 공지사항이 없어요.</StatusNotice>
         : <Card className={settings.rows}>
           {items.map(notice => <SettingsRow key={notice.id} title={notice.title} description={<Metadata notice={notice} />}
@@ -77,11 +80,9 @@ export function NoticeDetailScreen({ detail, issue, loading, onBack, onRetry, on
         {notice.termsVersion && notice.privacyVersion && ' · '}
         {notice.privacyVersion && <LegalLink document="privacy" onOpen={onLegal}>개인정보 처리방침</LegalLink>}
       </p>}
-      {readError === notice && <><StatusNotice error>읽음 상태를 확인하지 못했어요.</StatusNotice>
-        <Button shape="control" variant="secondary" onClick={onRetry}>공지 다시 확인</Button></>}
+      {readError === notice && <ReadError title="읽음 상태를 확인하지 못했어요" action={<NoticeButton icon onClick={onRetry}>다시 확인</NoticeButton>} />}
     </Card> : loading ? <StatusNotice>공지 내용을 불러오고 있어요.</StatusNotice>
-      : <><StatusNotice error>{issue}</StatusNotice>
-        <Button shape="control" variant="secondary" onClick={onRetry}>다시 확인</Button></>}
+      : <ReadError layout="page" title={issue} action={<RefreshButton appearance="retry" onRefresh={onRetry} />} />}
   </article>
 }
 

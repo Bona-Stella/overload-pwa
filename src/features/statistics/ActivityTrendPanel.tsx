@@ -7,7 +7,7 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { ExerciseIcon } from '../../components/ExerciseIcon.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
 import { catalogGroups } from '../workout-online/catalog-browse.ts'
@@ -168,7 +168,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
       selected={search.selected ? selected || undefined : undefined} emptyConfirmed={!exerciseSearch || !!retained}
       loading={exerciseSearch && !retained && !failure && (overviewLoading || !!data)}
       resultsPending={exerciseSearch && !current && (overviewLoading || !!data)} issue={failure?.message}
-      resultsFooter={failure ? <RefreshButton loading={more} failure={!retained ? failure.message : null} onRefresh={() => searchRecovery.retry(() => {
+      resultsFooter={failure ? <RefreshButton appearance={options.length ? 'refresh' : 'retry'} loading={more} failure={!retained ? failure.message : null} onRefresh={() => searchRecovery.retry(() => {
         if (failure.cursor && current) void nextPage()
         else { setSearchFailure(undefined); retrySearch(value => value + 1) }
       })} />
@@ -182,7 +182,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
       {trend && <ActivityTrendChart data={values.map((value, index) => ({ id: trend.days[monthly ? index * 7 : index].date, label: labels[index], value,
       }))}
         unit={unit} label={(selected || '전체 운동') + ' ' + (metric === 'sets' ? '완료 세트' : '총중량') + ' 추이'} />}
-      {trendIssue && <ContentError embedded title={trendIssue} action={<RefreshButton failure={trendIssue} onRefresh={() => trendRecovery.retry(() => retryTrend?.())} />} />}
+      {trendIssue && <ReadError action={<RefreshButton appearance="retry" failure={trendIssue} onRefresh={() => trendRecovery.retry(() => retryTrend?.())} />} />}
     </div>
     <p className="muted small">{metric === 'sets' ? '근육별 실제 참여 세트 · 전체·분류별 완료 세트' : '실제 중량 × 실제 반복 합계 · 기여 계수 미적용'}</p>
   </Card>

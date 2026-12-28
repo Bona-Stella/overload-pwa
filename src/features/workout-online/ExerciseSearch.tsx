@@ -11,9 +11,9 @@ import '../statistics/statistics.css'
 type SearchExercise = StandardExercise & Partial<Pick<CatalogExercise, 'exerciseType' | 'cardioKind'>>
 
 /** Catalog matching and icons stay domain-specific; all search controls and rows are shared. */
-export function ExerciseSearch<T extends SearchExercise>({ exercises, onSelect, disabled = false, autoFocus = false, onCancel, loading = false, failed = false, resetOnSelect = true, defaultOpen = false, showQueryClear = false, selectionPending = false, openDetailAfterClose }: {
+export function ExerciseSearch<T extends SearchExercise>({ exercises, onSelect, disabled = false, autoFocus = false, onCancel, loading = false, resetOnSelect = true, defaultOpen = false, showQueryClear = false, selectionPending = false, openDetailAfterClose }: {
   exercises: T[]; onSelect: (exercise: T, event: MouseEvent<HTMLButtonElement>) => void; disabled?: boolean; autoFocus?: boolean; onCancel?: () => void
-  loading?: boolean; failed?: boolean; resetOnSelect?: boolean; defaultOpen?: boolean; showQueryClear?: boolean
+  loading?: boolean; resetOnSelect?: boolean; defaultOpen?: boolean; showQueryClear?: boolean
   selectionPending?: boolean; openDetailAfterClose?: (open: (trigger: HTMLButtonElement) => void) => void
 }) {
   const detail=useExerciseDetails()
@@ -31,7 +31,7 @@ export function ExerciseSearch<T extends SearchExercise>({ exercises, onSelect, 
       }}
       resultsLabel="표준 운동 목록" closeOnSelect={resetOnSelect && !openDetailAfterClose}
       resultsPending={selectionPending} query={query} onQuery={setQuery} onClear={()=>{setQuery('');setFilter('ALL')}} disabled={disabled} autoFocus={autoFocus}
-      label="표준 운동 검색 · 이름 또는 별칭" loading={loading} issue={failed?'운동 목록을 불러오지 못했어요.':undefined}
+      label="표준 운동 검색 · 이름 또는 별칭" loading={loading}
       emptyTitle={exercises.length ? '검색 결과가 없어요' : '등록된 표준 운동이 없어요'}
       options={results.map(exercise=>{const first=exercise.muscles?.find(muscle=>muscle.id===exercise.firstPrimaryMuscleId),code=catalogRowGroup(exercise),group=catalogGroups[code];return{id:exercise.id,exerciseId:exercise.id,name:exercise.name,description:(code==='OTHER'?'부위 미분류':group.label)+' · '+(first?.name??'등록 정보 없음'),icon:<ExerciseIcon kind={exercise.cardioKind === 'STAIRS' ? 'stairs' : group.icon}/>}})}
       onSelect={(id,event)=>{const exercise=results.find(e=>e.id===id);if(exercise)onSelect(exercise,event);if(resetOnSelect&&!openDetailAfterClose)setQuery('')}} />

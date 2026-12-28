@@ -7,6 +7,7 @@ import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { Button, Card } from '../../components/ui.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
@@ -199,11 +200,10 @@ export function PeriodControls({ value: selection, onChange, monthOnly = false, 
           }} />}
         {showLoading && <p role="status">날짜 상태를 확인하고 있어요.</p>}
         {(issue || bandIssue) && <div className="calendar-read-issue">
-          <p role="status">{issue?.message ?? '디로딩 기간을 불러오지 못했어요.'}</p>
-          <RefreshButton failure={issue?.message} onRefresh={() => recovery.retry(() => {
+          <ReadError action={<RefreshButton appearance="retry" failure={issue?.message} onRefresh={() => recovery.retry(() => {
             if (bandIssue) calendarBands?.retry?.()
             if (issue) setFailure(undefined)
-          })} />
+          })} />} />
         </div>}
       </div>
       <Toast toast={recovery.toast} onDismiss={recovery.dismiss} />

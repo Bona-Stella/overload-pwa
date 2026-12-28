@@ -4,10 +4,11 @@ import { compactDuration, formatDuration } from '../../components/duration.ts'
 import type { ReactNode } from 'react'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
-import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
+import { ErrorDetails, ErrorDetailsLine } from '../../components/common-ui/ErrorDetails.tsx'
 import { useRetryDelay } from '../../components/useRetryDelay.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
-import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
@@ -617,9 +618,9 @@ export function HomeView(props: HomeViewProps) {
   const hasExercises = ({ scheduleSummary }: RoutineList['routines'][number]) => scheduleSummary.weightExerciseCount + scheduleSummary.cardioExerciseCount > 0
   const firstRoutine = data?.summaries.length === 0 && !props.temporary && !chosenId
   const noUsableRoutine = !!data && !data.summaries.some(hasExercises)
-  const routineReadIssue = data && !completed && !checkingToday && !props.attempt && !props.protectedView && !!data.unavailable?.length &&
-    (chosenId ? !chosen : noUsableRoutine) ? '루틴 구성을 불러오지 못했어요.' : null
-  const startNotice = !data || completed || checkingToday || recordedToday || checkingRecord || todayRecordFailed || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue || recommendRest || props.temporary && restDay ? null
+  const routineReadFailed = !!data && !completed && !checkingToday && !props.attempt && !props.protectedView && !!data.unavailable?.length &&
+    (chosenId ? !chosen : noUsableRoutine)
+  const startNotice = !data || completed || checkingToday || recordedToday || checkingRecord || todayRecordFailed || props.attempt || props.protectedView || props.startReadIssue || routineReadFailed || recommendRest || props.temporary && restDay ? null
     : chosen && !startable(chosen) ? '이 루틴에 등록된 운동이 없어요.'
     : noUsableRoutine && !firstRoutine ? '시작할 수 있는 루틴이 없어요. 루틴 탭에서 운동을 등록해 주세요.'
     : !props.localReady && !props.busy ? props.localIssue ?? null : null
@@ -663,16 +664,17 @@ export function HomeView(props: HomeViewProps) {
       selectedStatus.label,
   ].filter(Boolean).join(' - ')
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
+  const issueDetails = props.feedbackVisible !== false && !checkingStart ? props.issueDetails : undefined
   const feedback = useReadErrorToast(props.feedbackVisible !== false
-    ? unconfirmed ? null : props.issue ?? (data && (!routineReadIssue ? props.startReadIssue ?? props.refreshIssue ?? (routineRefresh?.failed ? '최신 루틴을 불러오지 못했어요.' : null) : null))
+    ? unconfirmed ? null : props.issue ?? (data && (!routineReadFailed ? props.startReadIssue ?? props.refreshIssue ?? (routineRefresh?.failed ? '최신 루틴을 불러오지 못했어요.' : null) : null))
     : null, unconfirmed || props.issue && props.startIssueTone === 'warning' ? 'warning' : 'error')
   const homeError = !active && !data && (props.homeFailed || !loading)
   const weekError = !overview && props.weekFailed || props.scheduleRecheck === 'failed'
   const recentError = props.recentFailed && !(props.recentRows ?? data?.recentRows)
-  const readFailed = homeError || weekError || recentError || todayRecordFailed || routineReadIssue || props.refreshIssue
+  const readFailed = homeError || weekError || recentError || todayRecordFailed || routineReadFailed || props.refreshIssue
   const recovery = useReadRecoveryToast(props.feedbackVisible !== false ? 'home' : null, (props.refreshing ?? loading) ? 'pending' : readFailed ? 'failed' : data ? 'ready' : 'pending')
   const routineRecovery = useReadRecoveryToast(props.feedbackVisible !== false && chosenId ? chosenId : null, routineRefresh ? routineRefresh.failed ? 'failed' : 'pending' : chosen ? 'ready' : 'pending')
-  const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => recovery.retry(props.onRefresh)} retryAt={props.retryAt}
+  const refresh = <RefreshButton appearance="retry" loading={props.refreshing ?? loading} onRefresh={() => recovery.retry(props.onRefresh)} retryAt={props.retryAt}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
   const todayTag = showPlan ? chosen?.tag ?? chosenSummary?.tag : undefined
   const completedCard = completed && !recommendRest
@@ -689,20 +691,20 @@ export function HomeView(props: HomeViewProps) {
     {props.headerActions}
     {active && props.progress && <ActiveRoutine routineName={active.initialPlan.routineName} progress={props.progress} />}
       {!active && <Card hero className={!data || todayMessage || showRoutineGuide || checkingRecord || todayRecordFailed ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingSetup || checkingToday || checkingRecord || showPlan && !!props.detailPending || !data && !!loading}>
-        {!data ? homeError ? <ContentError embedded title="홈을 불러오지 못했어요." action={refresh} /> : <HomePlaceholder area="today" /> : <>
+        {!data && !homeError ? <HomePlaceholder area="today" /> : <>
         <div className={styles.kicker}>
           <span>TODAY'S ROUTINE</span>{todayTag && <RoutineTag tag={todayTag} />}
           <time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time>
         </div>
-        {checkingSetup || checkingRecord || checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> :
-          setupReadFailed || todayRecordFailed ? <ContentError embedded title={todayRecordFailed ? '오늘 운동 기록을 불러오지 못했어요.' : '최신 루틴과 일정을 불러오지 못했어요.'} action={refresh} /> : <>
+        {homeError ? <ReadError action={refresh} /> : checkingSetup || checkingRecord || checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> :
+          setupReadFailed || todayRecordFailed ? <ReadError action={refresh} /> : <>
           {todayMessage ? <div className={styles.todayState} data-today-state={recordedToday ? 'recorded' : completedCard ? 'complete' : 'rest'}>
             <h2>{todayMessage.title}</h2>
             <p className="muted small">{todayMessage.description}</p>
           </div> : <h2>{chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요'
             : chooseToday ? '오늘 할 루틴을 선택하세요' : setup && !emptyRoutines ? '오늘의 루틴이 없어요' : '첫 루틴을 준비해 보세요')}</h2>}
           {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" />
-            : <p className={showRoutineGuide ? `muted small ${styles.routineGuideDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했어요. 새로고침하거나 다른 루틴을 선택하세요.'
+            : routineReadFailed && chosenId ? null : <p className={showRoutineGuide ? `muted small ${styles.routineGuideDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했어요. 다른 루틴을 선택해 주세요.'
             : emptyRoutines ? '나의 운동 종목과 목표를 등록하고 운동을 시작해 보세요.'
             : chooseToday ? '주간 일정 없이도 원하는 루틴으로 운동할 수 있어요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있어요.'}</p>)}
           {setup && offerFirstRoutine && <div className={styles.setupActions}>
@@ -711,11 +713,12 @@ export function HomeView(props: HomeViewProps) {
           </div>}
           {unconfigured && overrideId && chosen && <p className={`muted small ${styles.setupNotice}`}>오늘 선택한 루틴은 주간 일정에 반영되지 않아요.</p>}
         </>}
+        {routineReadFailed && <ReadError action={refresh} />}
         {startNotice && <p className="muted small" role="status">{startNotice}</p>}
         </>}
       </Card>}
-      {!active && routineReadIssue && <ContentError embedded title={routineReadIssue} action={refresh} />}
-      {!active && unconfirmed && <StatusNotice>운동이 시작됐는지 확인하지 못했어요. 먼저 기존 시작 요청의 결과를 확인해 주세요.</StatusNotice>}
+      {!active && unconfirmed && <StatusNotice block>운동이 시작됐는지 확인하지 못했어요.
+        <ErrorDetails details={issueDetails} /></StatusNotice>}
       {props.sharedWorkoutBusy ? <StatusNotice>다른 사용자가 운동 체험 중이에요. 현재 운동이 종료된 후 새로운 운동을 시작할 수 있어요.
         <RefreshButton loading={props.busy || props.tabRefreshing} onRefresh={props.onRefresh} />
       </StatusNotice>
@@ -731,7 +734,7 @@ export function HomeView(props: HomeViewProps) {
         {startLabel}</Button>}
       {props.attempt && !props.active && !props.sharedWorkoutBusy && !checkingStart && props.onCancelStart &&
         <Button loading={props.cancellingStart} disabled={props.busy && !props.cancellingStart} onClick={props.onCancelStart}>시작 취소</Button>}
-      {props.feedbackVisible !== false && !checkingStart && <ErrorDetails details={props.issueDetails} />}
+      {(active || !unconfirmed) && issueDetails && <ErrorDetailsLine details={issueDetails} />}
       {waitingToRetry && !active && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}
       {!props.hideChooser && !offerFirstRoutine && !setupReadFailed && (data && !checkingSetup && !checkingRecord ? <ConnectedDropdown className={guideRoutineChoice || chooseAfterRecord ? styles.setupChooser : undefined} label={guideRoutineChoice || chooseAfterRecord ? '오늘 할 루틴 선택' : '오늘만 다른 루틴 선택'}>{close => {
         const restOption = <button className={dropdown.item} data-dropdown-item data-description data-rest-option type="button" aria-pressed={restSelected || !!props.temporary && !chosenId} disabled={chooserLocked}
@@ -760,13 +763,13 @@ export function HomeView(props: HomeViewProps) {
         })}
           {routineFirst && !restFilter && restOption}
         </div>
-        {!restFilter && !data.summaries.length && <EmptyState embedded icon={<FeedbackIcon name="routine" size={22} />} title="등록된 루틴이 없어요" action={<Button onClick={() => { close(); props.onNavigate('routines') }}>루틴 만들러 가기</Button>} />}
+        {!restFilter && !data.summaries.length && <EmptyState embedded icon={<FeedbackIcon name="routine" size={22} />} title="등록된 루틴이 없어요" action={<NoticeButton onClick={() => { close(); props.onNavigate('routines') }}>루틴 만들러 가기</NoticeButton>} />}
         {!restFilter && !!data.summaries.length && !candidates?.length && !props.temporary && <EmptyState embedded icon={<FeedbackIcon name="search" size={22} />} title="조건에 맞는 루틴이 없어요" />}
         {(restSelected || overrideId) && <Button variant="quiet" onClick={() => setOverride(null)}>오늘의 원래 일정으로</Button>}
       </div>}}</ConnectedDropdown> : <HomePlaceholder area="chooser" />)}
       {setup && (chooseToday || chooseAfterRecord) && <Button className={styles.setupSchedule} variant="quiet" disabled={setupBlocked} onClick={event => setup.schedule(event.currentTarget)}>주간 일정 설정</Button>}
       <Card aria-label="이번 주 일정" className={styles.week} aria-busy={!calendarReady && !weekError}>
-        {!calendarReady ? weekError ? <ContentError embedded title="이번 주 일정을 불러오지 못했어요." action={!homeError && refresh} /> : <HomePlaceholder area="week" /> : <>
+        {!calendarReady ? weekError ? <><div className={styles.weekTitle}><h2>이번 주 일정</h2></div><ReadError action={!homeError && refresh} /></> : <HomePlaceholder area="week" /> : <>
         <div className={styles.weekTitle}>
           <h2>이번 주 일정</h2><span className={styles.weekPeriod}>{dates[0].slice(5).replace('-', '.')} – {dates.at(-1)?.slice(5).replace('-', '.')}</span>
           {scheduleName && <><span className={styles.weekName} title={scheduleName}>{scheduleName}</span>{appliedPresetIndex >= 0 && <PresetNumberBadge number={presetNumber(appliedPresetIndex)} inline />}</>}
@@ -807,7 +810,7 @@ export function HomeView(props: HomeViewProps) {
         {!(props.recentRows ?? data?.recentRows) && !props.recentFailed && <HomePlaceholder area="recent" />}
         {(props.recentRows ?? data?.recentRows)?.length === 0 && <EmptyState icon={<FeedbackIcon name="record" size={24} />} title="아직 운동 기록이 없어요" />}
         {(props.recentRows ?? data?.recentRows)?.map(item => <RecentWorkout key={item.id} row={item} onOpen={props.onOpen} />)}
-        {recentError && <ContentError title="최근 운동을 불러오지 못했어요." action={!homeError && !weekError && refresh} />}
+        {recentError && <Card><ReadError action={!homeError && !weekError && refresh} /></Card>}
         {props.showHttpNote && <p className={styles.httpNote}>HTTP에서는 홈·로그인·기록을 검토할 수 있어요. 운동 편집은 PC localhost 또는 HTTPS에서, 설치형 PWA는 별도 HTTPS 빌드에서 확인하세요.</p>}
       </section>
     <Toast toast={feedback.toast ?? recovery.toast ?? routineRecovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.toast ? recovery.dismiss : routineRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />

@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { navigateBack } from '../../app/navigation.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
+import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
+import { StatusNotice } from '../../components/ui.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { boundaryError } from '../home/load.ts'
@@ -67,12 +69,13 @@ export function DeloadRoutineBrowse({ scope, training, source, route, setRoute, 
   return <div className={styles.page} data-deload-routine-browse>
     <div className={styles.page} hidden={!!route.routineId}>
       <RecordSubpageHeader title="상세보기" onBack={backToPlan} backLabel="디로딩 방식 선택으로" />
-      {issue && <ContentError embedded title={issue.text} />}
+      {issue && <StatusNotice error>{issue.text}</StatusNotice>}
       {!unavailable && schedule && preset ? <RoutineCards assignedView week={preset} timeZone={schedule.timeZone ?? undefined}
         summaries={assigned} busy={!!opening} openingRoutineId={opening} onSelect={openRoutine}
         presetHeader={viewToggle => <PresetHeader schedule={schedule} viewed={preset} busy={!!opening} readOnly viewOnly viewToggle={viewToggle} />} />
         : training.loading ? <LoadingSkeleton layout="detail" label="주간 루틴 일정을 확인하고 있어요." />
-          : <ContentError embedded title="선택한 주간 일정을 확인하지 못했어요." />}
+          : <ReadError layout="page" title="주간 일정을 불러오지 못했어요"
+            action={training.issue && <RefreshButton appearance="retry" onRefresh={training.refresh} />} />}
     </div>
     {route.routineId && (detail && source ? <RoutineDetail routine={detail} exercises={source.exercises}
       activities={source.activities} manufacturers={source.manufacturers} presets={schedule?.presets}
@@ -80,7 +83,8 @@ export function DeloadRoutineBrowse({ scope, training, source, route, setRoute, 
       onBack={backToWeek} backLabel="주간 루틴 상세보기로" /> : <>
       <RecordSubpageHeader title="루틴 상세" onBack={backToWeek} backLabel="주간 루틴 상세보기로" />
       {restoreId || training.loading ? <LoadingSkeleton layout="detail" label="루틴을 확인하고 있어요." />
-        : <ContentError embedded title={issue?.id === route.routineId ? issue.text : '이 일정에서 루틴을 확인하지 못했어요.'} />}
+        : <ReadError layout="page" title="루틴을 불러오지 못했어요"
+          action={!unavailable && listed && <RefreshButton appearance="retry" onRefresh={() => setIssue(undefined)} />} />}
     </>)}
   </div>
 }

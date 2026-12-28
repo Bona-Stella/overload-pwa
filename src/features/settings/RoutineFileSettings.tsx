@@ -14,7 +14,8 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import commonUi from '../../components/ui.module.css'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
+import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
@@ -275,7 +276,7 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
             }}>{allSelected ? '전체 해제' : '전체 선택'}</Button>
         </div>
         {!routines ? screen.loadIssue
-          ? <ContentError embedded title="루틴 목록을 불러오지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />
+          ? <ReadError action={<RefreshButton appearance="retry" onRefresh={screen.retryLoad} />} />
           : <LoadingSkeleton layout="list" label="루틴 목록을 불러오는 중" />
           : routines.length === 0 ? <p className={styles.hint}>내보낼 루틴이 없어요.</p>
           : <ul className={`${styles.list} ${styles.exportRows}`} aria-labelledby="routine-export-selection">
@@ -437,14 +438,14 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
         {result.memoStatus === 'VERIFIED' && <p>메모 {result.restoredMemoCount}개 복원 · 기존 메모 {result.preservedMemoCount}개 유지</p>}
         {result.memoStatus === 'SKIPPED_UNVERIFIED' && <p>이 계정에서 메모를 복원할 수 없어 루틴만 가져왔어요.</p>}
       </Card>
-      {listIssue && <ContentError title="루틴 목록을 갱신하지 못했어요." action={<Button loading={action.pending && actionType === 'refresh'}
-        pending={locked && !(action.pending && actionType === 'refresh')} keepLabelDuringLoading
-        onClick={async () => {
+      {listIssue && <Card><h2>루틴 목록</h2><ReadError action={<RefreshButton appearance="retry" loading={action.pending && actionType === 'refresh'}
+        locked={locked && !(action.pending && actionType === 'refresh')}
+        onRefresh={() => void (async () => {
           const signal = action.start()
           if (!signal) return
           setActionType('refresh')
           try { await refresh(signal) } finally { action.finish(signal) }
-        }}>목록 다시 불러오기</Button>} />}
+        })()} />} /></Card>}
       <Button variant="primary" onClick={finish}>확인</Button>
     </> : <>
       <input type="file" accept=".json,application/json" aria-label="Overload 루틴 파일" ref={input} hidden
@@ -490,7 +491,8 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
         </Card>
         <p className={styles.hint}>기존 루틴은 변경되지 않아요. 모든 루틴이 새로 추가돼요.</p>
       </>}
-      {screen.loadIssue && !screen.ready && <ContentError title="계정의 운동 정보를 확인하지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />}
+      {screen.loadIssue && !screen.ready && <Card><h2>계정의 운동 정보</h2>
+        <ReadError action={<RefreshButton appearance="retry" onRefresh={screen.retryLoad} />} /></Card>}
       {issue && actionType !== 'select' && <StatusNotice error>{issue}</StatusNotice>}
       <footer className={commonUi.fixedFooter} aria-label="가져오기 실행">
         <Button variant="primary" disabled={!draft || !screen.ready || collision} pending={locked && !(action.pending && actionType === 'import')}

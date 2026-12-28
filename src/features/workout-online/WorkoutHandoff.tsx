@@ -3,6 +3,7 @@ import { averageBpmEnabled } from "./average-bpm.ts"
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { durationLabel, durationMinutesLabel } from '../../components/duration.ts'
 import { Button, Card } from '../../components/ui.tsx'
 import { AccountIcon } from '../auth/AccountDetailUi.tsx'
@@ -168,7 +169,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
       <p className={styles.help}>이전 기기에서 아직 저장하지 못한 기록은 이 기기로 넘어오지 않아요.</p>
       {saved ? <Button variant="primary" shape="control" loading={pending} disabled={busy && !pending}
         onClick={() => void requestTakeover()}>이 기기로 운동 가져오기</Button>
-        : <Button loading={busy} onClick={onRefresh}>운동 정보 다시 확인</Button>}
+        : <NoticeButton icon centered loading={busy} onClick={onRefresh}>운동 정보 다시 확인</NoticeButton>}
     </Card>
     {onRoutine && <Card className={styles.routine}>
       <Button variant="quiet" shape="control" className={styles.routineRow} onClick={onRoutine}><span>루틴 상세 보기</span><AccountIcon name="forward" /></Button>

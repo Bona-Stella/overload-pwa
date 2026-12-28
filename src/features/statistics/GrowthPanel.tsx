@@ -14,7 +14,7 @@ import { SearchList } from '../../components/SearchList.tsx'
 import { useSearchPages } from '../../components/useSearchPages.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
-import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -213,7 +213,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     emptyTitle="선택 기간에 첫 운동이나 승인 기록이 있는 운동이 없어요"
     onSelect={id=>{const row=current?.rows.find(e=>e.standardExerciseId===id);if(row){closeSearch();onSelect(row)}}}
     resultsFooter={issue
-      ? <RefreshButton loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => recovery.retry(() => {
+      ? <RefreshButton appearance={rows.length ? 'refresh' : 'retry'} loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => recovery.retry(() => {
         if (issue.offset !== undefined && current) void more()
         else {
           setRetrying({ key: queryKey, attempt: retry + 1 })
@@ -329,7 +329,7 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
     <GrowthAnalysis controls={<GrowthPeriods period={period} pending={pendingPeriod} onChange={changePeriod} />}
       points={view?.points} partial={view?.next != null} zone={zone}>
       {view && <GrowthChartSection points={view.points} zone={zone} />}
-      {!view && failureMessage && <ContentError embedded title={failureMessage} action={<RefreshButton loading={retrying} failure={failureMessage} onRefresh={() => recovery.retry(reload)} />} />}
+      {!view && failureMessage && <ReadError action={<RefreshButton appearance="retry" loading={retrying} failure={failureMessage} onRefresh={() => recovery.retry(reload)} />} />}
       {view?.next && <><p className="muted small">최근 승인 이력이에요. 이전 이력을 더 불러올 수 있어요.</p>
         {moreIssue ? <RefreshButton locked={!!queuedPeriod} loading={moreBusy} onRefresh={() => recovery.retry(() => void more())} />
           : <Button pending={!!queuedPeriod} loading={moreBusy} onClick={() => void more()}>이전 승인 더 보기</Button>}</>}

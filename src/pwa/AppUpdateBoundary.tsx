@@ -134,7 +134,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
     {state.issue && <StatusNotice error={!deferred} block>
       <p>{deferred ? '업데이트를 잠시 미뤘어요.' : '업데이트를 완료하지 못했어요.'} {issueText[state.issue === 'other-windows' && !onCooperate ? 'cooperation-blocked' : state.issue]}
         {required && ['workout', 'unsaved', 'unknown'].includes(state.issue) && ' 다시 시도하면 운동 저장 상태를 확인해요.'}</p>
-      {!deferred && <ErrorDetails details={state.issueDetails} triggerClassName={styles.detailsAction} />}
+      {!deferred && <ErrorDetails details={state.issueDetails} />}
     </StatusNotice>}
   </>
   const hint = <p className={styles.hint} data-required={required}><FeedbackIcon name={required ? 'warning' : 'info'} />

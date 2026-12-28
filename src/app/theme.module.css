@@ -128,12 +128,6 @@
 .theme :global(button.primary:not([data-action-shape='control'], [aria-pressed], [role='switch'])) { border-radius: var(--radius-action); }
 .theme :global(button[data-modal-neutral]) { background: transparent; border-color: var(--text-primary); color: var(--text-primary); }
 .theme :global(button.warning-action) { background: var(--status-warning); border-color: var(--status-warning); color: var(--on-accent); }
-.theme :global(button.recovery-action),
-.theme :global(button[data-appearance='recovery']:is(:not(:disabled), [data-button-pending])) {
-  background: var(--text-primary); border-color: var(--text-primary); color: var(--surface-page);
-}
-.theme :global(button:is(.recovery-action, [data-appearance='recovery']):hover:not(:disabled)) { border-color: var(--text-primary); filter: brightness(.94); }
-.theme :global(button:is(.recovery-action, [data-appearance='recovery']):active:not(:disabled)) { filter: brightness(.88); }
 .theme :global(button.destructive-action) { background: var(--action-danger); border-color: var(--action-danger); color: var(--text-primary); }
 .theme :global(button.destructive-action:hover:not(:disabled)) { background: var(--action-danger-hover); border-color: var(--action-danger-hover); filter: none; }
 .theme :global(button.destructive-action:active:not(:disabled)) { background: var(--action-danger-active); border-color: var(--action-danger-active); }

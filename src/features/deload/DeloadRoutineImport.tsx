@@ -3,10 +3,11 @@ import type { ReactNode } from 'react'
 import { useNavigationGuard } from '../../app/navigation.ts'
 import theme from '../../app/theme.module.css'
 import { usePageRead } from '../../app/usePageRead.ts'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
+import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
-import { Button } from '../../components/ui.tsx'
+import { Button, StatusNotice } from '../../components/ui.tsx'
 import { FixedActionFooter } from '../../components/common-ui/FixedActionFooter.tsx'
 import commonUi from '../../components/ui.module.css'
 import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
@@ -70,7 +71,7 @@ export function DeloadRoutineImport({ scope, source, presets, activePreset, time
     <div className={`${theme.theme} ${styles.page} ${commonUi.withFixedFooter}`} data-theme="normal" hidden={!!routineId}>
       <RecordSubpageHeader title="일반 루틴 불러오기" onBack={onBack} backLabel="루틴 목록으로" backDisabled={busy} />
       {message}
-      {issue && !routineId && <ContentError embedded title={issue.text} />}
+      {issue && !routineId && <StatusNotice error>{issue.text}</StatusNotice>}
       <RoutineCards summaries={source.routines} week={activePreset} busy={busy} openingRoutineId={opening} onSelect={openDetail}
         selection={{ ids: new Set(ids), pending: busy, toggle: id => setSelected(previous => {
           const next = new Set(previous)
@@ -87,7 +88,8 @@ export function DeloadRoutineImport({ scope, source, presets, activePreset, time
         onBack={onBackToList} backLabel="일반 루틴 불러오기로" /> : <>
         <RecordSubpageHeader title="루틴 상세" onBack={onBackToList} backLabel="일반 루틴 불러오기로" />
         {restoreId ? <LoadingSkeleton layout="detail" label="루틴을 확인하고 있어요." />
-          : <ContentError embedded title={issue?.id === routineId ? issue.text : '이 루틴을 확인하지 못했어요.'} />}
+          : <ReadError layout="page" title="루틴을 불러오지 못했어요"
+            action={listed && <RefreshButton appearance="retry" onRefresh={() => setIssue(undefined)} />} />}
       </>}
     </div>}
   </section>

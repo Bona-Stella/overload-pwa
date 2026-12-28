@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { Button } from '../../../src/components/ui.tsx'
-import { ContentError, EmptyState } from '../../../src/components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyState } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../../src/components/common-ui/FeedbackIcon.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { AccountIcon } from '../../../src/features/auth/AccountDetailUi.tsx'
@@ -76,7 +76,7 @@ export default function RecordCardsPreview() {
       </label></div>
       <section className={`statistics record-screen ${recordStyles.main}`} aria-label="주간 요약 카드 프리뷰">
         <WeeklySummaryCard week={week} planning={sampleOverview(scenario)} issue={scenario === 'failure'
-          ? <ContentError embedded title="운동 통계를 불러오지 못했어요." action={<RefreshButton onRefresh={() => setScenario('trained')} />} />
+          ? <ReadError action={<RefreshButton appearance="retry" onRefresh={() => setScenario('trained')} />} />
           : undefined} />
       </section>
       {scenario === 'first' && <div data-preview-tools><Button variant="secondary" onClick={() => setScenario('trained')}>첫 운동 완료 예시</Button></div>}

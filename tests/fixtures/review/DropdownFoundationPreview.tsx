@@ -3,7 +3,7 @@ import { AppShell } from '../../../src/app/AppShell.tsx'
 import { ActionMenu } from '../../../src/components/common-ui/ActionMenu.tsx'
 import { ConnectedDropdown } from '../../../src/components/common-ui/ConnectedDropdown.tsx'
 import { DropdownField, SelectDropdown } from '../../../src/components/common-ui/SelectDropdown.tsx'
-import { ContentError } from '../../../src/components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { Card, Button } from '../../../src/components/ui.tsx'
 import { useConfirmation } from '../../../src/components/useConfirmation.tsx'
@@ -82,7 +82,7 @@ export default function DropdownFoundationPreview() {
     </Card>
     <Card aria-label="가용 공간과 오류 상태">
       <DropdownField label="일요일 루틴" options={routines} value={day} onChange={setDay} disabled={failed} />
-      {failed ? <ContentError embedded title="루틴을 불러오지 못했어요." action={<RefreshButton onRefresh={() => setFailed(false)} />} />
+      {failed ? <ReadError action={<RefreshButton appearance="retry" onRefresh={() => setFailed(false)} />} />
         : <Button onClick={() => setFailed(true)}>조회 실패 보기</Button>}
     </Card>
     {confirmation}

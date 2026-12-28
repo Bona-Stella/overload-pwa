@@ -35,8 +35,7 @@ export function ActionDialog(props: ActionDialogProps) {
   const pending = props.kind !== 'alert' && props.pending
   const tone = props.tone ?? (props.kind === 'destructive' ? 'destructive' : 'info')
   const closesResult = props.kind === 'alert' && (tone === 'success' || tone === 'error')
-  const recovery = props.kind === 'confirm' && (tone === 'error' || tone === 'critical')
-  const appearance = props.actionAppearance ?? (closesResult ? 'contrast-outline' : recovery ? 'recovery' : props.kind === 'destructive' ? 'danger-primary' : 'primary')
+  const appearance = props.actionAppearance ?? (closesResult ? 'contrast-outline' : props.kind === 'destructive' ? 'danger-primary' : 'primary')
 
   return <Dialog
     title={props.title}

@@ -62,7 +62,7 @@ export async function prepareOnboarding(root: HTMLElement, scenario: Pick<Onboar
     await option(name)
   }
   if (scenario.retry) {
-    await click('새로고침', 'button[data-refresh]')
+    await click('다시 시도', 'button[data-refresh]')
     await untilText('[aria-label="오늘의 루틴"] h2', '오늘 할 루틴을 선택하세요')
     return
   }
@@ -94,7 +94,7 @@ export async function prepareOnboarding(root: HTMLElement, scenario: Pick<Onboar
     case 'import-ack':
       attachFile('single')
       await click('루틴 1개 가져오기')
-      await untilText('[role="alert"], h2, h3', '루틴 목록을 갱신하지 못했어요.')
+      await untilText('[role="alert"], h2, h3', '불러오지 못했어요')
       break
     case 'chooser': await chooser(); break
     case 'unassigned': await chooser(); await click('미배정'); break

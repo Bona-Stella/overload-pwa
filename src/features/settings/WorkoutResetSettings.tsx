@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { settingsIcons } from '../../components/icons/settings.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { WorkoutApi } from '../workout-online/api.ts'
@@ -166,8 +167,8 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
       </Card>
       {!outcome.cleaned && <StatusNotice error>이 기기의 이전 데이터를 정리하지 못했어요. 이전 운동의 접근과 전송은 차단했어요.</StatusNotice>}
       {!outcome.settings && <StatusNotice error>새 운동 설정을 불러오지 못했어요.</StatusNotice>}
-      {(!outcome.cleaned || !outcome.settings) && <Button loading={pending === 'check'} keepLabelDuringLoading
-        onClick={() => void run('check', signal => finish(outcome.scope, outcome.acknowledged, signal))}>정리 및 최신 상태 다시 확인</Button>}
+      {(!outcome.cleaned || !outcome.settings) && <NoticeButton icon loading={pending === 'check'}
+        onClick={() => void run('check', signal => finish(outcome.scope, outcome.acknowledged, signal))}>정리 및 최신 상태 다시 확인</NoticeButton>}
       <Button variant="primary" pending={!!pending} onClick={onDone}>설정으로 돌아가기</Button>
     </> : <>
       <DeletedDataCard icon={settingsIcons.reset} title="운동 데이터 초기화" description="가입 초기 운동 상태로 돌아가요."

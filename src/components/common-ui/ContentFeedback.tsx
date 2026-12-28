@@ -1,4 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
+import type { ErrorDetailsData } from '../../app/request-issue.ts'
+import { ErrorDetails } from './ErrorDetails.tsx'
 import { FeedbackIcon } from './FeedbackIcon.tsx'
 import styles from './ContentFeedback.module.css'
 
@@ -33,26 +35,45 @@ export function SkeletonSlot({ loading, placeholderWidth = '75%', shape, childre
   </span>
 }
 
-export function EmptyState({ icon, title, description, action, embedded = false, compact = false, error = false, className }: {
+export function EmptyState({ icon, title, description, action, embedded = false, compact = false, className }: {
   icon: ReactNode
   title: string
   description?: ReactNode
   action?: ReactNode
   embedded?: boolean
   compact?: boolean
-  error?: boolean
   className?: string
 }) {
-  return <section className={className ? `${styles.empty} ${className}` : styles.empty} data-content-state={error ? 'error' : 'empty'} data-embedded={embedded || undefined} data-compact={compact || undefined}>
+  return <section className={className ? `${styles.empty} ${className}` : styles.empty} data-content-state="empty" data-embedded={embedded || undefined} data-compact={compact || undefined}>
     <span className={styles.emptyIcon} aria-hidden="true">{icon}</span>
-    <h2 role={error ? 'alert' : undefined}>{title}</h2>
+    <h2>{title}</h2>
     {description && <p>{description}</p>}
     {action && <div className={styles.emptyAction}>{action}</div>}
   </section>
 }
 
-export function ContentError({ title, action, embedded, description }: { title: string; action?: ReactNode; embedded?: boolean; description?: string }) {
-  return <EmptyState icon={<FeedbackIcon name="error" size={24} />} title={title} description={description} action={action} embedded={embedded} error />
+/** A failed first read: one line under a section's own heading, or a centred message when the whole screen is empty. */
+export function ReadError({ layout = 'section', title = '불러오지 못했어요', details, action, children }: {
+  layout?: 'section' | 'page'
+  title?: string
+  details?: ErrorDetailsData
+  action?: ReactNode
+  children?: ReactNode
+}) {
+  const message = title.replace(/\.$/, '')
+  return layout === 'section'
+    ? <>
+      <div className={styles.readErrorSection} data-content-state="error">
+        <FeedbackIcon name="critical" /><p role="alert">{message}</p><ErrorDetails details={details} />{action}
+      </div>
+      {children}
+    </>
+    : <section className={styles.readErrorPage} data-content-state="error">
+      <span className={styles.readErrorBadge} aria-hidden="true"><FeedbackIcon name="critical" size={20} /></span>
+      <h2 role="alert">{message}</h2>
+      <div className={styles.readErrorActions}>{action}<ErrorDetails details={details} /></div>
+      {children}
+    </section>
 }
 
 export function InlineNotice({ icon, tone, children }: { icon: ReactNode; tone?: 'warning'; children: ReactNode }) {

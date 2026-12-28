@@ -6,6 +6,7 @@ import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { InlineNotice } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { ProgressSegments } from '../../components/common-ui/ProgressSegments.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
@@ -27,19 +28,17 @@ const completionText = '디로딩 운동 기록은 그대로 보존돼요. 오�
 export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
   const action = controls.changeUncertain
   if (action !== 'complete' && action !== 'cancel') return null
-  return <StatusNotice>디로딩 기간 종료 결과를 확인하지 못했어요.
-    <Button loading={controls.busy === action} onClick={() => void controls.retryChange()}>기간 종료 결과 확인</Button>
+  return <StatusNotice><span>디로딩 종료를 확인하지 못했어요</span>
+    <NoticeButton icon loading={controls.busy === action} onClick={() => void controls.retryChange()}>다시 확인</NoticeButton>
   </StatusNotice>
 }
 
 export function DeloadStartRetry({ controls, onConfirmed }: { controls: DeloadControls; onConfirmed?: () => void }) {
   if (!controls.startUncertain) return null
-  return <StatusNotice>
-    <strong>디로딩 시작을 확인하지 못했어요.</strong><br />
-    <span>잠시 후 다시 확인해 주세요.</span>
-    <Button loading={controls.busy === 'start'} onClick={async () => {
+  return <StatusNotice><span>디로딩 시작을 확인하지 못했어요</span>
+    <NoticeButton icon loading={controls.busy === 'start'} onClick={async () => {
       if (await controls.retryStart()) onConfirmed?.()
-    }}>다시 확인</Button>
+    }}>다시 확인</NoticeButton>
   </StatusNotice>
 }
 

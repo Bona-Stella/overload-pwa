@@ -315,7 +315,7 @@ test('WORK 11 Chromium render and Worker technical follow-up', { timeout: 210000
     await controlOld(origin)
     origin.session(503)
     await open(origin)
-    await waitFor(async () => (await evaluate('document.body.innerText')).includes('로그인 상태 다시 확인'), 'failed session check')
+    await waitFor(async () => (await evaluate('document.body.innerText')).includes('다시 확인'), 'failed session check')
     const store = work => evaluate(`new Promise((resolve, reject) => {
       const opening = indexedDB.open(${JSON.stringify(workoutDatabaseName)})
       opening.onupgradeneeded = () => { for (const name of ['startAttempts', 'localWorkouts', 'meta'])

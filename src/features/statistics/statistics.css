@@ -192,4 +192,4 @@ dialog.record-calendar > .section-heading { display:grid; grid-template-columns:
 .record-calendar-body > .record-calendar-grid { margin-top:0; }
 @media (max-height:430px) { .record-calendar-body { scrollbar-gutter:stable; } }
 dialog.record-calendar::backdrop { background:var(--modal-scrim); backdrop-filter:none; }
-.calendar-read-issue { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; }
+.calendar-read-issue { margin-top:6px; }

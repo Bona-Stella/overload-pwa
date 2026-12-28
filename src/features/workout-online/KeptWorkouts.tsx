@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Dialog } from '../../components/Dialog.tsx'
 import { durationLabel } from '../../components/duration.ts'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { recordTime } from '../../components/record-time.ts'
@@ -42,8 +43,8 @@ export function KeptWorkouts({ store, scope, workouts, definitions, onChanged }:
     catch { setFailed(true) }
   }
   return <>
-    <StatusNotice block><p>서버에 저장하지 못한 운동 {workouts.length}건이 이 기기에 남아 있어요.</p>
-      <Button onClick={() => setOpen(true)}>확인하기</Button>
+    <StatusNotice><span>저장하지 못한 운동이 {workouts.length}건 있어요</span>
+      <NoticeButton onClick={() => setOpen(true)}>확인하기</NoticeButton>
     </StatusNotice>
     {open && <Dialog title="저장하지 못한 운동" onClose={() => setOpen(false)}>
       <div className="stack">

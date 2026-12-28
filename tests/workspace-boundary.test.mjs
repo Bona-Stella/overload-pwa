@@ -384,7 +384,7 @@ async function workspaceBoundary(t, scenario) {
     assert.deepEqual(finishFrames.filter(frame => frame.home || frame.tabs || frame.skeleton || (frame.editor && frame.scroll !== 180)), [])
     assert.equal(await evaluate('document.scrollingElement.scrollTop'), 0, 'the summary resets the inherited scroll after asynchronous record loading')
     await wait(() => evaluate(`!!document.querySelector('${review} [role="alert"]')`))
-    assert.match(await reviewText(), /승인 이력을 불러오지 못했어요.*새로고침/)
+    assert.match(await reviewText(), /중량 변경 승인 이력.*불러오지 못했어요.*다시 시도/)
     await evaluate(`document.querySelector('${review} button').click()`)
     await finishReview('empty')
     await wait(async () => (await reviewText()) === '')
@@ -573,17 +573,17 @@ async function workspaceBoundary(t, scenario) {
     assert.equal(await evaluate('window.watchStart=false;window.startFrames.some(f=>f.home)&&window.startFrames.some(f=>f.warmup)&&window.startFrames.every(f=>!f.resume&&!f.skeleton&&(!f.warmup||!f.home&&!f.tabs))&&window.startScenario.posts===1'),true)
 
     const access = phase => navigate(origin + '/boundary?access=' + phase)
-    const screen = 'section[aria-label="실제 운동 로컬 기록"]:has(> [role="alert"])'
-    const confirm = `${screen} > button`
+    const screen = 'section[aria-label="실제 운동 로컬 기록"]:has(> [data-content-state="error"])'
+    const confirm = `${screen} button[data-refresh]`
     const failureShown = () => wait(() => evaluate(`!!document.querySelector('${screen}')`))
     await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
     await access('retry')
     await failureShown()
     assert.deepEqual(await evaluate(`(() => {
       const page=document.querySelector('${screen}');
-      return [page.querySelector('[role="alert"]').textContent,page.querySelector(':scope > p:not([role])').textContent,
+      return [page.querySelector('[role="alert"]').textContent,page.querySelectorAll('[data-content-state] > p').length,
         document.querySelector('${confirm}').textContent,!!document.querySelector('dialog[open]')];
-    })()`),['운동을 불러오지 못했어요','현재 운동 상태를 다시 확인해 주세요.','다시 확인',false])
+    })()`),['운동을 불러오지 못했어요',0,'다시 시도',false])
     await evaluate(`const button=document.querySelector('${confirm}');button.click();button.click()`)
     await wait(() => evaluate(`!!document.querySelector('${confirm}:disabled')`))
     assert.equal(await evaluate('window.workoutAccess.reads'),1)
@@ -601,13 +601,14 @@ async function workspaceBoundary(t, scenario) {
     await evaluate(`{
       const node=document.querySelector('${screen}');
       window.workoutAccess.holdRetryRead=true;
-      window.previousOpenError = [node, node.offsetHeight, node.textContent];
+      window.openErrorText = () => [...node.querySelectorAll('[data-content-state] > :is(h2, p)')].map(line => line.textContent).join();
+      window.previousOpenError = [node, node.offsetHeight, window.openErrorText()];
       document.querySelector('${confirm}').click()
     }`)
     await wait(() => evaluate(`!!document.querySelector('${confirm}:disabled')`))
     assert.equal(await evaluate(`(() => {
       const node=document.querySelector('${screen}'), [previous,height,message]=window.previousOpenError;
-      return node===previous && node.offsetHeight===height && node.textContent===message;
+      return node===previous && node.offsetHeight===height && window.openErrorText()===message;
     })()`), true)
     await evaluate('window.workoutAccess.completeRead()')
     await wait(() => evaluate(`!!document.querySelector('[data-workout-frame]') && !document.querySelector('${screen}')`))

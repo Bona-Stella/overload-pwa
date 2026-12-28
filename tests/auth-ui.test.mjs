@@ -121,13 +121,13 @@ test('a rejected initial request keeps the email form with a single alert and it
   assert.match(html, /id="auth-email"/)
   assert.doesNotMatch(html, /id="auth-code"|유효시간|최대 5회 입력/)
   assert.equal([...html.matchAll(/role="alert"/g)].length, 1)
-  assert.match(html, /role="alert">[\s\S]*?오류 상세/)
+  assert.match(html, /role="alert">[\s\S]*?오류 자세히/)
 })
 test('a suspended account sees the reason and how to object without retry actions', () => {
   const html = login({ ...initial, issue: { code: 'ACCOUNT_SUSPENDED', message: '이용이 정지된 계정이에요', suspension: 'POLICY_VIOLATION' } })
   assert.match(html, /role="alert"><p><strong>이용이 정지된 계정이에요<\/strong><\/p><p>사유: 이용약관 위반<\/p>/)
   assert.match(html, /고객지원 이메일로 문의해 주세요/)
-  assert.doesNotMatch(html, /오류 상세|새 코드|문의하기/)
+  assert.doesNotMatch(html, /오류 자세히|새 코드|문의하기/)
 })
 test('verification Retry-After disables code input and shows a separate verification wait', () => {
   const html = login({ ...initial, verifyAt: NOW + 120_000, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_000 } })
@@ -159,7 +159,7 @@ test('initial checking, connection failure, processing and logged-out states sta
   assert.match(startup, /prefers-reduced-motion: reduce/)
   assert.match(render({ ...initial, status: 'checking' }), /class="sr-only">로그인 상태를/)
   const offline = render({ ...initial, status: 'unavailable', userId: 'known-user', issue: { message: '연결 실패', code: 'NETWORK' } })
-  assert.match(offline, /로그인 상태 다시 확인/); assert.doesNotMatch(offline, /Google로 계속하기|로그아웃했습니다|known-user/)
+  assert.match(offline, /연결 실패[\s\S]*다시 확인/); assert.doesNotMatch(offline, /Google로 계속하기|로그아웃했습니다|known-user/)
   assert.doesNotMatch(render(initial), /로그아웃했습니다/)
   assert.match(render({ ...initial, issue: { code: 'SESSION_REVOKED', message: '다른 기기에서 로그아웃했어요.' } }), /다른 기기에서 로그아웃했어요/)
   assert.match(login({ ...initial, pending: 'google' }), /Google로 이동 중/)
@@ -176,12 +176,12 @@ const accountHtml = (patch = {}, statePatch = {}) => renderToStaticMarkup(React.
 const ID='30000000-1111-4222-8333-000000000003'
 test('account loading and retryable lookup failure are distinct and contain no private identifiers',()=>{
   assert.match(accountHtml({loaded:false},{pending:'account'}),/계정 정보를 확인하고 있어요/)
-  assert.match(accountHtml({loaded:false}),/data-content-state="error".*계정 정보를 불러오지 못했어요.*새로고침/s)
+  assert.match(accountHtml({loaded:false}),/data-content-state="error".*계정 정보를 불러오지 못했어요.*다시 시도/s)
 })
 
 test('a failed device read leaves counts unset and remote actions disabled', () => {
   const markup = renderToStaticMarkup(React.createElement(LoggedInDevices, { onBack: () => {}, state: { status: 'error' }, onRetry: () => {} }))
-  assert.match(markup, /로그인 현황.*로그인된 기기를 불러오지 못했어요/s)
+  assert.match(markup, /로그인 현황.*로그인 기기 목록.*불러오지 못했어요.*다시 시도/s)
   assert.doesNotMatch(markup, /iPhone|MacBook|\d대|검토용|<dialog/)
   const buttons = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
   assert.equal(buttons.filter(button => /로그아웃.*<\/button>/.test(button) && /\bdisabled\b/.test(button)).length, 2)

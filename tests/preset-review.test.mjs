@@ -1141,9 +1141,10 @@ async function openPresetReview(entry) {
     assert.match(await body(), /주간 일정 미배정/)
     assert.equal(await hasStart(), false)
     await set(scenario, 'read-error'); await navTo('홈')
-    assert.match(await body(), /홈을 불러오지 못했어요/)
-    await click('새로고침')
+    assert.match(await body(), /TODAY'S ROUTINE[^]*불러오지 못했어요/)
+    await click('다시 시도')
     assert.match(await body(), /TODAY'S ROUTINE/)
+    assert.doesNotMatch(await body(), /불러오지 못했어요/)
 
     await send('Page.navigate', { url: origin + '/routine-preview?tab=settings' })
     const settingsPage = 'section[aria-label="설정"]'
@@ -1236,7 +1237,7 @@ async function openPresetReview(entry) {
       ['unknown', /현재 기기를 확인할 수 없어요/],
       ['empty', /로그인된 기기가 없어요/],
       ['loading', /로그인된 기기를 확인하고 있어요/],
-      ['error', /로그인된 기기를 불러오지 못했어요/],
+      ['error', /로그인 기기 목록\s*불러오지 못했어요/],
     ]) {
       await set(devicesMode, mode)
       assert.match(await body(), message)
@@ -1313,7 +1314,7 @@ async function openPresetReview(entry) {
       assert.deepEqual(layout.startValues, [['SPAN','1'],['SPAN','11'],['SPAN','13'],['SPAN','16']])
       assert.equal(layout.wheelCount, 7)
       assert.equal(layout.saveHeight, 48)
-      assert.deepEqual(layout.saveColors, ['rgb(240, 241, 244)', 'rgb(17, 18, 22)'])
+      assert.deepEqual(layout.saveColors, ['rgb(37, 40, 46)', 'rgb(169, 173, 183)'])
       assert.ok(layout.labelGap <= 12)
     }
     await verifyWidth(393)

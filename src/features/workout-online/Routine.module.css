@@ -37,6 +37,7 @@
 .selectedDay > button { position: absolute; inset-inline-end: 0; inset-block-start: 50%; translate: 0 -50%; min-width: 44px; }
 .listHeading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; font-size:14px; }
 .listHeading strong { min-width:0; }
+.listNotice { margin-bottom:10px; }
 .listFilter { margin-inline-start: auto; }
 .listHeading .selectAll { margin-inline-start:auto; min-width:0; }
 .listHeading .selectAll + .listFilter { margin-inline-start:0; }

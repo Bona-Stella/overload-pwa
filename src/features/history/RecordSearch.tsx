@@ -115,7 +115,7 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
       if (option) onChange({ ...search, query: '', selected: { id, name: option.name, searchBy: search.scope } })
     }}
     selected={search.selected?.name} onClear={() => onChange({ ...search, query: '', selected: null })}
-    resultsFooter={failure ? <RefreshButton loading={busy} failure={!retained ? failure.issue : null} onRefresh={() => recovery.retry(() => request(failure.cursor))} />
+    resultsFooter={failure ? <RefreshButton appearance={retained?.options.length ? 'refresh' : 'retry'} loading={busy} failure={!retained ? failure.issue : null} onRefresh={() => recovery.retry(() => request(failure.cursor))} />
       : retained?.nextCursor && <Button loading={busy && !!pending?.cursor} pending={!current}
         onClick={() => { if (current?.nextCursor) request(current.nextCursor) }}>후보 더 불러오기</Button>} />
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />

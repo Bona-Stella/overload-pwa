@@ -1,13 +1,26 @@
 dialog.dialog[data-editor-dialog] { width: min(calc(100% - 28px), 420px); }
 .dialog > :global(.section-heading) > button[data-close-text] { color: var(--text-muted); }
 
-button.trigger {
-  color: var(--accent);
-  font-size: 12px;
+/* The attribute keeps the theme's button surface off this text. Negative margins give it a 44px press area without a taller row. */
+button.trigger[aria-haspopup] {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -12px -7px;
+  padding: 0 7px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 400;
   white-space: nowrap;
   text-decoration: underline;
-  text-underline-offset: .2em;
+  text-underline-offset: .25em;
 }
+:global(.notice):has(> .trigger) { position: relative; padding-inline-end: 56px; word-break: keep-all; }
+:global(.notice) > button.trigger[aria-haspopup] { position: absolute; inset-block: min(0px, calc(50% - 22px)); inset-inline-end: 0; margin: 0; padding-inline: 14px; }
+.line { display: inline-flex; align-items: center; justify-self: start; gap: 10px; color: var(--text-muted); font-size: 14px; line-height: var(--type-caption-line); word-break: keep-all; }
+.line > svg { flex: none; color: var(--status-danger-icon); }
 
 .information { display: grid; gap: 12px; min-width: 0; text-align: start; }
 .intro, .detail { display: grid; gap: 4px; }

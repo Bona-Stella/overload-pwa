@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { chromeExecutable } from '../chrome-executable.mjs'
+import { chromeExecutable, headless } from '../chrome-executable.mjs'
 import { closeChromium } from '../close-chromium.mjs'
 import { createReviewFixtureServer } from '../review-server.mjs'
 import { onboardingScenarios } from './onboarding-scenarios.ts'
@@ -16,7 +16,7 @@ const local = endpoint ? null : await createReviewFixtureServer()
 if (local) await local.listen()
 const origin = endpoint ? new URL(endpoint).origin : `http://127.0.0.1:${local.httpServer.address().port}`
 const profile = await mkdtemp(join(tmpdir(), 'p01-'))
-const browser = spawn(chromeExecutable(), ['--headless=new', '--no-first-run', '--disable-background-networking',
+const browser = spawn(chromeExecutable(), [...headless, '--no-first-run', '--disable-background-networking',
   '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', windowsHide: true })
 const closed = once(browser, 'exit')
 let socket, requestId = 0
@@ -134,7 +134,7 @@ async function stopVideo() {
   await writeFile(join(frames, 'timing.txt'), [...entries, `file '${times.at(-1).file}'`].join('\n'))
 }
 
-const readFailure = '최신 루틴과 일정을 불러오지 못했어요.'
+const readFailure = '불러오지 못했어요'
 const createdTitle = '루틴 생성 완료'
 const recordedToday = '오늘 운동을 기록했어요'
 const calendarStatus = label => wait(() => evaluate(`document.querySelector('[aria-current="date"]')?.ariaLabel.endsWith(${JSON.stringify(label)})`), label)
@@ -203,13 +203,13 @@ async function checkR01() {
   await visit('create-refresh-failed')
   await wait(() => evaluate(`document.querySelector('dialog[open] [data-dialog-heading]')?.textContent === ${JSON.stringify(createdTitle)}`), createdTitle)
   assert.equal(await evaluate(`document.querySelector('dialog[open] dd')?.textContent`), '가슴·삼두')
-  assert.equal(await evaluate(`document.querySelector('[aria-label="오늘의 루틴"] h2')?.textContent`), readFailure)
+  assert.equal(await evaluate(`document.querySelector('[aria-label="오늘의 루틴"] [role="alert"]')?.textContent`), readFailure)
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('dialog[open] button')).some(button => button.innerText.trim() === '배정하기' && !button.disabled && button.getAttribute('aria-disabled') !== 'true')`), true)
   await picture('after-create-refresh-modal')
   await startVideo('r01-create-refresh')
   await click('나중에', 'dialog[open] button'); await text(readFailure)
   await picture('after-create-dismissed')
-  await click('새로고침', 'button[data-refresh]'); await text('오늘 할 루틴을 선택하세요')
+  await click('다시 시도', 'button[data-refresh]'); await text('오늘 할 루틴을 선택하세요')
   await picture('after-create-recovery')
   await click('오늘 할 루틴 선택')
   assert.equal(await evaluate(`[...document.querySelectorAll('button[data-dropdown-item] strong')].filter(el => el.textContent === '가슴·삼두').length`), 1)
@@ -419,7 +419,7 @@ try {
 
   await visit('remote-workout-ended'); await tools('다른 기기 운동 종료 반영'); await text('오늘 운동을 기록했어요')
   await click(/가슴·삼두/, '[aria-label="최근 운동"] button'); await text('운동 기록 상세'); await click('홈으로')
-  await visit('today-record-failed'); await text('오늘 운동 기록을 불러오지 못했어요.'); await click('새로고침', 'button[data-refresh]'); await text('오늘 할 루틴을 선택하세요')
+  await visit('today-record-failed'); await text(readFailure); await click('다시 시도', 'button[data-refresh]'); await text('오늘 할 루틴을 선택하세요')
   await visit('overview-delay'); await tools('주간 조회 응답 반영'); await text('가슴·삼두')
   await visit('empty-home')
   await startVideo('controls-motion')

@@ -13,7 +13,7 @@ import { durationLabel } from '../../components/duration.ts'
 import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
@@ -148,9 +148,9 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
         if (onBack) onBack()
         else controller?.closeAccount()
       }} />
-    {!account.loaded ? busy && !state.issue ? <LoadingSkeleton layout="settings" label="계정 정보를 확인하고 있어요." /> : <ContentError
-      title={'계정 정보를 불러오지 못했어요.'}
-      action={<RefreshButton disabled={!controller} locked={busy} loading={state.pending === 'account'}
+    {!account.loaded ? busy && !state.issue ? <LoadingSkeleton layout="settings" label="계정 정보를 확인하고 있어요." /> : <ReadError
+      layout="page" title="계정 정보를 불러오지 못했어요"
+      action={<RefreshButton appearance="retry" disabled={!controller} locked={busy} loading={state.pending === 'account'}
         failure={state.issue?.message} onRefresh={() => recovery.retry(() => { clear(); void controller?.openAccount() })} />} /> : <>
       <Card className={styles.card}>
         <AccountStage stage={stage}>

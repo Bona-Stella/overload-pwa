@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { errorDetails, requestIssue } from '../../../src/app/request-issue.ts'
-import { Button, StatusNotice } from '../../../src/components/ui.tsx'
-import { ContentError } from '../../../src/components/common-ui/ContentFeedback.tsx'
+import { StatusNotice } from '../../../src/components/ui.tsx'
+import { ReadError } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { ErrorDetails } from '../../../src/components/common-ui/ErrorDetails.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
+import { NoticeButton } from '../../../src/components/common-ui/NoticeButton.tsx'
 import { RenderBoundary } from '../../../src/diagnostics/RenderBoundary.tsx'
 import { AuthContext } from '../../../src/features/auth/context.ts'
 import { AuthSessionStatus } from '../../../src/features/auth/AuthSessionStatus.tsx'
@@ -18,6 +19,7 @@ import { createWorkoutExample } from './front18-workout.ts'
 import { activities, exercises, manufacturers } from './routine-samples.ts'
 import { reviewSettings } from './workout-model.ts'
 import { Front18Record } from './Front18Records.tsx'
+import { ReadErrorExample } from './ReadErrorExamples.tsx'
 import { DemoEndExample, KeptExample, RestoredExample, StartExample } from './RecoveryExamples.tsx'
 import { offlineStore } from '../../../src/features/workout-local/offline.ts'
 
@@ -27,6 +29,7 @@ const screens = ['internet', 'server', 'timeout', 'http-500', 'http-502', 'http-
   'editor', 'start', 'snapshot', 'finish', 'readback', 'indexeddb', 'startup', 'render', 'received', 'unconfirmed', 'no-request', 'report-guest',
   'start-started', 'start-check-failed', 'start-expired', 'finish-refused', 'finish-refused-clock',
   'kept', 'kept-failed', 'restored', 'restored-failed', 'render-reopen', 'demo-closed', 'demo-expired', 'demo-limited',
+  'read-section', 'read-section-loading', 'read-section-failed', 'read-section-wait', 'read-page', 'read-page-loading', 'read-page-details',
   ...Object.keys(reportAnswers) as (keyof typeof reportAnswers)[]] as const
 type Scenario = typeof screens[number]
 type WorkoutScenario = 'snapshot' | 'finish' | 'finish-refused' | 'finish-refused-clock' | 'readback' | 'indexeddb'
@@ -49,8 +52,9 @@ function fixtureDetails(title: string, component: Parameters<typeof errorDetails
     buildVersion: app.version, releaseId }
 }
 
-// The real check reads IndexedDB. Here nothing is unsent, so the app may be opened again.
-if (new URLSearchParams(location.search).get('errorFrame') === 'render-reopen') offlineStore.hasProtectedUpdateData = async () => false
+// The real check reads IndexedDB. The app may be opened again only while nothing is unsent.
+const renderFrame = new URLSearchParams(location.search).get('errorFrame')
+if (renderFrame?.startsWith('render')) offlineStore.hasProtectedUpdateData = async () => renderFrame === 'render'
 
 const startTitle = '운동 시작 상태를 확인하지 못했어요.'
 const startDetails = fixtureDetails(startTitle)
@@ -66,6 +70,9 @@ export default function ErrorUxPreview() {
     case 'kept': case 'kept-failed': return <KeptExample failed={scenario === 'kept-failed'} />
     case 'restored': case 'restored-failed': return <RestoredExample failed={scenario === 'restored-failed'} />
     case 'demo-closed': case 'demo-expired': case 'demo-limited': return <DemoEndExample scenario={scenario} />
+    case 'read-section': case 'read-section-loading': case 'read-section-failed': case 'read-section-wait':
+    case 'read-page': case 'read-page-loading': case 'read-page-details':
+      return <ReadErrorExample scenario={scenario} details={startDetails} />
     case 'snapshot': case 'finish': case 'finish-refused': case 'finish-refused-clock': case 'readback': case 'indexeddb':
       return <WorkoutExample scenario={scenario} />
     case 'editor': return <EditorExample />
@@ -92,15 +99,11 @@ function RequestExample({ scenario }: { scenario: Scenario }) {
     timer.current = window.setTimeout(() => { setRestored(true); setRefreshing(false) }, 350)
   }
   const [retryAt] = useState(() => status === 429 ? Date.now() + 5000 : undefined)
-  const actions = <div className="stack">
-    {scenario === 'forbidden' ? <Button onClick={retry}>돌아가기</Button> : <RefreshButton onRefresh={retry} loading={refreshing} retryAt={retryAt} />}
-    <ErrorDetails details={details} />
-  </div>
   return <AppShell tab="home" authenticated={false} onNavigate={noop}>
     {restored ? <StatusNotice>{scenario === 'expired' ? '로그인 상태를 확인했어요.' : '화면 정보를 확인했어요.'}</StatusNotice>
       : scenario === 'expired' ? <AuthSessionStatus checking={false} busy={refreshing} onRetry={retry} issue={{ code: 'AUTHENTICATION_REQUIRED', message: title, details }} />
-        : <ContentError title={scenario === 'server' ? '홈을 불러오지 못했어요.' : title}
-          description={scenario === 'server' ? title : undefined} action={actions} />}
+        : <ReadError layout="page" title={scenario === 'server' ? '홈을 불러오지 못했어요' : title} details={details} action={scenario === 'forbidden'
+          ? <NoticeButton onClick={retry}>돌아가기</NoticeButton> : <RefreshButton appearance="retry" onRefresh={retry} loading={refreshing} retryAt={retryAt} />} />}
   </AppShell>
 }
 
@@ -175,14 +178,10 @@ function WorkoutExample({ scenario }: { scenario: WorkoutScenario }) {
 function StartupExample() {
   // Reuse the shipped HTML and styles without running its bootstrap or importing its entry script.
   const style = appDocument.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? ''
-  const startText = appDocument.match(/<main id="startup-error" hidden>\s*([\s\S]*?)<details>/)?.[1] ?? ''
-  const details = useMemo(() => fixtureDetails('앱 화면을 열지 못했어요', 'app', { noRequest: true }), [])
+  const content = appDocument.match(/<main id="startup-error" hidden>([\s\S]*?)<\/main>/)?.[1] ?? ''
   return <>
     <style>{style}</style>
-    <main id="startup-error">
-      <div dangerouslySetInnerHTML={{ __html: startText }} />
-      <ErrorDetails details={details} />
-    </main>
+    <main id="startup-error" dangerouslySetInnerHTML={{ __html: content }} />
   </>
 }
 

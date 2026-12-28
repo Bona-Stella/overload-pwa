@@ -858,7 +858,7 @@ async function openPreview() {
       await waitFor(() => showing('계획한 3일 중 1일 운동 완료'), 'first workout transition')
       for (const [state, text] of [['past', '자유 운동도 아래 통계에 포함돼요.'], ['zero', '계획한 3일 중 0일 운동 완료'],
         ['free', '이번 주 자유 운동을 2회 완료했어요.'], ['unknown', '이번 주 일정 정보가 부족해요.'], ['loading', '이번 주 요약을 불러오고 있어요.'],
-        ['failure', '운동 통계를 불러오지 못했어요.']]) {
+        ['failure', '불러오지 못했어요']]) {
         await evaluate(`(() => {
           const select = document.querySelector('select')
           select.value = ${JSON.stringify(state)}
@@ -866,7 +866,7 @@ async function openPreview() {
         })()`)
         await waitFor(() => showing(text), state + ' preview')
       }
-      await click('새로고침')
+      await click('다시 시도')
       await waitFor(() => showing('계획한 3일 중 1일 운동 완료'), 'retry recovery')
       await click('디로딩')
       assert.equal(await evaluate('document.querySelector(".app-shell").dataset.theme'), 'deload')
@@ -1891,7 +1891,7 @@ async function openPreview() {
       await evaluate("calendarReads[0].reject(Error('fixture read failed'))")
       await waitFor(() => evaluate("!!document.querySelector('.calendar-read-issue')"), 'calendar read failure')
       assert.equal(await snapshot(), december)
-      await click('새로고침', '.record-calendar button')
+      await click('다시 시도', '.record-calendar button')
       await requested(['2026-11-01', '2026-11-01'])
       assert.deepEqual(await evaluate('nextCalendarFrames()'), Array(6).fill(december))
       await evaluate('calendarReads[1].resolve()')
@@ -2654,7 +2654,7 @@ async function openPreview() {
       assert.equal(await evaluate("getComputedStyle(document.querySelector('dialog [data-feedback-icon=critical]')).color"), 'rgb(240, 100, 115)')
       assert.deepEqual(dialogs.find(({ use }) => use.endsWith('입력 저장 실패')).samples[2].actions.map(action =>
         [action.label, action.background, action.border, action.disabled]), [
-        ['닫기', 'rgba(0, 0, 0, 0)', '2px', false], ['다시 저장', 'rgb(240, 241, 244)', '1px', false],
+        ['닫기', 'rgba(0, 0, 0, 0)', '2px', false], ['다시 저장', 'rgb(108, 147, 198)', '1px', false],
       ])
       await click('닫기', 'dialog button')
       await modalClosed()
@@ -2777,7 +2777,7 @@ async function openPreview() {
       }
       await capture('393-empty', '[class*="_empty_"]')
     } else if (focus === 'header') {
-      const refreshExample = '[aria-label="조회 실패·새로고침 예시"]'
+      const refreshExample = '[aria-label="불러오기 실패·다시 시도 예시"]'
       const refreshAction = refreshExample + ' [data-refresh]'
       const commonMotion = {}
       assert.equal(await evaluate("!document.querySelector('[data-tone=success]')"), true, 'initial render has no success toast')
@@ -2796,7 +2796,7 @@ async function openPreview() {
         await click('알림 닫기')
       }
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-      await click('새로고침', refreshAction)
+      await click('다시 시도', refreshAction)
       commonMotion['실패 후 재시도 · 움직임 줄이기'] = await auditRefreshMotion(evaluate, refreshAction, true)
       await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(refreshExample + ' [data-tone=success]')})?.innerText === '운동 기록을 불러왔어요.'`), 'recovered read')
       assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(refreshExample + ' [data-tone=success]')}).length`), 1)

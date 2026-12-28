@@ -5,6 +5,7 @@ import { Button, StatusNotice } from '../../components/ui.tsx'
 import commonUi from '../../components/ui.module.css'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import { HomeView } from '../home/HomePanel.tsx'
 import type { ActiveWorkoutProgress } from '../home/active-workout.ts'
@@ -130,13 +131,13 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   const message = <>
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     {stale && controls.issue?.code !== 'DELOAD_PERIOD_VERSION_CONFLICT' && <StatusNotice error>기간이 변경됐어요. 이전 화면으로 돌아가 최신 계획을 다시 열어 주세요.</StatusNotice>}
-    {controls.changeUncertain && !['complete', 'cancel'].includes(controls.changeUncertain) && <StatusNotice>임시 계획 저장 결과를 확인하지 못했어요.
-      <Button loading={controls.busy === controls.changeUncertain} onClick={async () => {
+    {controls.changeUncertain && !['complete', 'cancel'].includes(controls.changeUncertain) && <StatusNotice><span>계획 저장을 확인하지 못했어요</span>
+      <NoticeButton icon loading={controls.busy === controls.changeUncertain} onClick={async () => {
         if (await controls.retryChange() && controls.changeUncertain === 'bulk-delete' && bulkMode?.active) bulkMode.exit()
-      }}>저장 결과 확인</Button>
+      }}>다시 확인</NoticeButton>
     </StatusNotice>}
-    {active && records.sessionFailed && <StatusNotice>루틴의 수행 상태를 확인하지 못했어요.
-      <Button onClick={records.retrySessions}>다시 확인</Button></StatusNotice>}
+    {active && records.sessionFailed && <StatusNotice><span>수행 상태를 확인하지 못했어요</span>
+      <NoticeButton icon onClick={records.retrySessions}>다시 확인</NoticeButton></StatusNotice>}
   </>
 
   if (route?.page === 'schedule') {

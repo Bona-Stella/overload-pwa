@@ -17,9 +17,8 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--text-muted); font-size: 12px; line-height: var(--type-caption-line);
 }
-.versionInfo { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.versionInfo { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--status-danger-text); }
 .versionAction { display: flex; align-items: center; justify-content: end; gap: 4px; min-width: 86px; }
-.row .detailsAction { min-height: 44px; padding-inline: 0; }
 .row button.action {
   min-height: 44px; padding: 0; background: transparent; border: 0;
 }

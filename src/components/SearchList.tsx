@@ -3,7 +3,7 @@ import { Icon } from './icons/Icon.tsx'
 import { searchOpen, searchClear } from './icons/controls.tsx'
 import {useEffect,useId,useRef,useState} from 'react'
 import type {MouseEvent,ReactNode} from 'react'
-import {ContentError,EmptyState} from './common-ui/ContentFeedback.tsx'
+import {ReadError,EmptyState} from './common-ui/ContentFeedback.tsx'
 import {FeedbackIcon} from './common-ui/FeedbackIcon.tsx'
 import {LoadingSkeleton} from './LoadingSkeleton.tsx'
 import {useDelayedPending} from './useDelayedPending.ts'
@@ -84,6 +84,6 @@ export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,
     if(closeOnSelect)region.current?.querySelector('input')?.blur()
     onSelect(id,event)
     if(closeOnSelect)setPhase('SELECTED')
-  }}/>)} {!options.length && (emptyConfirmed ? <EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title={emptyTitle} /> : issue ? <ContentError embedded title={issue} /> : showLoading && <LoadingSkeleton layout="row" label="검색 목록을 불러오고 있어요." />)}{resultsFooter}</>}
+  }}/>)} {!options.length && (emptyConfirmed ? <EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title={emptyTitle} /> : issue ? <ReadError action={resultsFooter} /> : showLoading && <LoadingSkeleton layout="row" label="검색 목록을 불러오고 있어요." />)}{(options.length > 0 || emptyConfirmed || !issue) && resultsFooter}</>}
  </div>
 }

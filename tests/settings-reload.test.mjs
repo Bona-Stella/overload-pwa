@@ -1219,7 +1219,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await until(() => evaluate(`!!document.querySelector('${notice}')?.checkVisibility()`), 'Google sign-in explains the suspension')
         const suspended = await evaluate(`document.querySelector('${notice}').innerText`)
         for (const text of ['이용이 정지된 계정이에요', '사유: 이용약관 위반', '고객지원 이메일로 문의해 주세요.', expectedSupportAddress]) assert.ok(suspended.includes(text), text)
-        assert.doesNotMatch(suspended, /오류 상세|문의하기/)
+        assert.doesNotMatch(suspended, /자세히|문의하기/)
         assert.deepEqual(await evaluate(`[location.pathname + location.search, document.documentElement.scrollWidth <= innerWidth]`), ['/', true])
       } else {
         timeZoneReviewSession = { userId: scope.userId, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(),
@@ -1265,7 +1265,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       const before = await layout()
       policyFailed = true
       await click('버전 확인')
-      await click('오류 상세')
+      await click('오류 자세히')
       await until(() => evaluate(`document.querySelector('dialog[open]')?.innerText.includes('발생 시각')`), 'common error detail dialog')
       assert.deepEqual(await layout(), before)
       assert.doesNotMatch(await inquiryText(), /문의 정보 복사/)
@@ -1321,7 +1321,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       await nav()
       await ready()
       await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: seed.identifier })
-      await until(() => evaluate("document.body.innerText.includes('서버의 운동 데이터가 이 기기에 남은 기록보다 이전 상태예요.')"), 'authenticated startup shows generation error')
+      await until(() => evaluate("document.body.innerText.includes('서버의 기록이 이 기기보다 이전 상태예요.')"), 'authenticated startup shows generation error')
       assert.equal(requests.some(request => request.path === api + 'workout-sessions/active'), false)
       assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(generationKey)})`), '2')
       if (restoredServer) {
@@ -1334,15 +1334,15 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
           if (!button?.checkVisibility() || button.disabled) return false
           button.click(); return true
         })()`), label)
-        await click('이 기기의 기록 지우고 계속')
+        await click('기록 지우고 계속')
         await click('취소')
         await until(() => evaluate("!document.querySelector('dialog[open]')"), 'the confirmation closes')
         assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(generationKey)})`), '2')
         assert.ok(await idbRequest('startAttempts', 'get', [scope.userId, '2']))
-        await click('이 기기의 기록 지우고 계속')
+        await click('기록 지우고 계속')
         await click('지우고 계속')
         await until(() => evaluate(`localStorage.getItem(${JSON.stringify(generationKey)}) === '0'
-          && document.body.innerText.includes('홈을 불러오지 못했어요.') === false`), 'the workspace opens in the restored server generation')
+          && document.body.innerText.includes('홈을 불러오지 못했어요') === false`), 'the workspace opens in the restored server generation')
         assert.equal(await idbRequest('startAttempts', 'get', [scope.userId, '2']) ?? null, null)
         assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(otherGeneration)})`), '7')
         assert.ok(requests.some(request => request.path === api + 'workout-sessions/active'))
@@ -1352,14 +1352,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       }
       generationFailure = true
       const retry = () => until(() => evaluate(`(() => {
-        const heading = [...document.querySelectorAll('h2')].find(node => node.textContent === '홈을 불러오지 못했어요.')
+        const heading = [...document.querySelectorAll('h2')].find(node => node.textContent === '홈을 불러오지 못했어요')
         const button = heading?.closest('section')?.querySelector('button[data-refresh]:not(:disabled)')
         if (!button?.checkVisibility()) return false
         button.click()
         return true
       })()`), 'ready startup retry control')
       await retry()
-      await until(() => evaluate("document.body.innerText.includes('홈을 불러오지 못했어요.') && !document.body.innerText.includes('이전 상태예요.')"), 'unknown generation shows a retryable read failure')
+      await until(() => evaluate("document.body.innerText.includes('홈을 불러오지 못했어요') && !document.body.innerText.includes('이전 상태예요.')"), 'unknown generation shows a retryable read failure')
       assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(generationKey)})`), '2')
       assert.equal(requests.some(request => request.path === api + 'workout-sessions/active'), false)
       generationFailure = false
@@ -1368,7 +1368,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
       await retry()
       try {
-        await until(() => evaluate("document.body.innerText.includes('홈을 불러오지 못했어요.') === false && !!document.querySelector('nav')"), 'matching server generation reopens the workspace')
+        await until(() => evaluate("document.body.innerText.includes('홈을 불러오지 못했어요') === false && !!document.querySelector('nav')"), 'matching server generation reopens the workspace')
       } catch (error) {
         throw new Error('Recovery screen: ' + await evaluate('document.body.innerText') + '\nRequests: ' + requests.map(r => r.path).join(', '), { cause: error })
       }
@@ -1467,7 +1467,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await button('버전 확인', versionRow)
         const lazyScreen = await until(() => evaluate(`(() => {
           const row = document.querySelector('${versionRow}')
-          return row.querySelector('[data-feedback-icon="check"]') ? 'latest' : row.innerText.includes('오류 상세') ? 'failed' : ''
+          return row.querySelector('[data-feedback-icon="check"]') ? 'latest' : row.innerText.includes('오류 자세히') ? 'failed' : ''
         })()`), 'version check settles')
 
         let release = hold('shell'), before = await evaluate('performance.timeOrigin')
@@ -1592,20 +1592,20 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         if (missingShell || mode === 'auto-optional' || mode === 'auto-required') await nav()
         else if (!failedAssetUpdate && !releaseSkew) await button('버전 확인', versionRow)
         if (releaseSkew) {
-          await until(() => textIs('오류 상세'), 'policy and release disagreement is visible while the app stays usable')
+          await until(() => textIs('오류 자세히'), 'policy and release disagreement is visible while the app stays usable')
           assert.equal(await evaluate('performance.timeOrigin'), before)
           assert.ok(await runningVersion(currentVersion))
           served = nextDirectory
         }
         if (failedAssetUpdate) {
-          await until(() => textIs('오류 상세'), 'failed worker download in the foreground without manual version check')
+          await until(() => textIs('오류 자세히'), 'failed worker download in the foreground without manual version check')
           assert.ok(failedAssetReads > 0)
           assert.equal(await evaluate('performance.timeOrigin'), before)
           assert.equal(await evaluate('navigator.onLine'), true)
           assetUnavailable = false
         }
         if (resumePolicy) {
-          await until(() => textIs('오류 상세'), 'failed apply remains visible after the metadata retry')
+          await until(() => textIs('오류 자세히'), 'failed apply remains visible after the metadata retry')
           assert.equal(failedPolicyReads, 2)
           assert.equal(await evaluate('navigator.onLine'), true)
           assert.equal(await evaluate('performance.timeOrigin'), before)
@@ -1983,7 +1983,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         const before = await evaluate('performance.timeOrigin')
         await button('버전 확인', versionRow)
         if (recoveryUpdate) {
-          await until(() => textIs('오류 상세'), 'supported app exposes the failed read in settings')
+          await until(() => textIs('오류 자세히'), 'supported app exposes the failed read in settings')
           assert.equal(await evaluate('performance.timeOrigin'), before)
           releaseUnavailable = false
           await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + appRecoveryPath })
@@ -2430,7 +2430,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       }
       loseDeloadStart = true
       await click('디로딩 시작')
-      await until(() => evaluate("document.body.innerText.includes('디로딩 시작을 확인하지 못했어요.')"), 'start result uncertain')
+      await until(() => evaluate("document.body.innerText.includes('디로딩 시작을 확인하지 못했어요')"), 'start result uncertain')
       await click('다시 확인')
       await until(() => headingIs('디로딩 상세'), 'confirmed start opens detail')
       assert.deepEqual(deloadStarts.at(-1), deloadStarts.at(-2))
@@ -2564,14 +2564,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await until(() => evaluate(`document.querySelector('${importButton}')?.disabled`), 'import pending is locked')
         assert.equal((await readSelection()).length, 2)
       } finally { releaseImport() }
-      await until(() => evaluate(`document.body.innerText.includes('임시 계획 저장 결과를 확인하지 못했어요.')`), 'missing acknowledgement preserves selection')
+      await until(() => evaluate(`document.body.innerText.includes('계획 저장을 확인하지 못했어요')`), 'missing acknowledgement preserves selection')
       assert.equal(importWrites.length, 1)
       assert.equal(importWrites[0].expectedVersion, importVersion)
       assert.deepEqual(new Set(importWrites[0].sourceRoutineIds), new Set([routine.id, extraRoutine.id]))
       await evaluate(`window.importWarning = false;
         new MutationObserver(() => { window.importWarning ||= document.body.innerText.includes('기간이 변경됐어요'); })
           .observe(document.body, { subtree: true, childList: true, characterData: true });`)
-      await clickVisible('저장 결과 확인')
+      await clickVisible('다시 확인')
       await until(() => evaluate(`document.querySelector('[aria-label="디로딩 루틴"]')?.innerText.includes(${JSON.stringify(routine.name)})`), 'unassigned routine is listed')
       assert.equal(await evaluate('window.importWarning'), false)
       assert.deepEqual(importWrites[1], importWrites[0])
@@ -3181,10 +3181,10 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       assert.deepEqual(await evaluate(`[...${segments}.querySelectorAll('button')].map(button => button.textContent.trim())`), ['전면·후면', '균등 분배', '상체·하체'])
       await split('전면·후면')
       assert.equal(await evaluate(`(${cta}).disabled && !${grid}`), true)
-      assert.match(await evaluate(`${methods}.querySelector('[role=alert]').innerText`), /분할/)
+      assert.match(await evaluate(`${methods}.querySelector('[role=status]').innerText`), /분할/)
       await split('상체·하체')
       assert.equal(await evaluate(`${segments}.querySelector('[aria-pressed=true]').textContent`), '상체·하체')
-      assert.match(await evaluate(`${methods}.querySelector('[role=alert]').innerText`), /분할/)
+      assert.match(await evaluate(`${methods}.querySelector('[role=status]').innerText`), /분할/)
       assert.equal(await evaluate(`(${cta}).disabled && !${grid}`), true)
       await evaluate(`(${cta}).click()`)
       assert.equal(requests.some(row => row.path === deloadPath + '/preview'), false)

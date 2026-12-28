@@ -24,8 +24,8 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
     if (reports) {
       const reporting = 'dialog[open] dialog[open]'
       const report = async id => {
-        await open('report-' + id, '서비스를 지금 이용하기 어려워요.')
-        await click('오류 상세')
+        await open('report-' + id, '서비스를 지금 이용하기 어려워요')
+        await click('오류 자세히')
         await click('문의하기', 'dialog[open] button')
         await contains('함께 보낼 오류 내용', reporting)
         await evaluate(`(() => {
@@ -53,8 +53,8 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
         await contains(message, reporting)
         await noIO()
       }
-      await open('report-guest', '서비스를 지금 이용하기 어려워요.')
-      await click('오류 상세')
+      await open('report-guest', '서비스를 지금 이용하기 어려워요')
+      await click('오류 자세히')
       await contains('문의 정보 복사', 'dialog[open]')
       await noIO()
       return
@@ -70,8 +70,8 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
     assert.equal(await evaluate(`document.querySelector('dialog[open]').textContent.includes('진단 번호')`), false)
     await open('no-request', '오류 코드')
     assert.equal(await evaluate(`document.querySelector('dialog[open]').textContent.includes('요청 번호')`), false)
-    await open('report-guest', '서비스를 지금 이용하기 어려워요.')
-    await click('오류 상세')
+    await open('report-guest', '서비스를 지금 이용하기 어려워요')
+    await click('오류 자세히')
     await evaluate(`Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => {
       if (window.errorPreviewClipboardDenied) throw new Error('Clipboard blocked')
       window.errorPreviewCopy = text
@@ -104,14 +104,14 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
       const height = await evaluate(`document.querySelector('[aria-label="앱 관리"]').offsetHeight`)
       await go('policy')
       assert.equal(await evaluate(`document.querySelector('[aria-label="앱 관리"]').offsetHeight`), height)
-      await click('오류 상세', '[aria-label="앱 관리"] button')
+      await click('오류 자세히', '[aria-label="앱 관리"] button')
       await waitFor(() => evaluate(`document.querySelector('dialog[open] pre')?.textContent.includes('오류 코드: POLICY')`), 'settings detail')
       await click('닫기', 'dialog[open] [data-dialog-actions] button')
-      await waitFor(() => evaluate(`document.activeElement.textContent === '오류 상세'`), 'settings focus restored')
+      await waitFor(() => evaluate(`document.activeElement.ariaLabel === '오류 자세히'`), 'settings focus restored')
       await click('다시 확인', '[aria-label="앱 관리"] button')
       for (const scenario of ['download', 'required-download']) {
         await go(scenario)
-        await click('오류 상세', 'dialog[open] .notice.error button')
+        await click('오류 자세히', 'dialog[open] .notice.error button')
         await waitFor(() => evaluate(`(() => {
           const dialog = [...document.querySelectorAll('dialog[open]')].at(-1), area = dialog.querySelector('pre')
           const buttons = [...dialog.querySelectorAll('[data-dialog-actions] button')]
@@ -119,7 +119,7 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
             && buttons.length === 2 && buttons[0].offsetWidth === buttons[1].offsetWidth
         })()`), 'update detail fits viewport')
         await click('닫기', 'dialog[open] dialog[open] [data-dialog-actions] button')
-        await waitFor(() => evaluate(`document.querySelectorAll('dialog[open]').length === 1 && document.activeElement.textContent === '오류 상세'`), 'update focus restored')
+        await waitFor(() => evaluate(`document.querySelectorAll('dialog[open]').length === 1 && document.activeElement.ariaLabel === '오류 자세히'`), 'update focus restored')
         await click('업데이트 다시 시도', 'dialog[open] button')
       }
     }

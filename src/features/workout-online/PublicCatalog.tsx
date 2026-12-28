@@ -7,7 +7,7 @@ import type { Ref } from 'react'
 import { Card, Metadata } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
@@ -98,7 +98,7 @@ export function CatalogView({ items, failed = false, message, refreshing = false
   const readIssue = '운동 목록을 불러오지 못했어요.'
   const feedback = useReadErrorToast(!selectedId && failed && items && !refreshing ? message ?? readIssue : null)
   const recovery = useReadRecoveryToast(historyScope + ':' + (selectedId ?? 'list'), refreshing ? 'pending' : failed ? 'failed' : items ? 'ready' : 'pending')
-  const retry = onRetry && <RefreshButton onRefresh={() => recovery.retry(onRetry)} loading={refreshing} failure={!items && failed ? message ?? readIssue : null} />
+  const retry = onRetry && <RefreshButton appearance={items ? 'refresh' : 'retry'} onRefresh={() => recovery.retry(onRetry)} loading={refreshing} failure={!items && failed ? message ?? readIssue : null} />
 
   useLayoutEffect(() => {
     if (selectedId) {
@@ -115,7 +115,7 @@ export function CatalogView({ items, failed = false, message, refreshing = false
       <RecordSubpageHeader title="운동 종목 보기" backLabel="설정으로 돌아가기" onBack={onBack} headingRef={listTitle} />
       <Card className={styles.catalogCard}>
         <div className={styles.sectionHeader}><h2>표준 운동</h2><span className={styles.tag}>조회 전용</span></div>
-        {items === null ? failed ? <ContentError embedded title={readIssue} action={retry} /> : <LoadingSkeleton layout="row" label="운동 목록을 불러오고 있어요." /> :
+        {items === null ? failed ? <ReadError action={retry} /> : <LoadingSkeleton layout="row" label="운동 목록을 불러오고 있어요." /> :
           <ExerciseSearch exercises={items} resetOnSelect={false} defaultOpen showQueryClear
             onSelect={(item, event) => openDetail(item, event.currentTarget)} />}
         {failed && items && retry}
@@ -125,7 +125,7 @@ export function CatalogView({ items, failed = false, message, refreshing = false
     <Toast toast={openFeedback.toast} onDismiss={openFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {selected ? <CatalogDetail fromCatalog exercise={selected} onBack={back} headingRef={detailTitle} prepared={prepared?.id === selected.id ? prepared : undefined} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNotes?.[selected.id]} loadVideo={loadVideo} reviewNote={reviewNote}/>
       : selectedId && <div className={styles.screen}><RecordSubpageHeader title="운동 상세" backLabel="운동 목록으로 돌아가기" onBack={back} headingRef={detailTitle} />
-        {items === null && !failed ? <LoadingSkeleton layout="detail" label="운동 정보를 불러오고 있어요." /> : <ContentError title="운동 정보를 찾을 수 없어요." action={failed ? retry : undefined} />}</div>}
+        {items === null && !failed ? <LoadingSkeleton layout="detail" label="운동 정보를 불러오고 있어요." /> : <ReadError layout="page" title={items ? '운동 정보를 찾을 수 없어요' : '운동 정보를 불러오지 못했어요'} action={failed && !items && retry} />}</div>}
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
@@ -171,12 +171,12 @@ export function SelectedExercise({ exercise, loadDetail, detailCache, instructio
   }, [exercise.id, loadDetail, attempt, detailCache, prepared])
   if (!loadDetail) return <ExerciseDetail exercise={exercise} instructionNote={instructionNote} loadVideo={loadVideo} fromCatalog={fromCatalog} />
   if (!result) return <LoadingSkeleton layout="detail" label="운동 정보를 불러오고 있어요." />
-  const retry = <RefreshButton loading={refreshing} failure={!result.detail ? message : null} onRefresh={() => recovery.retry(() => setAttempt(value => value + 1))} />
+  const retry = <RefreshButton appearance={result.detail ? 'refresh' : 'retry'} loading={refreshing} failure={!result.detail ? message : null} onRefresh={() => recovery.retry(() => setAttempt(value => value + 1))} />
   return result.detail ? <>
     <ExerciseDetail exercise={result.detail} loadVideo={loadVideo} fromCatalog={fromCatalog} />
     {result.error && retry}
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-  </> : <ContentError title={message} action={retry} />
+  </> : <ReadError layout="page" title={message} action={retry} />
 }
 
 function ExerciseDetail({ exercise, instructionNote, loadVideo, fromCatalog }: {

@@ -124,13 +124,13 @@ async function coldResume(server) {
 async function online() {
   await d.setOffline(false)
   // The real online event may already have started reauthentication.
-  await d.evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='로그인 상태 다시 확인'&&!b.disabled);b?.click()})()`)
+  await d.evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>/^(로그인 상태 )?다시 확인$/.test(b.textContent.trim())&&!b.disabled);b?.click()})()`)
 }
 const saveIssue = '[data-workout-frame]:not([hidden]) [data-workout-save-status]:is([data-workout-save-status="waiting"], [data-workout-save-status="failed"], [data-workout-save-status="recovering"], [data-workout-save-status="check"])'
 const outage = label => waitFor(() => selector('.auth-recovery, ' + saveIssue), label)
 async function retryWrite() {
   if (await selector('.auth-recovery')) {
-    await d.click('로그인 상태 다시 확인', '.auth-recovery')
+    await d.click('다시 확인', '.auth-recovery')
   } else {
     const panel = '[data-workout-save-details]'
     if (!await selector(panel)) {

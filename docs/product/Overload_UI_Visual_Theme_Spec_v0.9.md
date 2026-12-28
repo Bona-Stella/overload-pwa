@@ -338,9 +338,11 @@ Onyx 셸의 탭바는 `#08090C` 바탕과 1px `#282C34` 테두리, 안쪽 4px �
 
 <a id="prelaunch-error-details-visual"></a>
 
-### 공통 오류 상세 Dialog
+### 공통 오류 상세
 
-Onyx 기능형 Dialog의 표면·테두리·제목·닫기 아이콘을 적용한다. 최대 폭 420 CSS px 안에 오류 요약과 문의 안내를 두고, `오류 상세 메시지` 아래 하나의 Onyx 페이지 표면에 진단 텍스트를 표시한다. 본문 높이는 내용에 맞추며 긴 식별자는 너비에 맞춰 줄바꿈한다. 최대 높이를 넘을 때 진단 영역 안에서 스크롤할 수 있다. 하단 `닫기`와 주요 `문의하기`(로그인한 회원) 또는 `문의 정보 복사`는 각각 높이 48 CSS px, 간격 8 CSS px, 동일 너비를 사용한다. 업데이트 안내의 상세 링크는 빨간 안내 영역 우측 하단에 둔다. [화면 조작](ui-ux.md#prelaunch-error-details-ux)
+`자세히`는 11px 글자에 밑줄을 넣고 색은 옆 문구를 따른다. 배경과 테두리는 없으며 누르는 영역은 44 × 44 CSS px 이상이다. 안내 상자에서는 오른쪽 가운데에 둔다. 상자 없이 표시할 때는 앞에 `--status-danger-icon` 아이콘을 붙인다. 폭 350px 이하에서는 구역 한 줄의 간격을 10px에서 7px로, `다시 시도`의 좌우 여백을 14px에서 9px로 줄여 한 줄을 유지한다.
+
+Onyx 기능형 Dialog의 표면·테두리·제목·닫기 아이콘을 적용한다. 최대 폭 420 CSS px 안에 오류 요약과 문의 안내를 두고, `오류 상세 메시지` 아래 하나의 Onyx 페이지 표면에 진단 텍스트를 표시한다. 본문 높이는 내용에 맞추며 긴 식별자는 너비에 맞춰 줄바꿈한다. 최대 높이를 넘을 때 진단 영역 안에서 스크롤할 수 있다. 하단 `닫기`와 주요 `문의하기`(로그인한 회원) 또는 `문의 정보 복사`는 각각 높이 48 CSS px, 간격 8 CSS px, 동일 너비를 사용한다. [화면 조작](ui-ux.md#prelaunch-error-details-ux)
 
 <a id="front18-feedback-visual"></a>
 
@@ -357,18 +359,20 @@ Onyx 기능형 Dialog의 표면·테두리·제목·닫기 아이콘을 적용�
 | 단순 결과 재확인 | 회전 화살표, `--accent` | `--accent` 채움 |
 | 성공 확인 | 체크, `--status-done` | `--text-primary` 2px 테두리 |
 | 오류 확인 | X, `--status-danger-icon` | `--text-primary` 2px 테두리 |
-| 오류·위험 상태에서 안전한 복구 | 오류·위험 아이콘, `--status-danger-icon` | `--text-primary` 채움과 `--surface-page` 글자 |
+| 오류·위험 상태에서 안전한 복구 | 오류·위험 아이콘, `--status-danger-icon` | `--accent` 채움 |
 | 주의 행동 | 경고, `--status-warning` | `--status-warning` 채움 |
 | 삭제·폐기 | 위험 아이콘, `--status-danger-icon` | `--action-danger` 채움 |
 
-Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warning: #D6BC65`, `--status-danger-icon: #F06473`이다. 중립 액션의 흰색 테두리와 안전한 복구의 채움은 `--text-primary: #F0F1F4`를 쓰며, 안전한 복구 글자는 `--surface-page: #111216`이다. 삭제·폐기 채움은 기본 `#A83143`, 호버 `#B4374A`, 눌림 `#892637`이다. 강조색은 테마 역할을 따른다. 메시지형 스타일은 `data-message-tone` 범위에 적용한다. 숫자 휠·선택기·입력 편집처럼 조작이 주인 기능형 Dialog는 화면별 규격을 사용한다. [ActionDialog 의미별 적용](../../src/components/common-ui/ActionDialog.tsx) · [아이콘 회전](../../src/components/common-ui/FeedbackIcon.css)
+Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warning: #D6BC65`, `--status-danger-icon: #F06473`이다. 중립 액션의 흰색 테두리는 `--text-primary: #F0F1F4`를 쓴다. 흰색으로 채운 버튼은 사용하지 않는다. 삭제·폐기 채움은 기본 `#A83143`, 호버 `#B4374A`, 눌림 `#892637`이다. 강조색은 테마 역할을 따른다. 메시지형 스타일은 `data-message-tone` 범위에 적용한다. 숫자 휠·선택기·입력 편집처럼 조작이 주인 기능형 Dialog는 화면별 규격을 사용한다. [ActionDialog 의미별 적용](../../src/components/common-ui/ActionDialog.tsx) · [아이콘 회전](../../src/components/common-ui/FeedbackIcon.css)
 
 ### 일반 액션·Toast·조회 복구
 
 - 일반 액션에는 `--radius-action: 999px` 캡슐을 쓴다. 기본 Primary는 Dusty Blue `--accent` 채움과 `--on-accent` 글자, 기본 보조는 `--border-subtle: #353941`의 카드와 같은 회색 테두리다. 초기 Preview의 `ActionButton`은 일반·모달·소형 최소 높이 48·44·36px을 사용했다. 서비스의 일반·소형 보조 `Button`과 운동 푸터는 [용도별 버튼 규격](#front18-controls-visual)을 적용한다. 토글·숫자 조절·전용 컨트롤의 기존 형태와 키보드 포커스를 유지한다. [버튼 CSS](../../src/components/common-ui/ActionButton.module.css) · [공통 테마 CSS](../../src/app/theme.module.css)
 - Toast는 페이지 흐름 밖의 캡슐형 알림이다. 정보는 강조색, 성공은 초록색, 주의는 노란색, 오류는 빨간 오류 아이콘으로 구분한다. 동기화는 두 회전 화살표, 전송은 구름과 위쪽 화살표 아이콘을 사용한다. [Toast CSS](../../src/components/common-ui/Toast.module.css) · [공통 아이콘](../../src/components/common-ui/FeedbackIcon.tsx)
 - 검수 A 피드백 01·02에 따른 공통 Toast 메시지는 기존 저장 성공의 폰트 2 적용값인 앱 글꼴, 14 CSS px, 굵기 400, 줄 높이 1.45를 사용한다. 주요 글자색 `--text-primary`과 왼쪽 정렬을 적용한다. 내용이 길면 메시지 열의 폭에 맞춰 줄바꿈하며 왼쪽 아이콘과 오른쪽 닫기 버튼의 영역을 보존한다. 기존 캡슐 배경·테두리·최소 높이·폭·고정 위치·등장 효과 및 상태별 아이콘·색상·자동 종료를 유지한다.
-- 데이터 없는 조회 실패는 배경 배지 없는 오류 아이콘과 짧은 문구를 가운데 정렬한다. 공통 `RefreshButton`은 배경과 테두리 없이 왼쪽 18px 아이콘과 오른쪽 `새로고침`을 표시한다. 기본 최소 터치 높이는 44px이며 루틴 목록 제목의 기존 소형 배치는 36px이다. 조회 중 중복 입력을 막고 아이콘 대비와 버튼 외형을 유지한다. 300ms 안정화 이후 아이콘은 중앙 관리한 Lucide `refresh-cw` 도형의 중심에서 1.25초당 한 바퀴 시계방향으로 회전한다. 모션 감소 설정에서는 이 버튼에 정적인 점선 진행 표시를 제공한다. 설정의 앱 새로고침과 일정의 자동 순환은 같은 도형을 각 컨트롤의 기존 크기와 터치 영역에서 사용한다. [SVG 원본](../../src/components/icons/feedback.tsx) · [조회 피드백 CSS](../../src/components/common-ui/ContentFeedback.module.css) · [루틴 목록 CSS](../../src/features/workout-online/Routine.module.css) · [동작 기준](ui-ux.md#front18-feedback)
+- 데이터 없는 조회 실패의 한 줄형은 왼쪽부터 오류 아이콘, 14px `--text-muted` 문구, 오른쪽 끝의 버튼을 10px 간격으로 놓고 별도의 테두리를 두르지 않는다. 가운데형은 `--surface-input` 원형 배지 40px 안의 오류 아이콘, 15px 제목과 버튼을 세로로 놓는다. 두 형태의 아이콘은 모두 `--status-danger-icon`을 사용한다. 버튼은 아래의 안내 버튼을 쓴다. 문구와 버튼은 320px에서도 줄바꿈하지 않는다.
+- 안내와 오류에 붙는 조작은 모두 `NoticeButton` 하나를 쓴다. 보이는 캡슐은 높이 36px, `--surface-input` 바탕, `--border-subtle` 테두리, 13px 글자이며 누르는 높이는 44px 이상이다. 다시 시도하거나 다시 여는 조작에는 왼쪽에 16px 회전 화살표를 붙이고, 다른 화면을 열거나 기록을 지우는 조작에는 붙이지 않는다. 너비는 글자에 맞추고 화면 폭을 채우지 않는다. 안내 상자에서는 문구 오른쪽에, 화면 가운데 안내에서는 제목 아래 가운데에 둔다. 폭 350px 이하에서는 간격과 안쪽 여백을 줄이며, 긴 안내 문구는 두 줄이 될 수 있다. 화면의 주요 버튼(`운동 시작`, `세트 완료`, `저장`)과 Dialog 버튼은 기존 크기를 유지한다. [버튼](../../src/components/common-ui/NoticeButton.tsx)
+- 데이터를 이미 표시한 화면의 공통 `RefreshButton`은 배경과 테두리 없이 왼쪽 18px 아이콘과 오른쪽 `새로고침`을 표시한다. 기본 최소 터치 높이는 44px이며 루틴 목록 제목의 기존 소형 배치는 36px이다. 조회 중 중복 입력을 막고 아이콘 대비와 버튼 외형을 유지한다. 300ms 안정화 이후 아이콘은 중앙 관리한 Lucide `refresh-cw` 도형의 중심에서 1.25초당 한 바퀴 시계방향으로 회전한다. 모션 감소 설정에서는 이 버튼에 정적인 점선 진행 표시를 제공한다. 설정의 앱 새로고침과 일정의 자동 순환은 같은 도형을 각 컨트롤의 기존 크기와 터치 영역에서 사용한다. [SVG 원본](../../src/components/icons/feedback.tsx) · [조회 피드백 CSS](../../src/components/common-ui/ContentFeedback.module.css) · [루틴 목록 CSS](../../src/features/workout-online/Routine.module.css) · [동작 기준](ui-ux.md#front18-feedback)
 
 <a id="settings-app-reload-visual"></a>
 
@@ -650,7 +654,7 @@ WORK 09 당시 최종 규격은 R04의 B안 자체 FLIP이었다. 슬라이더 �
 
 WORK 02-D의 사용 제조사 설정은 한글·영문 이름, 루틴 건수, 44px 공통 체크 영역을 각각의 열에 배치한다. 제조사 선택 팝오버는 목록 아래에 기존 구분선 및 톱니바퀴를 사용하는 공통 텍스트 버튼을 둔다. 버튼의 터치 높이는 최소 44px이며 일반·디로딩의 표면, 선, 텍스트 토큰을 따른다. [화면과 조작](ui-ux.md#work02-d-manufacturer-shortcut)
 
-1차 사용자 검수 적용. 제조사 카드 편집은 공통 13px compact 카드 액션을 사용한다. 전체 선택·해제는 기존 태그의 조작 높이 44px와 표면 높이 36px를 유지하며, 기존 완료색과 흰색 복구 버튼의 표면·글자 토큰을 사용한다. 제조사명은 왼쪽 가변 열에 두고 영문명은 이름 아래 보조 텍스트로 표시한다. 오른쪽에 66px 루틴 수 열과 72px 선택 상태 열을 인접 배치한다. 루틴 수 문구는 1개 이상일 때만 가운데 정렬로 표시하며 0개이면 66px 열을 비워 둔다. 선택 상태와 원형 체크박스는 오른쪽에 정렬한다. 두 모드에서 같은 열과 기존 최소 행 높이 60px를 유지한다.
+1차 사용자 검수 적용. 제조사 카드 편집은 공통 13px compact 카드 액션을 사용한다. 전체 선택·해제는 기존 태그의 조작 높이 44px와 표면 높이 36px를 유지하며, 기존 완료색과 밝은 채움(`--text-primary` 바탕, `--surface-page` 글자)을 사용한다. 제조사명은 왼쪽 가변 열에 두고 영문명은 이름 아래 보조 텍스트로 표시한다. 오른쪽에 66px 루틴 수 열과 72px 선택 상태 열을 인접 배치한다. 루틴 수 문구는 1개 이상일 때만 가운데 정렬로 표시하며 0개이면 66px 열을 비워 둔다. 선택 상태와 원형 체크박스는 오른쪽에 정렬한다. 두 모드에서 같은 열과 기존 최소 행 높이 60px를 유지한다.
 
 <a id="work-e-record-visual"></a>
 

@@ -81,6 +81,8 @@
   .detail :global([aria-label='운동 기록 요약']) strong { font-size: 14px; }
 }
 .recordPending:global(.app-card) { padding: var(--space-card); }
+.recordPendingActions { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.recordPending > :global(.notice) { margin: 0; }
 
 .recordDateGroup { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; min-width: 0; font-size: 11px; line-height: 1.5; }
 .changedValue { color: var(--status-warning); }

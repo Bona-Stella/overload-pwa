@@ -60,7 +60,7 @@ const licenses = [
 ]
 function LicenseScreen() {
   const [selected, setSelected] = useState<number>()
-  return <OpenSourceLicenses entries={answer === 'loading' ? null : licenses} selected={selected} onOpen={setSelected} onBack={() => setSelected(undefined)} />
+  return <OpenSourceLicenses entries={answer === 'loading' || answer === 'error' ? null : licenses} onRetry={answer === 'error' ? ignore : undefined} selected={selected} onOpen={setSelected} onBack={() => setSelected(undefined)} />
 }
 
 const notice = (index: number, values: Partial<Notice>): Notice => ({ id: `70000000-0000-4000-8000-${String(index).padStart(12, '0')}`,

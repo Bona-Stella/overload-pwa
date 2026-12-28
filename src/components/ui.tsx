@@ -5,7 +5,7 @@ import { useDelayedPending } from './useDelayedPending.ts'
 import styles from './ui.module.css'
 
 export function Button({ variant = 'secondary', shape = 'pill', compact = false, className = '', type = 'button', children, loading = false, loadingLabel, keepLabelDuringLoading = false, pending = false, disabled, ...props }: ComponentPropsWithRef<'button'> & {
-  variant?: 'primary' | 'secondary' | 'quiet' | 'danger' | 'neutral' | 'warning' | 'destructive' | 'recovery'
+  variant?: 'primary' | 'secondary' | 'quiet' | 'danger' | 'neutral' | 'warning' | 'destructive'
   shape?: 'pill' | 'control'
   compact?: boolean
   /** This button initiated a task and may show delayed progress. */
@@ -19,7 +19,7 @@ export function Button({ variant = 'secondary', shape = 'pill', compact = false,
   const showLoadingLabel = showSpinner && !!loadingLabel
   const control = shape === 'control' || props.role === 'switch' || props['aria-pressed'] !== undefined
   const appearance = variant === 'secondary' || variant === 'neutral' ? 'outline'
-    : variant === 'warning' || variant === 'destructive' || variant === 'recovery' ? `${variant}-action` : variant
+    : variant === 'warning' || variant === 'destructive' ? `${variant}-action` : variant
   return <button {...props} disabled={disabled || loading || pending} aria-busy={loading || props['aria-busy']}
     data-action-shape={control ? 'control' : 'pill'} data-modal-neutral={variant === 'neutral' || undefined}
     data-button-size={compact ? 'compact' : undefined}

@@ -15,6 +15,7 @@ import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { Switch } from '../../components/common-ui/Switch.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { addDays } from '../home/model.ts'
 import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
@@ -315,7 +316,7 @@ function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedTo
       </div>
     </div> : timeZonePending !== undefined ? <>
       <p className={styles.eligibilityMessage}>{message}</p>
-      {!timeZonePending && <Button compact onClick={recheckTimeZone}>운동 날짜 다시 확인</Button>}
+      {!timeZonePending && <NoticeButton icon onClick={recheckTimeZone}>운동 날짜 다시 확인</NoticeButton>}
     </> : <>
       <p className={styles.eligibilityMessage}>{message}</p>
       {noRecentWorkout && <p className="muted small">일반 운동을 시작하면 유효 훈련 주수가 자동으로 집계돼요.</p>}
@@ -375,7 +376,7 @@ function DeloadAnalysisCard({ training, controls, entry = false }: {
       <DeloadGauge {...gauge} />
       {analysis?.recommendationReady && <p className={styles.recommended}>디로딩을 추천해요.</p>}
     </>}
-    {!analysis && <Button loading={training.analysisPending} onClick={training.recheckTimeZone}>분석 다시 확인</Button>}
+    {!analysis && <NoticeButton icon loading={training.analysisPending} onClick={training.recheckTimeZone}>분석 다시 확인</NoticeButton>}
   </Card>
 }
 

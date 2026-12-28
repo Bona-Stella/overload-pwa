@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { SelectDropdown } from '../../components/common-ui/SelectDropdown.tsx'
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
@@ -103,7 +102,7 @@ export function DeloadPlanMethods({ options, choice, setChoice, dates, pending }
                   setChoice({ method, split: split.id, dates: option?.available ? selectedDates : [] })
                 }}>{split.title}</Button>)}
             </div>}
-            {!selectedOption?.available ? <ContentError embedded title={reason} />
+            {!selectedOption?.available ? <StatusNotice>{reason}</StatusNotice>
               : splitOptions && <DeloadDatePicker dates={dates} selected={choice.dates} limit={selectedOption.suggestedDates.length}
                 disabled={pending} checkSelection onChange={selectedDates => setChoice({ ...choice, dates: selectedDates })} />}
           </>}

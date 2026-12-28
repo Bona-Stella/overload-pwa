@@ -1,6 +1,7 @@
 import { AddLabel } from '../../components/icons/Glyph.tsx'
 import { sessionTimers } from './session-clock.ts'
-import { ErrorInformation } from '../../components/common-ui/ErrorDetails.tsx'
+import { ErrorDetails, ErrorDetailsDialog, ErrorDetailsLine } from '../../components/common-ui/ErrorDetails.tsx'
+import type { ErrorDetailsData } from '../../app/request-issue.ts'
 import { useRetryDelay } from '../../components/useRetryDelay.ts'
 import { revealWorkingWeight } from '../workout-flow/revealWorkingWeight.ts'
 import { animateWorkoutStart, captureWorkoutStart, motionPreference } from '../workout-flow/workoutMotion.ts'
@@ -23,6 +24,7 @@ import { CancelWorkoutButton, WeightFocus, EquipmentEditor } from '../workout-fl
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import type { ToastMessage } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { CardioFocus } from '../workout-flow/CardioFocus.tsx'
 import { formatDuration } from '../../components/duration.ts'
 import { ExerciseList, WeightChange, ConfirmWorkoutAction, SessionExerciseSearch, SessionCardioPlan } from '../workout-flow/WorkoutDialogs.tsx'
@@ -74,6 +76,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
 }) {
   const [now, setNow] = useState(Date.now), [modal, setModal] = useState<Modal | null>(null), [editing, setEditing] = useState(false)
   const [saveDetailsOpen, setSaveDetailsOpen] = useState(false)
+  const [openedError, setOpenedError] = useState<ErrorDetailsData>()
   const syncCoolingDown = useRetryDelay(state.syncRetryAt)
   if (!visible && saveDetailsOpen) setSaveDetailsOpen(false)
   const [modalFailure, setModalFailure] = useState<{ target: Modal; message: string } | null>(null)
@@ -557,11 +560,6 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const hasApprovalForm = workout.approvalResults.some(result => result.status === 'PENDING') || !!workout.pendingResolution
   const draftRecovery = draftsNeedRetry && !hasApprovalForm
   const detailsLocalIssue = draftRecovery && localIssue === localStoreErrorMessage ? '브라우저의 데이터 저장 설정과 남은 공간을 확인해 주세요.' : localIssue
-  const detailsTone = hasApprovalForm ? undefined
-    : draftRecovery || dataStatus === 'failed' ? 'critical'
-      : state.syncIssue ? 'error' : dataStatus === 'waiting' ? 'warning' : 'info'
-  const isRecovery = detailsTone === 'critical' || detailsTone === 'error'
-  const sessionRecovery = isRecovery && !draftsNeedRetry && !canRetrySync
   const renderExercise = (at: number, preview = false) => {
     const exercise = exercises[at]
     if (!exercise) return null
@@ -666,38 +664,36 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       statusMessage={statusMessage} dataStatus={dataStatus} syncing={state.syncStatus === 'SENDING'}
       onDataStatusDetails={() => setSaveDetailsOpen(open => !open)}
       saveDetails={saveDetailsOpen && <section className="stack" aria-label="데이터 저장 상태">
-        <div className="row"><strong>{draftRecovery ? draftSaveFailure.title : '데이터 저장 상태'}</strong>
+        <div className={styles.saveHeading}><strong>{draftRecovery ? draftSaveFailure.title : '데이터 저장 상태'}</strong>
           <Button shape="control" variant="quiet" onClick={() => setSaveDetailsOpen(false)}>닫기</Button></div>
         {finishRecovery && <p>{finishDescription}</p>}
         {draftRecovery && <p>{draftSaveFailure.retained}<br />{draftSaveFailure.next}</p>}
-        {detailsLocalIssue && <StatusNotice error>{detailsLocalIssue}</StatusNotice>}
+        {detailsLocalIssue && <StatusNotice error block>{detailsLocalIssue}<ErrorDetails details={saveError} onOpen={setOpenedError} /></StatusNotice>}
         {!draftRecovery && state.unsavedDrafts && <p>{draftSaveFailure.retained}</p>}
-        {draftRecovery ? <div className="row">
-          <Button variant="recovery" loading={state.pending > 0} onClick={() => void controller.retryDrafts()}>{draftSaveFailure.retry}</Button>
-        </div> : draftsNeedRetry && <Button variant="primary" loading={state.pending > 0} onClick={() => void controller.retryDrafts()}>입력 다시 저장</Button>}
-        {state.syncIssue ? <StatusNotice error>{state.syncStatus === 'READ'
+        {(draftRecovery || draftsNeedRetry) && <NoticeButton icon loading={state.pending > 0} onClick={() => void controller.retryDrafts()}>{draftRecovery ? draftSaveFailure.retry : '입력 다시 저장'}</NoticeButton>}
+        {state.syncIssue ? <StatusNotice error block>{state.syncStatus === 'READ'
           ? <>운동 정보를 다시 확인하지 못했어요.<br />저장된 기록은 유지돼요.</>
           : state.syncStatus === 'WAITING' && !state.unsavedDrafts && !localIssue ? <>{state.syncIssue}<br />이 기기에 저장한 운동 기록은 유지돼요.</>
-            : state.syncIssue}</StatusNotice>
+            : state.syncIssue}{!detailsLocalIssue && <ErrorDetails details={saveError} onOpen={setOpenedError} />}</StatusNotice>
           : dataStatus === 'waiting' && !state.unsavedDrafts ? <p>완료한 기록은 이 기기에 저장됐어요.<br />아직 서버에는 저장하지 않았어요.</p>
             : state.syncStatus === 'OTHER' ? <p>다른 기기의 편집 권한을 확인해 주세요.</p>
               : (rejected || state.syncStatus === 'CHECK') && <p>서버에 저장된 기록을 확인해 주세요.</p>}
-        {canRetrySync && !workout.finish && <Button variant={draftsNeedRetry ? 'secondary' : isRecovery ? 'recovery' : 'primary'} disabled={syncCoolingDown} pending={state.syncStatus === 'SENDING' || reopeningLocal}
+        {canRetrySync && !workout.finish && <NoticeButton icon disabled={syncCoolingDown} pending={state.syncStatus === 'SENDING' || reopeningLocal}
           onClick={() => void controller.retrySync()}>
           {state.syncStatus === 'READ' ? '운동 정보 다시 조회' : '저장 결과 확인'}
-        </Button>}
+        </NoticeButton>}
         {syncCoolingDown && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}
-        {canReview && <Button variant={sessionRecovery ? 'recovery' : 'secondary'} onClick={onRecheckSession}>운동 정보 다시 확인</Button>}
-        {onReopenLocal && <Button variant={sessionRecovery && !canReview ? 'recovery' : 'secondary'} loading={reopeningLocal} onClick={onReopenLocal}>이 기기의 운동 다시 확인</Button>}
-        {!workout.finish && localOnly && onReconnect && <Button variant={sessionRecovery && !canReview && !onReopenLocal ? 'recovery' : 'secondary'} onClick={onReconnect}>로그인 상태 다시 확인</Button>}
+        {canReview && <NoticeButton icon onClick={onRecheckSession}>운동 정보 다시 확인</NoticeButton>}
+        {onReopenLocal && <NoticeButton icon loading={reopeningLocal} onClick={onReopenLocal}>이 기기의 운동 다시 확인</NoticeButton>}
+        {!workout.finish && localOnly && onReconnect && <NoticeButton icon onClick={onReconnect}>로그인 상태 다시 확인</NoticeButton>}
         {notices}
 
         {dataStatus === 'saving' && <p>운동 기록을 저장하고 있어요.</p>}
         {dataStatus === 'readonly' && <p>현재 이 기기에서는 운동 기록을 편집할 수 없어요.</p>}
         {dataStatus === 'saved' && <p>완료한 운동 기록을 서버에 저장했어요.</p>}
         <p className="muted small">미완료 입력은 이 기기에만 남고 메모는 따로 저장돼요.</p>
-        {saveError && <details><summary>오류 상세</summary><ErrorInformation details={saveError} /></details>}
-        {state.lastSyncFailure && <details><summary>최근 재시도 오류</summary><ErrorInformation details={state.lastSyncFailure} /></details>}
+        {saveError && !detailsLocalIssue && !state.syncIssue && <ErrorDetailsLine details={saveError} onOpen={setOpenedError} />}
+        {state.lastSyncFailure && <ErrorDetailsLine details={state.lastSyncFailure} title="최근 재시도 오류" onOpen={setOpenedError} />}
       </section>}>
       <fieldset inert={finishInFlight} disabled={blocked && !finishInFlight} className={styles.controls}>
         {warmup ? <Warmup next={weight ? { name: weight.name, target: `${weight.working || '중량 미지정'}kg · ${weight.min}–${weight.max}회 × ${weight.plannedCount ?? weight.sets.length}세트`,
@@ -705,6 +701,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         {warmup && requestCancel && <div className={`${styles.actions} ${styles.workoutExit}`}><CancelWorkoutButton onCancel={requestCancel} /></div>}
       </fieldset>
     </WorkoutFrame>
+    {openedError && <ErrorDetailsDialog details={openedError} onClose={() => setOpenedError(undefined)} />}
     {modal === 'list' && <ExerciseList saveIssue={issue} current={id} weights={weights.map(w => ({ id: w.id, name: w.name, status: `${w.sets.filter(s => s.result).length}/${w.plannedCount ?? w.sets.length}세트 완료` }))}
       cardio={cardio.map(c => ({ id: c.id, name: c.plan.name, status: c.phase === 'completed' ? '완료' : c.phase === 'skipped' ? '건너뜀' : '진행/준비' }))}
       onClose={() => setModal(null)} onSelect={go} onApply={order => void act(w => {

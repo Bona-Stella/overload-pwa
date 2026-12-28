@@ -1,8 +1,10 @@
 import { AuthContext } from '../auth/context.ts'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { StatusNotice, Button } from '../../components/ui.tsx'
+import { StatusNotice } from '../../components/ui.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { WorkoutStore } from '../workout-online/storage.ts'
@@ -207,14 +209,14 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   if (!state.workout) return <section hidden={!visible} className="stack" aria-label="실제 운동 로컬 기록">
     {!preparingSummary && <RecordSubpageHeader title="운동 진행" onBack={onHome} backLabel={backLabel ?? '홈으로'} backDisabled={opening} />}
     {showOpening && <LoadingSkeleton layout="workout" label="이 기기의 운동을 확인하고 있어요." />}
-    {!preparingSummary && openFailure && <><StatusNotice error>운동을 불러오지 못했어요</StatusNotice>
-      <p>{openFailure?.preserved && <>운동 기록은 그대로 있어요.<br /></>}
-        {checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했어요. 연결을 확인해 주세요.' : checkFailure === 'changed'
-          ? '운동 상태가 바뀌었어요. 이전 화면에서 현재 운동을 확인해 주세요.' : openFailure?.kind === 'lock'
-          ? '다른 탭에서 운동을 편집 중인지 확인한 뒤 다시 확인해 주세요.' : '현재 운동 상태를 다시 확인해 주세요.'}</p>
-      <Button pending={opening} onClick={() => void retryOpen()}>다시 확인</Button></>}
+    {!preparingSummary && openFailure && <ReadError layout="page" title="운동을 불러오지 못했어요"
+      action={<RefreshButton appearance="retry" loading={opening} onRefresh={() => void retryOpen()} />}>
+      {openFailure.preserved && <p className="muted small">운동 기록은 그대로 있어요.</p>}
+      {checkFailure ? <p className="muted small">{checkFailure === 'read' ? '인터넷 연결을 확인해 주세요.' : '운동 상태가 바뀌었어요. 이전 화면에서 확인해 주세요.'}</p>
+        : openFailure.kind === 'lock' && <p className="muted small">다른 탭에서 운동을 편집 중인지 확인해 주세요.</p>}
+    </ReadError>}
     {permissionIssue && <StatusNotice>{permissionIssue}</StatusNotice>}
-    {localOnly && onReconnect && <Button onClick={onReconnect}>로그인 상태 다시 확인</Button>}
+    {localOnly && onReconnect && <NoticeButton icon centered onClick={onReconnect}>로그인 상태 다시 확인</NoticeButton>}
   </section>
   const retryLocal = !state.writable && !state.unsavedDrafts && !state.pending
   // A saved FINISH can reach the editor before the workspace commits the summary handoff.

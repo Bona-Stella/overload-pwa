@@ -64,11 +64,9 @@ export function SupportSettings({ onBack }: { onBack: () => void }) {
     queueMicrotask(() => { if (current) void loadLicenses(false) })
     return () => { current = false }
   }, [licensePage, licenses, licenseFailed, loadLicenses])
-  if (licensePage) return <>
-    <OpenSourceLicenses entries={licenses} selected={licensePage.selected} onOpen={selected => setLicensePage({ selected })}
-      onBack={() => navigateBack(() => setLicensePage(licensePage.selected === undefined ? null : {}, true))} />
-    {licenseFailed && <StatusNotice error>라이선스를 불러오지 못했어요. <Button onClick={() => void loadLicenses(false)}>다시 확인</Button></StatusNotice>}
-  </>
+  if (licensePage) return <OpenSourceLicenses entries={licenses} selected={licensePage.selected} onOpen={selected => setLicensePage({ selected })}
+    onRetry={licenseFailed ? () => setLicenseFailed(false) : undefined}
+    onBack={() => navigateBack(() => setLicensePage(licensePage.selected === undefined ? null : {}, true))} />
 
   return <section aria-label="고객지원" className={settings.page}>
     <RecordSubpageHeader title="고객지원" onBack={onBack} backLabel="설정으로" headingRef={heading} />

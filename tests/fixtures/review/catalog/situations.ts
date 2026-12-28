@@ -39,7 +39,7 @@ const saveDeload = [...editDeload, press('중량 적용률'), enter('input[type=
 const deleteRecord = [tap('button[aria-haspopup="menu"]'), press('기록 전체 삭제', 'body'), press('삭제', 'dialog[open]')]
 const support = 'settingsScreen=support&inquiry='
 const sendInquiry = [press('버그 신고'), enter('dialog[open] textarea', '홈이 열리지 않아요.'), press('보내기', 'dialog[open]')]
-const reportError = [press('오류 상세'), press('문의하기'), enter('dialog[open] dialog[open] textarea', '홈이 열리지 않아요.'), press('보내기')]
+const reportError = [press('오류 자세히'), press('문의하기'), enter('dialog[open] dialog[open] textarea', '홈이 열리지 않아요.'), press('보내기')]
 const routineFile = JSON.stringify({ format: 'overload-routines', version: 1, routines: [
   { name: '상체 푸시', tag: 'PUSH', weightPlacements: [{ standardExerciseId: '20000000-1111-4222-8333-000000000011', manufacturerId: null,
     loadType: 'PLATE', setCount: 3, minReps: 8, maxReps: 12, startingWeightKg: '25' }], cardioPlacements: [] },
@@ -75,7 +75,7 @@ export const categories: Category[] = [
       at('routine-empty', '루틴 없음', page('routine'), '등록된 루틴이 없어요', see('상체 푸시 + 러닝'), tool('빈 루틴 목록')),
       at('routine-loading', '처음 불러오는 중', page('routine'), '루틴 목록을 확인하고 있어요.', tool('최초 루틴 조회 지연')),
       at('routine-stale', '새로고침 실패 · 기존 목록 유지', page('routine'), '새로고침', see('상체 푸시 + 러닝'), tool('기존 루틴 데이터 조회 실패')),
-      at('routine-failed', '첫 조회 실패', page('routine'), '인터넷 연결을 확인해 주세요.', see('상체 푸시 + 러닝'), tool('데이터 없는 루틴 조회 실패')),
+      at('routine-failed', '첫 조회 실패', page('routine'), '불러오지 못했어요', see('상체 푸시 + 러닝'), tool('데이터 없는 루틴 조회 실패')),
     ] },
     { title: '루틴 만들기·편집', situations: [
       at('routine-new', '새 루틴', page('routine'), '루틴 생성', see('상체 푸시 + 러닝'), tool('루틴 생성 · 저장·폐기')),
@@ -104,7 +104,7 @@ export const categories: Category[] = [
     { title: '계획 분석', situations: [
       at('plan', '계획 분석', page('schedule'), '주간 근육 계획', see('주간 일정 편집'), tool('계획 분석')),
       at('plan-stale', '새로고침 실패 · 기존 계획 유지', page('schedule'), '새로고침', see('주간 일정 편집'), tool('계획 분석'), see('가슴'), tool('기존 계획 유지 · 조회 오류')),
-      at('plan-failed', '조회 실패', page('schedule'), '인터넷 연결을 확인해 주세요.', see('주간 일정 편집'), tool('계획 분석 조회 실패')),
+      at('plan-failed', '조회 실패', page('schedule'), '불러오지 못했어요', see('주간 일정 편집'), tool('계획 분석 조회 실패')),
     ] },
   ] },
   { id: 'workout', title: '운동 진행', groups: [
@@ -145,7 +145,7 @@ export const categories: Category[] = [
       at('finish-unknown', '종료 결과 미확인', workout('done'), '운동 종료 상태 확인', see('운동 종료 및 요약'), tool('다음 종료 결과 미확인'), ...finishWorkout),
       at('finish-future', '종료 시각 오류', workout('future-finish'), '시간', ...finishWorkout),
       at('finish-summary', '운동 요약', workout('done'), '운동 기록 요약', ...finishWorkout),
-      at('finish-summary-failed', '요약 불러오기 실패', workout('done'), '새로고침', see('운동 종료 및 요약'), tool('종료 확정 후 요약 조회 실패'), ...finishWorkout),
+      at('finish-summary-failed', '요약 불러오기 실패', workout('done'), '다시 시도', see('운동 종료 및 요약'), tool('종료 확정 후 요약 조회 실패'), ...finishWorkout),
     ] },
     { title: '다른 기기·오프라인', situations: [
       at('read-only', '읽기 전용', workout('read-only'), '읽기 전용'),
@@ -177,7 +177,7 @@ export const categories: Category[] = [
       ['free', '자유 운동만 완료', '이번 주 자유 운동을 2회 완료했어요.'],
       ['unknown', '일정 이력 부족', '이번 주 일정 정보가 부족해요.'],
       ['loading', '불러오는 중', '이번 주 요약을 불러오고 있어요.'],
-      ['failure', '조회 실패', '운동 통계를 불러오지 못했어요.'],
+      ['failure', '조회 실패', '불러오지 못했어요'],
     ]) },
     { title: '운동 이력', situations: [
       at('history-recent', '최근 운동', page('records'), '상체 푸시 + 러닝'),
@@ -189,8 +189,8 @@ export const categories: Category[] = [
     ] },
     { title: '성장 추적', situations: [
       at('growth', '성장 추적', page('growth'), '성장 추적'),
-      at('growth-search-failed', '검색 실패', page('growth'), '인터넷 연결을 확인해 주세요.', tool('검색 실패'), press('검색 목록 열기')),
-      at('growth-period-failed', '기간 조회 실패', page('growth'), '인터넷 연결을 확인해 주세요.', tool('기간·배치 조회 실패'), press('검색 목록 열기'), press('벤치 프레스 가슴 · 근육 미분류')),
+      at('growth-search-failed', '검색 실패', page('growth'), '불러오지 못했어요', tool('검색 실패'), press('검색 목록 열기')),
+      at('growth-period-failed', '기간 조회 실패', page('growth'), '불러오지 못했어요', tool('기간·배치 조회 실패'), press('검색 목록 열기'), press('벤치 프레스 가슴 · 근육 미분류')),
     ] },
     { title: '기록 상세·정정·삭제', situations: [
       at('record-detail', '기록 상세', page('correction'), '운동 기록'),
@@ -207,7 +207,7 @@ export const categories: Category[] = [
       at('deload-ineligible', '아직 시작할 수 없음', 'deload=1&mode=ineligible', '시작 불가'),
       at('deload-ready', '시작 가능', 'deload=1&mode=time-zone', '시작 가능'),
       at('deload-time-zone', '운동 날짜 확인 실패', 'deload=1&mode=time-zone-failure', '운동 날짜를 확인하지 못했어요.'),
-      at('deload-start-unknown', '시작 결과 미확인', 'deload=1&mode=uncertain', '디로딩 시작을 확인하지 못했어요.'),
+      at('deload-start-unknown', '시작 결과 미확인', 'deload=1&mode=uncertain', '디로딩 시작을 확인하지 못했어요'),
     ] },
     { title: '진행 중', situations: [
       at('deload-home', '홈 · 1일차', 'deload=1&mode=active', '디로딩 · 1일차'),
@@ -252,7 +252,7 @@ export const categories: Category[] = [
         ['both', '이메일과 Google 로그인', '이메일 · Google'],
         ['demo', '공개 체험 계정', '공개 체험 계정'],
         ['loading', '계정 정보 불러오는 중', '내 계정'],
-        ['failed', '계정 정보 조회 실패', '계정 정보를 불러오지 못했어요.'],
+        ['failed', '계정 정보 조회 실패', '불러오지 못했어요'],
       ]),
     ] },
     { title: '운동 설정', situations: [
@@ -281,21 +281,22 @@ export const categories: Category[] = [
       at('import-pending', '가져오는 중', 'settingsScreen=import&answer=slow', '루틴 1개 가져오기', chooseRoutineFile, press('루틴 1개 가져오기')),
       at('import-done', '가져오기 완료', 'settingsScreen=import&memo=VERIFIED', '루틴 1개를 가져왔어요.', chooseRoutineFile, press('루틴 1개 가져오기')),
       at('import-failed', '가져오기 실패', 'settingsScreen=import&answer=failed', '파일에 현재 선택할 수 없는 운동 종목이 있어요.', chooseRoutineFile, press('루틴 1개 가져오기')),
-      at('import-list-failed', '가져온 뒤 목록 갱신 실패', 'settingsScreen=import&answer=unconfirmed', '루틴 목록을 갱신하지 못했어요.', chooseRoutineFile, press('루틴 1개 가져오기')),
+      at('import-list-failed', '가져온 뒤 목록 갱신 실패', 'settingsScreen=import&answer=unconfirmed', '불러오지 못했어요', chooseRoutineFile, press('루틴 1개 가져오기')),
       at('export', '내보내기', 'settingsScreen=export', '루틴 0개 내보내기'),
       at('export-selected', '내보내기 · 전체 선택', 'settingsScreen=export', '전체 해제', press('전체 선택')),
       at('export-pending', '내보내는 중', 'settingsScreen=export&answer=slow', '루틴 4개 내보내기', press('전체 선택'), press('루틴 4개 내보내기')),
       at('export-failed', '내보내기 실패', 'settingsScreen=export', '선택한 루틴 중 현재 내보낼 수 없는 루틴이 있어요.', press('전체 선택'), press('루틴 4개 내보내기')),
       at('export-empty', '내보낼 루틴 없음', 'settingsScreen=export&answer=empty', '내보낼 루틴이 없어요.'),
-      at('export-unread', '내보내기 목록 조회 실패', 'settingsScreen=export&answer=error', '루틴 목록을 불러오지 못했어요.'),
+      at('export-unread', '내보내기 목록 조회 실패', 'settingsScreen=export&answer=error', '불러오지 못했어요'),
     ] },
     { title: '공지사항', situations: [
       at('notices', '목록', 'settingsScreen=notices', '개인정보 처리방침 변경 안내'),
       at('notices-empty', '공지 없음', 'settingsScreen=notices&answer=empty', '등록된 공지사항이 없어요.'),
       at('notices-loading', '불러오는 중', 'settingsScreen=notices&answer=loading', '공지사항을 불러오고 있어요.'),
-      at('notices-failed', '조회 실패', 'settingsScreen=notices&answer=error', '공지사항을 불러오지 못했어요.'),
+      at('notices-failed', '조회 실패', 'settingsScreen=notices&answer=error', '공지사항을 불러오지 못했어요'),
       at('notice', '공지 상세', 'settingsScreen=notice', '적용 문서'),
-      at('notice-unread', '읽음 처리 실패', 'settingsScreen=notice&answer=unconfirmed', '읽음 상태를 확인하지 못했어요.'),
+      at('notice-failed', '공지 상세 조회 실패', 'settingsScreen=notice&answer=error', '공지 내용을 불러오지 못했어요'),
+      at('notice-unread', '읽음 처리 실패', 'settingsScreen=notice&answer=unconfirmed', '읽음 상태를 확인하지 못했어요'),
     ] },
     { title: '고객지원', situations: [
       at('support', '고객지원', support + 'sent', '고객지원 이메일'),
@@ -311,6 +312,7 @@ export const categories: Category[] = [
       at('support-guide', '사용법', support + 'sent', '닫기', press('사용법')),
       at('support-updates', '업데이트 내역', support + 'sent', '닫기', press('업데이트 내역')),
       at('licenses', '오픈소스 라이선스', 'settingsScreen=licenses', 'recharts'),
+      at('licenses-failed', '오픈소스 라이선스 조회 실패', 'settingsScreen=licenses&answer=error', '라이선스를 불러오지 못했어요'),
     ] },
     { title: '서비스 문서', situations: [
       at('terms', '이용약관', 'settingsScreen=terms', '이용약관'),
@@ -361,7 +363,7 @@ export const categories: Category[] = [
     ]) },
     { title: '로그인 상태·이용 정지', situations: [
       at('session-checking', '로그인 상태 확인 중', 'authAccount=1&scenario=checking', '로그인 상태를 확인하고 있어요.'),
-      at('session-unavailable', '로그인 상태 확인 불가', 'authAccount=1&scenario=unavailable', '로그인 상태 다시 확인'),
+      at('session-unavailable', '로그인 상태 확인 불가', 'authAccount=1&scenario=unavailable', '다시 확인'),
       at('suspended-policy', '이용 정지 · 약관 위반', 'authAccount=1&scenario=suspended&reason=POLICY_VIOLATION', '사유: 이용약관 위반'),
       at('suspended-request', '이용 정지 · 회원 요청', 'authAccount=1&scenario=suspended&reason=USER_REQUEST', '사유: 회원 요청'),
       at('suspended-operations', '이용 정지 · 운영상 조치', 'authAccount=1&scenario=suspended&reason=OPERATIONS', '사유: 서비스 운영상 필요한 조치'),
@@ -433,6 +435,15 @@ export const categories: Category[] = [
     { title: '앱 아이콘', situations: [at('app-icons', '앱 아이콘', 'app=icons', 'Apple Touch')] },
   ] },
   { id: 'errors', title: '오류·제보', groups: [
+    { title: '불러오기 실패', situations: each('error', 'errorFrame=', [
+      ['read-section', '한 구역만 실패', '불러오지 못했어요'],
+      ['read-section-loading', '한 구역 · 다시 시도 중', '불러오지 못했어요'],
+      ['read-section-failed', '한 구역 · 다시 시도해도 실패', '알림 닫기', press('다시 시도')],
+      ['read-section-wait', '한 구역 · 잠시 기다려야 할 때', '잠시 후 가능'],
+      ['read-page', '화면 전체 실패', '가이드를 불러오지 못했어요'],
+      ['read-page-loading', '화면 전체 · 다시 시도 중', '가이드를 불러오지 못했어요'],
+      ['read-page-details', '화면 전체 · 자세히 있음', '자세히'],
+    ]) },
     { title: '운동 시작이 확인되지 않을 때', situations: [
       ...each('error', 'errorFrame=', [
         ['start', '시작 상태 미확인 · 시작 취소 버튼', '시작 취소'],
@@ -448,16 +459,16 @@ export const categories: Category[] = [
       ['finish-refused-clock', '기기 시각 확인 필요', '기기의 날짜와 시간 설정을 확인한 뒤 다시 종료해 주세요.', ...finishWorkout],
     ]) },
     { title: '서버에 저장하지 못한 운동', situations: [
-      at('kept', '홈 안내', 'errorFrame=kept', '운동 2건이 이 기기에 남아 있어요.'),
+      at('kept', '홈 안내', 'errorFrame=kept', '저장하지 못한 운동이 2건 있어요'),
       at('kept-list', '내용 확인', 'errorFrame=kept', '내용을 읽을 수 없는 기록', press('확인하기')),
       at('kept-delete', '지우기 확인', 'errorFrame=kept', '이 운동 기록을 지울까요?', press('확인하기'), press('이 기기에서 지우기')),
       at('kept-failed', '지우기 실패', 'errorFrame=kept-failed', '기록을 지우지 못했어요.', press('확인하기'), press('이 기기에서 지우기'), press('지우기')),
     ] },
     { title: '서버가 이전 상태로 돌아갔을 때', situations: [
-      at('restored', '안내', 'errorFrame=restored', '이 기기의 기록 지우고 계속'),
-      at('restored-confirm', '지우기 확인', 'errorFrame=restored', '이 기기의 기록을 지울까요?', press('이 기기의 기록 지우고 계속')),
-      at('restored-done', '지운 뒤 홈', 'errorFrame=restored', '운동 시작', press('이 기기의 기록 지우고 계속'), press('지우고 계속')),
-      at('restored-failed', '지우기 실패', 'errorFrame=restored-failed', '기기의 기록을 지우지 못했어요.', press('이 기기의 기록 지우고 계속'), press('지우고 계속')),
+      at('restored', '안내', 'errorFrame=restored', '기록 지우고 계속'),
+      at('restored-confirm', '지우기 확인', 'errorFrame=restored', '이 기기의 기록을 지울까요?', press('기록 지우고 계속')),
+      at('restored-done', '지운 뒤 홈', 'errorFrame=restored', '운동 시작', press('기록 지우고 계속'), press('지우고 계속')),
+      at('restored-failed', '지우기 실패', 'errorFrame=restored-failed', '기기의 기록을 지우지 못했어요.', press('기록 지우고 계속'), press('지우고 계속')),
     ] },
     { title: '데모·로그인이 끝났을 때', situations: [
       ...each('error', 'errorFrame=', [
@@ -468,20 +479,20 @@ export const categories: Category[] = [
       at('login-expired-notice', '로그인 만료 후 로그인 화면', 'authAccount=1&scenario=login-expired', '로그인이 만료됐어요.'),
     ] },
     { title: '네트워크·서버', situations: each('error', 'errorFrame=', [
-      ['internet', '인터넷 연결 실패', '인터넷 연결을 확인해 주세요.'],
-      ['server', '서버 연결 실패', '홈을 불러오지 못했어요.'],
-      ['timeout', '요청 Timeout', '응답을 기다리는 시간이 길어졌어요.'],
-      ['http-500', 'HTTP 500', '서비스가 요청을 처리하지 못했어요.'],
-      ['http-502', 'HTTP 502', '서비스 응답을 받아오지 못했어요.'],
-      ['http-503', 'HTTP 503', '서비스를 지금 이용하기 어려워요.'],
-      ['http-504', 'HTTP 504', '서비스 응답이 늦어졌어요.'],
-      ['http-429', 'HTTP 429', '지금은 더 요청할 수 없어요.'],
+      ['internet', '인터넷 연결 실패', '인터넷 연결을 확인해 주세요'],
+      ['server', '서버 연결 실패', '홈을 불러오지 못했어요'],
+      ['timeout', '요청 Timeout', '응답을 기다리는 시간이 길어졌어요'],
+      ['http-500', 'HTTP 500', '서비스가 요청을 처리하지 못했어요'],
+      ['http-502', 'HTTP 502', '서비스 응답을 받아오지 못했어요'],
+      ['http-503', 'HTTP 503', '서비스를 지금 이용하기 어려워요'],
+      ['http-504', 'HTTP 504', '서비스 응답이 늦어졌어요'],
+      ['http-429', 'HTTP 429', '지금은 더 요청할 수 없어요'],
     ]) },
     { title: '인증·권한', situations: each('error', 'errorFrame=', [
-      ['expired', '로그인 만료', '로그인 상태를 다시 확인해 주세요.'],
-      ['forbidden', '권한 부족', '이 기능을 사용할 권한이 없어요.'],
+      ['expired', '로그인 만료', '로그인 상태를 다시 확인해 주세요'],
+      ['forbidden', '권한 부족', '이 기능을 사용할 권한이 없어요'],
       ['editor', '편집권 충돌', '운동 편집 권한'],
-      ['conflict', '상태 충돌', '최신 상태를 확인해 주세요.'],
+      ['conflict', '상태 충돌', '최신 상태를 확인해 주세요'],
     ]) },
     { title: '운동 저장·복구', situations: each('error', 'errorFrame=', [
       ['snapshot', '저장 결과 미확인', '저장 결과 확인'],
@@ -491,7 +502,7 @@ export const categories: Category[] = [
     ]) },
     { title: '앱 실행', situations: each('error', 'errorFrame=', [
       ['startup', '앱 시작 실패', '앱 화면을 열지 못했어요'],
-      ['render', '화면 표시 오류', '앱 화면을 열지 못했어요'],
+      ['render', '화면 표시 오류 · 보내지 않은 운동 있음', '문의 정보 보기'],
       ['render-reopen', '화면 표시 오류 · 앱 다시 열기', '앱 다시 열기'],
     ]) },
     { title: '오류 상세', situations: each('error', 'errorFrame=', [
@@ -500,7 +511,7 @@ export const categories: Category[] = [
       ['no-request', '요청 번호 없음', '문의하기'],
     ]) },
     { title: '오류 제보', situations: [
-      at('report-write', '제보 작성', 'errorFrame=report-sent', '함께 보낼 오류 내용', press('오류 상세'), press('문의하기')),
+      at('report-write', '제보 작성', 'errorFrame=report-sent', '함께 보낼 오류 내용', press('오류 자세히'), press('문의하기')),
       ...each('report', 'errorFrame=report-', [
         ['sent', '접수 완료', '문의를 접수했어요.', ...reportError],
         ['retry', '전송 실패', '문의를 보내지 못했어요.', ...reportError],
@@ -508,7 +519,7 @@ export const categories: Category[] = [
         ['daily', '하루 5건 제한', '문의 5건을 모두 보냈어요.', ...reportError],
         ['open', '처리 중 3건 제한', '처리 중인 문의가 3건 있어요.', ...reportError],
         ['account', '로그인 계정이 바뀜', '로그인한 계정이 바뀌었어요.', ...reportError],
-        ['guest', '로그인 전·데모', '문의 정보 복사', press('오류 상세')],
+        ['guest', '로그인 전·데모', '문의 정보 복사', press('오류 자세히')],
       ]),
     ] },
   ] },
@@ -531,8 +542,8 @@ export const categories: Category[] = [
       at('component-empty-search', '검색 결과 없음', 'components=1&component=empty', '검색 결과가 없어요', tool('검색 결과 없음')),
       at('component-empty-cards', '빈 카드 모음', 'fixture=record-cards&emptyCards=1', '분석할 주간 일정이 없어요'),
       at('component-status', '상태 태그', 'components=1&component=status', '증량 가능', tool('상태 표시 예시')),
-      at('component-refresh', '새로고침 성공', 'components=1&component=refresh', '알림 닫기', tool('조회 성공'), press('새로고침')),
-      at('component-refresh-failed', '새로고침 실패', 'components=1&component=refresh', '알림 닫기', tool('조회 실패'), press('새로고침')),
+      at('component-refresh', '다시 시도 성공', 'components=1&component=refresh', '알림 닫기', tool('조회 성공'), press('다시 시도')),
+      at('component-refresh-failed', '다시 시도 실패', 'components=1&component=refresh', '알림 닫기', tool('조회 실패'), press('다시 시도')),
     ] },
     { title: '선택·입력', situations: [
       at('component-search', '검색과 태그', 'components=1&component=tags', '운동량 추이', tool('검색 태그 UI')),

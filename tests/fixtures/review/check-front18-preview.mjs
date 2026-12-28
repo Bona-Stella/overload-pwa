@@ -30,13 +30,9 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await waitFor(() => evaluate(`document.querySelector('[data-workout-save-details]')?.innerText.includes(${JSON.stringify(label)})`), 'save panel')
     assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false)
   }
-  const audit = async (use, tone, whiteAction) => {
+  const audit = async (use, tone) => {
     await waitFor(() => evaluate(`!!document.querySelector('dialog[open][data-message-tone="${tone}"]')`), use)
     const report = await auditMessageDialog({ send, evaluate }, `FRONT 18 / ${use}`, tone)
-    if (whiteAction) for (const sample of report.samples) {
-      assert.ok(sample.actions.some(action => action.label === whiteAction && action.recovery && !action.disabled),
-        `${use}: ${JSON.stringify(sample.actions)}`)
-    }
     dialogs.push(report)
   }
   const dismiss = async () => { await click('닫기', 'dialog .icon-button'); await modalClosed() }
@@ -275,7 +271,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await tools('읽기 전용 세션·기기 인계')
     await click('이 기기로 운동 가져오기')
     await shown('기기 변경 실패')
-    await audit('기기 인계 실패', 'error', '다시 시도')
+    await audit('기기 인계 실패', 'error')
     await click('다시 시도', 'dialog button')
     await modalClosed()
     await save('saved')
@@ -331,7 +327,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await click('확인')
     await shown('코드가 맞지 않거나 만료됐어요.')
     await input('details select', 'account-failed')
-    await shown('계정 정보를 불러오지 못했어요.')
+    await shown('계정 정보를 불러오지 못했어요')
     await input('details select', 'account')
     await click('로그인된 기기 관리')
     await waitFor(pageFade, 'device page arrival fade')
@@ -369,7 +365,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await shown('등록된 루틴이 없어요')
     assert.equal(await evaluate(`document.querySelector('[data-content-state=empty] h2').textContent`), '등록된 루틴이 없어요')
     await click('데이터 없는 루틴 조회 실패')
-    await waitFor(() => evaluate(`!!document.querySelector('[data-content-state=error] h2')`), 'routine first read error')
+    await waitFor(() => evaluate(`!!document.querySelector('[data-content-state=error] [role=alert]')`), 'routine first read error')
     await fresh('데이터 없는 루틴 조회 실패', '[aria-label="루틴"] [data-refresh]')
     await click('정상 루틴 목록')
     await click('루틴 생성 · 저장·폐기')
@@ -409,7 +405,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await click('일정 조회 실패 · 쓰기 차단')
     await fresh('기존 일정이 있는 조회 실패', '[aria-label="루틴 주간 일정"] [data-refresh]')
     await click('계획 분석 조회 실패')
-    await shown('인터넷 연결을 확인해 주세요.')
+    await waitFor(() => evaluate(`document.querySelector('[aria-label="계획 세트 분포"] [role=alert]')?.textContent === '불러오지 못했어요'`), 'plan read error in its section')
     await fresh('계획 분석 조회 복구', '[aria-label="루틴"] [data-refresh]')
     await click('루틴으로')
     await click('일정·계획 조회 복구')
@@ -468,11 +464,11 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       await settleViewport(width)
       assert.deepEqual(await evaluate(`(() => {
         const button = document.querySelector(${JSON.stringify(readRetry)});
-        const icon = button.closest('[data-content-state]').querySelector('[data-feedback-icon=error]').parentElement;
+        const line = button.closest('[data-content-state]').querySelector('[role=alert]');
         return [getComputedStyle(button).backgroundColor, getComputedStyle(button).borderTopWidth,
-          getComputedStyle(icon).backgroundColor, button.lastElementChild.textContent, button.getBoundingClientRect().height >= 44,
+          line.getBoundingClientRect().height < 30, button.lastElementChild.textContent, button.getBoundingClientRect().height >= 44,
           document.documentElement.scrollWidth <= innerWidth];
-      })()`), ['rgba(0, 0, 0, 0)', '0px', 'rgba(0, 0, 0, 0)', '새로고침', true, true])
+      })()`), ['rgba(0, 0, 0, 0)', '0px', true, '다시 시도', true, true])
       if (width !== 393) continue
       await click('다음 새로고침 시간 초과 예약')
       const errorLayout = await retryLayout()
@@ -498,12 +494,12 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       return true;
     })()`), 'fresh record read error')
     await click('다음 새로고침 실패 예약')
-    await click('새로고침', readRetry)
+    await click('다시 시도', readRetry)
     await auditRefreshMotion(evaluate, readRetry)
     await toast('인터넷 연결을 확인해 주세요.', 'error')
     await click('알림 닫기')
     await click('다음 새로고침 성공 예약')
-    await click('새로고침', readRetry)
+    await click('다시 시도', readRetry)
     await auditRefreshMotion(evaluate, readRetry)
     await shown('상체 푸시 + 러닝')
     await toast('운동 기록을 불러왔어요.', 'success')

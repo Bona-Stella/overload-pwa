@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from 'react'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
-import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -113,8 +113,8 @@ export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = nul
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     {snapshot && refreshFailed && <RefreshButton onRefresh={() => recovery.retry(onRetry)} loading={refreshing} disabled={busy} failure="기기 상태를 다시 확인해 주세요." />}
     {state.status === 'loading' ? <LoadingSkeleton layout="settings" label="로그인된 기기를 확인하고 있어요." />
-      : state.status === 'error' ? <ContentError title="로그인된 기기를 불러오지 못했어요."
-        action={<RefreshButton onRefresh={() => recovery.retry(onRetry)} loading={refreshing} disabled={busy} />} />
+      : state.status === 'error' ? <Card><h2>로그인 기기 목록</h2>
+        <ReadError action={<RefreshButton appearance="retry" onRefresh={() => recovery.retry(onRetry)} loading={refreshing} disabled={busy} />} /></Card>
       : snapshot && <>
         {current && card(current)}
         {devices.length > 0 && !current && <AccountNote>현재 기기를 확인할 수 없어요.</AccountNote>}

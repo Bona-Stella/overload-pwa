@@ -38,8 +38,10 @@ export async function auditRefreshMotion(evaluate, selector, reduced = false, mi
   const first = samples[0]
   assert.ok(samples.at(-1).elapsed >= 2500)
   assert.ok(first.button[3] >= minimumHeight)
+  const announcement = { '새로고침': '새로고침 중', '다시 시도': '다시 불러오는 중' }[first.label]
+  assert.ok(announcement, first.label)
   for (const [index, sample] of samples.entries()) {
-    assert.deepEqual([sample.active, sample.opacity, sample.label, sample.announcement], [true, '1', '새로고침', '새로고침 중'])
+    assert.deepEqual([sample.active, sample.opacity, sample.label, sample.announcement], [true, '1', first.label, announcement])
     assert.deepEqual([sample.button, sample.slot, sample.scroll], [first.button, first.slot, first.scroll])
     assert.ok(sample.center.every((value, i) => Math.abs(value - first.center[i]) < 0.1))
     if (reduced) {

@@ -12,7 +12,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { ReadOnlyDetailContext } from '../../components/detail-view-mode.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -21,6 +21,7 @@ import styles from '../workout-flow/WorkoutFlow.module.css'
 import detailStyles from '../workout-flow/WorkoutRecordDetail.module.css'
 import { Dialog } from '../../components/Dialog.tsx'
 import { recordDeletionConsequence } from '../../components/common-ui/message-copy.ts'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
@@ -125,9 +126,10 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
   return <>
     {!showRecord && <>
       <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
-      {issue ? <ContentError title={summary ? '운동 요약을 불러오지 못했어요.' : '운동 기록을 불러오지 못했어요.'}
-        description={summary && session?.status === 'FINISHED' ? '운동을 종료했고 기록은 저장됐어요.' : undefined}
-        action={<RefreshButton loading={!!view?.state.busy} failure={issue} onRefresh={() => recovery.retry(() => stale ? void view?.controller.refresh() : setRetry(value => value + 1))} />} />
+      {issue ? <ReadError layout="page" title={summary ? '운동 요약을 불러오지 못했어요' : '운동 기록을 불러오지 못했어요'}
+        action={<RefreshButton appearance="retry" loading={!!view?.state.busy} failure={issue} onRefresh={() => recovery.retry(() => stale ? void view?.controller.refresh() : setRetry(value => value + 1))} />}>
+        {summary && session?.status === 'FINISHED' && <p className="muted small">운동을 종료했고 기록은 저장됐어요.</p>}
+      </ReadError>
         : summary ? showSummaryWait && <StatusNotice>운동 기록 요약을 불러오고 있어요.</StatusNotice>
           : <LoadingSkeleton layout="detail" label="운동 기록을 확인하고 있어요." />}
     </>}
@@ -187,16 +189,18 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   const recovery = useReadRecoveryToast(accountReady ? 'record-detail:' + (server?.id ?? '') : null, state.busy ? 'pending' : state.issue || state.changesIssue ? 'failed' : server ? 'ready' : 'pending', '운동 기록을 불러왔어요.')
   const refresh = () => recovery.retry(() => void controller.refresh())
   const toast = <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-  if (!server) return <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={state.busy} failure={state.issue} onRefresh={refresh} />} />
+  if (!server) return <ReadError layout="page" title="운동 기록을 불러오지 못했어요" action={<RefreshButton appearance="retry" loading={state.busy} failure={state.issue} onRefresh={refresh} />} />
   const name = (id: string) => recordName(server,id,definitions)
   const records = new Map([...(baseline ?? server).snapshot.state.performedSets, ...(baseline ?? server).snapshot.state.cardioResults].map(record => [record.id, record]))
   const history = recordChangeGroups(state.changes?.events ?? [])
   const pendingActions = pending && !dialog && <Card className={detailStyles.recordPending}><StatusNotice>변경 결과를 아직 확인하지 못했어요.</StatusNotice>
-    <Button disabled={!writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</Button>
-    <Button variant="quiet" disabled={!writable || !state.changes || !!state.changesIssue} pending={state.busy} onClick={() => void confirm({
-      title: '현재 기록을 확인했나요?', description: <p>현재 기록과 변경 이력을 검토 완료로 표시해요.<br />추가 변경은 다시 선택해 주세요.</p>,
-      confirmLabel: '검토 완료', onConfirm: () => controller.reviewed(),
-    })}>현재 기록 확인 완료</Button>
+    <div className={detailStyles.recordPendingActions}>
+      <NoticeButton icon disabled={!writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</NoticeButton>
+      <NoticeButton disabled={!writable || !state.changes || !!state.changesIssue} pending={state.busy} onClick={() => void confirm({
+        title: '현재 기록을 확인했나요?', description: <p>현재 기록과 변경 이력을 검토 완료로 표시해요.<br />추가 변경은 다시 선택해 주세요.</p>,
+        confirmLabel: '검토 완료', onConfirm: () => controller.reviewed(),
+      })}>현재 기록 확인 완료</NoticeButton>
+    </div>
   </Card>
   const status = <>
     {server.status==='AUTO_CLOSED' && <StatusNotice>오랫동안 새 기록이 없어 운동을 자동으로 마쳤어요. 실제로 끝낸 시간은 알 수 없어요.</StatusNotice>}
@@ -280,8 +284,8 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
     detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={readOnly ? undefined : menu} recordFooter={footer}
     recordChanges={{ preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
     {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name} semantics={server.loadSemanticsByExercise}/>}
-    {state.changesIssue && <ContentError title="기록 변경 이력을 불러오지 못했어요."
-      action={<RefreshButton loading={state.busy} failure={state.changesIssue} onRefresh={refresh}/>}/>}
+    {state.changesIssue && <Card><h2>기록 변경 이력</h2>
+      <ReadError action={<RefreshButton appearance="retry" loading={state.busy} failure={state.changesIssue} onRefresh={refresh}/>}/></Card>}
     {status}
     {!summary && closedPendingApprovals(server).map(({ sessionExerciseId }) =>
       <ClosedApproval key={sessionExerciseId} server={server} id={sessionExerciseId} controller={controller} disabled={disabled || correcting}/>)}

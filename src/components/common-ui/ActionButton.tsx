@@ -2,7 +2,7 @@ import type { ComponentPropsWithoutRef } from 'react'
 import { useDelayedPending } from '../useDelayedPending.ts'
 import styles from './ActionButton.module.css'
 
-export type ActionAppearance = 'primary' | 'secondary' | 'danger-outline' | 'danger-primary' | 'contrast-outline' | 'warning' | 'recovery'
+export type ActionAppearance = 'primary' | 'secondary' | 'danger-outline' | 'danger-primary' | 'contrast-outline' | 'warning'
 type ActionButtonProps = ComponentPropsWithoutRef<'button'> & {
   appearance?: ActionAppearance
   size?: 'regular' | 'modal' | 'small'

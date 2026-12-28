@@ -10,7 +10,7 @@ import { Button, Card } from '../../components/ui.tsx'
 import { RecentWorkoutHeading } from '../../components/common-ui/RecentWorkoutHeading.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
-import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -214,7 +214,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   useLayoutEffect(() => { onReadSettled?.(settled) }, [onReadSettled, settled])
   const feedback = useReadErrorToast(enabled ? monthIssue ?? (hasVerifiedPage && !busy ? issue?.issue : undefined) : undefined)
   const recovery = useReadRecoveryToast(enabled && feedbackVisible ? key + ':' + revision : null, busy ? 'pending' : issue ? 'failed' : hasVerifiedPage ? 'ready' : 'pending', '운동 기록을 불러왔어요.')
-  const retry = <RefreshButton disabled={!enabled} loading={busy} failure={!hasVerifiedPage ? issue?.issue : null} onRefresh={() => recovery.retry(() => void load(issue?.cursor))} />
+  const retry = <RefreshButton appearance={hasVerifiedPage ? 'refresh' : 'retry'} disabled={!enabled} loading={busy} failure={!hasVerifiedPage ? issue?.issue : null} onRefresh={() => recovery.retry(() => void load(issue?.cursor))} />
   const range = page?.range
   return <section className={`stack record-feed ${recent ? '' : activityStyles.page}`} aria-label={recent ? '최근 7일 운동 기록' : '전체 운동 이력'}>
     {recent && <RecentWorkoutHeading range={range?.fromDate && range.toDateExclusive ? `${range.fromDate.slice(2)} ~ ${addDays(range.toDateExclusive, -1).slice(2)}` : undefined} onViewAll={onViewAll} />}
@@ -229,7 +229,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
         onChange={value => setSearch(value, true)} onInvalid={onInvalid} />}
     </Card>}
     <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
-      {!hasVerifiedPage && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
+      {!hasVerifiedPage && (issue ? recent ? <Card><ReadError action={retry} /></Card> : <ReadError layout="page" title="운동 기록을 불러오지 못했어요" action={retry} /> : <RecordCardPlaceholder />)}
       {hasVerifiedPage && !rows.length && <EmptyState compact={!!displayedSearch} icon={<FeedbackIcon name={displayedSearch ? 'search' : 'record'} size={24} />}
         title={displayedSearch ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
       {rows.map((row, index) => {

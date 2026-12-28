@@ -7,7 +7,7 @@ import { NumberWheel } from '../../components/NumberWheel.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
@@ -230,7 +230,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
         disabled={busy && !saving || !canSave} loading={saving} keepLabelDuringLoading>
         {reviewRequest ? '최신 설정 확인' : '변경 사항 저장'}
       </Button>}
-    </form> : loadIssue ? <ContentError title="휴식 설정을 불러오지 못했어요." action={onRetry && <RefreshButton loading={busy} onRefresh={() => recovery.retry(onRetry)} failure={loadIssue} />} /> : <LoadingSkeleton layout="settings" label="휴식 설정을 불러오고 있어요." />}
+    </form> : loadIssue ? <ReadError layout="page" title="휴식 설정을 불러오지 못했어요" action={onRetry && <RefreshButton appearance="retry" loading={busy} onRefresh={() => recovery.retry(onRetry)} failure={loadIssue} />} /> : <LoadingSkeleton layout="settings" label="휴식 설정을 불러오고 있어요." />}
     {review && <p className="muted small">검토용 예시 휴식 시간이에요.</p>}
     {confirmation}
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />

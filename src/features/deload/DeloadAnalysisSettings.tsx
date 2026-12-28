@@ -16,6 +16,7 @@ import type { RestExitGuard } from '../settings/RestSettings.tsx'
 import { cardioMotionValue } from '../workout-online/cardio-measurement.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { Switch } from '../../components/common-ui/Switch.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { ReturnToGeneral } from './DeloadDetail.tsx'
 import { defaultDeloadPolicy, deloadPolicyFields, sameDeloadPolicy, validDeloadPolicyValue } from './policy.ts'
 import type { DeloadPolicy, DeloadPolicyField, DeloadPolicyValues } from './policy.ts'
@@ -222,7 +223,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
             <SettingsReveal open={analysis?.enabled !== false}><p className={settings.description}>운동 기록을 분석하여 디로딩을 추천해요.</p></SettingsReveal>
             <SettingsReveal open={analysis?.enabled === false}><p className={settings.description}>분석을 다시 켜면 0주부터 시작해요.</p></SettingsReveal>
           </div>
-          {!analysis && <Button loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</Button>}
+          {!analysis && <NoticeButton icon loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</NoticeButton>}
         </div>
         {fieldRow('targetWeeks', '권장 주수를 변경해도 기존 누적값은 유지돼요.')}
       </Card>

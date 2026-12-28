@@ -331,7 +331,7 @@ test('a forbidden revalidation discards previously displayed statistics',async t
   const f=setup(t);await f.respond(3)
   f.update({ refreshKey:'again' });f.render();f.requests.at(-1).reject({ status:403 });await flush();f.render()
   assert.equal(f.view().props.data,null)
-  assert(nodes(f.render()).some(n=>n.type?.name==='ContentError'&&n.props.title==='운동 통계를 불러오지 못했어요.'))
+  assert(nodes(f.render()).some(n=>n.type?.name==='ReadError'))
 })
 test('failed requests offer a retry and retain the selected activity period',async t=>{
   const f=setup(t);await f.respond(1);f.open('activity');await f.respond(2)

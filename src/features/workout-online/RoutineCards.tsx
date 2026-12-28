@@ -29,7 +29,7 @@ function exerciseSummary(first: string | null, count: number) {
   return (first ?? '없음') + (count > 1 ? ` 외 ${count - 1}` : '')
 }
 
-export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone, date, temporary, assignedView = false, heading, selection, bulkDelete, swap, presetSelecting = false }: {
+export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listNotice, timeZone, date, temporary, assignedView = false, heading, selection, bulkDelete, swap, presetSelecting = false }: {
   timeZone?: string;
   date?: string; temporary?: boolean; assignedView?: boolean; heading?: ReactNode;
   week?: Pick<SchedulePreset, 'assignments' | 'version'>;
@@ -37,7 +37,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   swap?: WeekSwap;
   presetSelecting?: boolean;
   presetHeader?: (viewToggle: ReactNode) => ReactNode; presetNavigation?: ReactNode; presetAssignments?: (id: string) => ReactNode; schedule?: ReactNode; scheduleEditing?: boolean;
-  scheduleState?: ReactNode; scheduleLoading?: boolean; listState?: ReactNode; listRetry?: ReactNode;
+  scheduleState?: ReactNode; scheduleLoading?: boolean; listState?: ReactNode; listNotice?: ReactNode;
   onEdit?: (id: string) => void; onDelete?: (id: string) => void;
   retention?: (id: string) => { retained: boolean; toggle: () => void } | undefined;
   canManage?: (id: string) => boolean;
@@ -184,7 +184,8 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           { id: 'assigned', name: presetHeader ? '이 일정 배정' : '배정된 루틴', disabled: !week },
           { id: 'unassigned', name: presetHeader ? '이 일정 미배정' : '미배정된 루틴', disabled: !week },
           ...(selection ? routineTags.map(tag => ({ id: `tag:${tag}`, name: tag })) : []),
-        ]} />}{listRetry}</div>
+        ]} />}</div>
+      {listNotice && <div className={styles.listNotice}>{listNotice}</div>}
       <div inert={presetSelecting} data-preset-motion-region={presetHeader ? true : undefined}>
       {!summaries.length && !(generalList && day !== null) && <EmptyState icon={<FeedbackIcon name="routine" size={24} />}
         title={assignedView ? '이 일정에 배정된 루틴이 없어요.' : '등록된 루틴이 없어요'}

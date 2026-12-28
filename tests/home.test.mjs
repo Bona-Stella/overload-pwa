@@ -165,7 +165,7 @@ test('the last routine can be replaced with an applied schedule, subject to work
     { sharedWorkoutBusy: true }, { completionRestDay: true }, { todayCompleted: true }, { setupChecking: true },
     { startReadIssue: '최신 목록 확인 실패' }, { setupWeekFailed: true }, { regularSetup: undefined },
   ]) assert.doesNotMatch(render(extra), />루틴 가져오기<|>첫 루틴을 준비해 보세요</)
-  assert.match(render({ startReadIssue: '최신 목록 확인 실패' }), /최신 루틴과 일정을 불러오지 못했어요/)
+  assert.match(render({ startReadIssue: '최신 목록 확인 실패' }), /TODAY.*data-content-state="error".*불러오지 못했어요.*다시 시도.*이번 주 일정/)
   assert.match(render({ overview: { plannedDays: [{ date, status: 'PLANNED', plan: routine,
     achievement: { displayStatus: 'FULL' } }] } }), /오늘의 운동을 완료했어요/)
 })
@@ -186,7 +186,7 @@ test('an independently recorded workout replaces the empty Today card and leaves
   const selected = render({ selection: { override: { date, routineId: routine.id }, setOverride() {} } })
   assert.match(selected, /data-click-action="start"/)
   assert.doesNotMatch(selected, /오늘 운동을 기록했어요|data-home-setup-target="start"/)
-  assert.match(render({ todayRecord: 'failed' }), /오늘 운동 기록을 불러오지 못했어요/)
+  assert.match(render({ todayRecord: 'failed' }), /TODAY.*data-content-state="error".*불러오지 못했어요.*다시 시도/)
   assert.doesNotMatch(render({ todayRecord: 'pending' }), /오늘 할 루틴을 선택하세요|data-click-action="start"/)
   assert.match(render({}, { summaries: [] }), /첫 루틴을 준비해 보세요.*루틴 가져오기/)
   for (const extra of [{ active: session }, { attempt: true }, { completionRestDay: true }, { protectedView: true }, { deloadBlocked: true }])
@@ -222,7 +222,7 @@ test('the recorded Today card uses rest copy only for a confirmed rest day in th
   }
   const failed = render(undefined, { weekFailed: true })
   assert.match(failed, recordedCopy)
-  assert.match(failed, /이번 주 일정을 불러오지 못했어요/)
+  assert.match(failed, /이번 주 일정<\/h2>.*불러오지 못했어요.*다시 시도/)
   assert.doesNotMatch(failed, restCopy)
 })
 test('explicit Home re-registration offers a one-day choice and preserves the applied rest day', () => {

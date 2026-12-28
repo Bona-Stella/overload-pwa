@@ -3,7 +3,7 @@ import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
 import { Switch } from '../../components/common-ui/Switch.tsx'
 import { RecordGauge } from './RecordGauge.tsx'
 import { displayDecimal } from './display-decimal.ts'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { Scope } from '../workout-online/types.ts'
@@ -22,7 +22,7 @@ import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
-import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import statisticsStyles from './WeeklyMuscleStatistics.module.css'
 
@@ -51,7 +51,7 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
   })}{!visible.length && <p className="muted">표시할 항목이 없어요.</p>}</>
 }
 
-export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', loading = false, userId, deload = false }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; loading?: boolean; userId?: string; deload?: boolean }) {
+export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', loading = false, failure, userId, deload = false }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; loading?: boolean; failure?: ReactNode; userId?: string; deload?: boolean }) {
   const [view, setView] = useScreenHistory('muscle-view:' + stateKey, { tab:'groups', metric:'sets' })
   const { tab, metric } = view
   const [showAll, setShowAll] = useIncludeZeroSets(plan ? userId : undefined)
@@ -66,8 +66,8 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
       </div>
     </Card>
     <Card className={planStyles.summary} aria-label="주간 계획 요약" aria-busy={loading}>
-      <div><span>계획 세트</span><strong>{data && (data.total==='—'?'미확인':<>{displayDecimal(data.total)}<small>세트</small></>)}</strong></div>
-      <div><span>운동 예정일</span><strong>{data?.plannedWorkoutDays !== undefined && <>{data.plannedWorkoutDays}<small>일</small></>}</strong></div>
+      <div><span>계획 세트</span><strong>{data ? data.total==='—'?'미확인':<>{displayDecimal(data.total)}<small>세트</small></> : failure && '—'}</strong></div>
+      <div><span>운동 예정일</span><strong>{data?.plannedWorkoutDays !== undefined ? <>{data.plannedWorkoutDays}<small>일</small></> : failure && '—'}</strong></div>
     </Card>
     {!deload && tab === 'muscles' && <Card className={planStyles.recommendation}>
       <label className={planStyles.toggle}>근성장 추천<Switch aria-label="근성장 추천" checked={enabled} onClick={() => save(!enabled, mode)} /></label>
@@ -81,6 +81,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
       <label className={planStyles.toggle}>0세트 포함<Switch aria-label="0세트 포함" checked={showAll} onClick={() => setShowAll(!showAll)} /></label>
     </div>
     <Card className={planStyles.distribution} aria-label="계획 세트 분포" aria-busy={loading}>
+      {failure}
       {data && tab==='muscles' && !data.muscles.some(row=>showAll || row.planned!=='0') && <p className="muted">표시할 항목이 없어요.</p>}
       {data && tab==='groups' && !showAll && data.total === '0' && <p className="muted">표시할 항목이 없어요.</p>}
       {data && (tab==='groups'?([[data.frontBack,'전면 / 후면'],[data.ppl,'PPL'],[data.groups,'신체 부위']] as const).filter(([rows]) => showAll || rows.some(row => row.planned !== '0')).map(([rows,title])=><section className={planStyles.group} key={title}>
@@ -174,15 +175,14 @@ export function WeeklyMusclePlan({ api, scope, schedule, initialPreset, refreshK
   const retained = previous && loaded?.identity === sourceIdentity(previous) ? loaded : null
   const displayed = preview || confirmed || !retained ? preset : previous
   const data = displayed && preview ? preview.plan(displayed.id) : (confirmed ?? retained)?.data ?? null
-  const readIssue = '주간 근육 계획을 불러오지 못했어요.'
   const feedback = useReadErrorToast(active && data && failed ? issue.message : null)
   const recovery = useReadRecoveryToast(active ? key : null, failed ? 'failed' : hasFailure || !ready ? 'pending' : 'ready')
   if (!schedule) return null
   if (!displayed) return <EmptyState icon={<FeedbackIcon name="routine" size={24} />} title="분석할 주간 일정이 없어요" />
-  const retry = <RefreshButton loading={hasFailure && !failed} failure={!data && hasFailure ? issue.message : null} onRefresh={() => recovery.retry(() => setReload(n => n + 1))} />
+  const retry = <RefreshButton appearance={data ? 'refresh' : 'retry'} loading={hasFailure && !failed} failure={!data && hasFailure ? issue.message : null} onRefresh={() => recovery.retry(() => setReload(n => n + 1))} />
   return <>
-    {(data || hasFailure) && <MuscleAnalysisView userId={userId} stateKey={stateKey} data={data} plan presets={presets} selected={displayed.id} loading={!ready && !hasFailure} onSelect={id => setSelected(id,true)} deload={deload} />}
-    {hasFailure && (data ? retry : <ContentError title={issue.message || readIssue} action={retry} />)}
+    {(data || hasFailure) && <MuscleAnalysisView userId={userId} stateKey={stateKey} data={data} plan presets={presets} selected={displayed.id} loading={!ready && !hasFailure} failure={hasFailure && !data && <ReadError action={retry} />} onSelect={id => setSelected(id,true)} deload={deload} />}
+    {hasFailure && data && retry}
     {active && !ready && !data && !hasFailure && <LoadingSkeleton layout="detail" label="주간 근육 계획을 불러오고 있어요." />}
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>

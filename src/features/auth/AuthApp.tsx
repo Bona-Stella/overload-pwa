@@ -8,6 +8,7 @@ import type { RoutineFileMode } from '../settings/RoutineFileSettings.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePageRead } from '../../app/usePageRead.ts'
 import { useNotices } from '../notices/useNotices.ts'
@@ -383,9 +384,9 @@ export function AuthApp() {
     }
   }
   function retryNotices() {
-    setNoticeIssue('')
     setNoticeLoading(true)
     void pageNotice.read(loadNotices, items => {
+      setNoticeIssue('')
       publishNotices(items)
       setNoticeLoading(false)
     }, error => {
@@ -614,10 +615,9 @@ export function AuthApp() {
       feedback={welcomeVisible && <AuthFeedback state={state} />}/>}
     {state.status === 'anonymous' && entry.screen === 'login' && <LoginScreens hidden={!!legal || checkingSession} state={state} controller={controller} now={now}
       onBack={entry.back} onCancel={entry.cancelStep} onDemo={onDemo} onLegal={document => changeScreenPath(legalPaths[document])} />}
-    {!legal && cleanupPending && <div className="stack">
-      <StatusNotice error={!(busy && state.pending === 'withdrawal')}>이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.</StatusNotice>
-      <Button shape="control" loading={checkingCleanup} keepLabelDuringLoading onClick={() => void retryCleanup()}>이 기기 데이터 다시 정리</Button>
-    </div>}
+    {!legal && cleanupPending && <StatusNotice error={!(busy && state.pending === 'withdrawal')}><span>탈퇴한 계정의 데이터가 남아 있어요</span>
+      <NoticeButton icon loading={checkingCleanup} onClick={() => void retryCleanup()}>다시 정리</NoticeButton>
+    </StatusNotice>}
     {legal ? <LegalScreen document={legal} backLabel={noticesOpen ? '공지사항으로' : authenticated ? '설정으로' : entry.screen === 'welcome' ? '시작 화면으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {(checkingSession && !authenticated) || state.status === 'unavailable' ? !showingOfflineEditor && !checkingOffline &&
@@ -679,7 +679,7 @@ export function AuthApp() {
     {noticesOpen && !focused && (noticeId
       ? <NoticeDetailScreen key={noticeId} detail={displayedNotice} loading={noticeLoading || !displayedNotice && !noticeIssue} issue={noticeIssue}
           onBack={() => { setNoticeIssue(''); setNoticeLoading(false); navigateBack(() => setSelection(current => current && { ...current, noticeId: undefined }, true)) }}
-          onRetry={() => openNotice(noticeId, true)} markRead={markNoticeRead} onLegal={document => changeScreenPath(legalPaths[document])} />
+          onRetry={() => displayedNotice ? openNotice(noticeId, true) : setNoticeIssue('')} markRead={markNoticeRead} onLegal={document => changeScreenPath(legalPaths[document])} />
       : <NoticeListScreen items={noticeItems} loading={noticeLoading} issue={noticeIssue} returnId={noticeReturnId}
           backLabel="설정으로"
           onBack={() => { setNoticeIssue(''); setNoticeLoading(false); settingsBack() }}

@@ -217,7 +217,7 @@ try {
     })()`)
   } finally { gate.resolve() }
   await text(a, '회원 탈퇴를 완료했어요.')
-  await text(a, '이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.')
+  await text(a, '탈퇴한 계정의 데이터가 남아 있어요')
   assert.equal(calls().at(-1).status, 204)
   assert(await a.evaluate('!!document.querySelector("#auth-email")'))
   await call(secondDevice, 'GET', auth + '/session', 401)
@@ -225,8 +225,8 @@ try {
   await waitFor(() => a.evaluate('!!document.querySelector("#auth-email")'), 'confirmed retirement in the other tab')
   await a.closeTabAndSelect(firstTab)
   await a.evaluate('window.n05RestoreStorage(); delete window.n05RestoreStorage')
-  await a.click('이 기기 데이터 다시 정리')
-  await waitFor(async () => !(await a.text()).includes('이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.'), 'browser cleanup retry')
+  await a.click('다시 정리')
+  await waitFor(async () => !(await a.text()).includes('탈퇴한 계정의 데이터가 남아 있어요'), 'browser cleanup retry')
   const after = await browserRows()
   for (const rows of [after.attempts, after.workouts, after.copies, after.drafts]) {
     assert(!rows.some(row => row.userId === userId))

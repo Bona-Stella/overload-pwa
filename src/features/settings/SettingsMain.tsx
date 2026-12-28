@@ -7,7 +7,7 @@ import { Button, Card } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { PwaStatus } from '../../pwa/PwaStatus.tsx'
 import type { AccountTier } from '../auth/api.ts'
@@ -31,7 +31,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
   const emailId = useId()
   const accountFeedback = useReadErrorToast(account && !hidden && !accountLoading ? accountIssue : null)
   const recovery = useReadRecoveryToast(hidden ? null : userId ?? 'review', accountLoading ? 'pending' : accountIssue || onRetryAccount ? 'failed' : account ? 'ready' : 'pending')
-  const accountRetry = onRetryAccount && <RefreshButton loading={accountLoading} failure={!account ? accountIssue : null} onRefresh={() => recovery.retry(onRetryAccount)} />
+  const accountRetry = onRetryAccount && <RefreshButton appearance={account ? 'refresh' : 'retry'} loading={accountLoading} failure={!account ? accountIssue : null} onRefresh={() => recovery.retry(onRetryAccount)} />
   const methods = account?.loginMethods ?? (account?.loginMethod ? [account.loginMethod] : [])
   const loginMethod = methods.map(method => method === 'google' ? 'Google' : '이메일').join(' · ') || '확인 불가'
   const devices = account?.deviceCount === undefined ? '—' : account.deviceCount + '대'
@@ -52,7 +52,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
         <div><dt>로그인 방식</dt><dd><SettingsIcon name="shield" />{account && loginMethod}</dd></div>
         {!publicDemo && <div><dt>로그인된 기기</dt><dd><SettingsIcon name="devices" />{account && devices}</dd></div>}
       </dl>
-      {onRetryAccount && (account ? accountRetry : <ContentError embedded title="계정 정보를 불러오지 못했어요." action={accountRetry} />)}
+      {onRetryAccount && (account ? accountRetry : <ReadError action={accountRetry} />)}
     </Card>
     <Card className={styles.rows} aria-label="운동 설정">
       <SettingsRow icon="timer" title="세트 사이 휴식" description="목표의 최대 반복 횟수별 휴식 시간" onClick={onRest} busy={busy} />

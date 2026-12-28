@@ -1646,8 +1646,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.match(legacy,/45kg → 50kg/)
     assert.match(legacy,/운동 중 승인.*증량 완료/)
     await openSavedReview('failure')
-    assert.match(await evaluate('document.querySelector(\'[data-content-state="error"]\').textContent'),/승인 이력을 불러오지 못했어요/)
-    await click('새로고침')
+    assert.match(await evaluate('document.querySelector(\'.app-card:has([data-content-state="error"])\').textContent'),/중량 변경 승인 이력불러오지 못했어요다시 시도/)
+    await click('다시 시도')
     await wait(()=>evaluate('!document.querySelector(\'[data-content-state="error"], [data-tone="error"], [data-loading-skeleton="row"]\')'))
     assert.doesNotMatch(await evaluate('document.querySelector("main").innerText'),/중량 변경 승인 이력|판정 근거 부족/)
     const reviewCard = '[aria-label="중량 검토 카드"]'
@@ -2249,11 +2249,11 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await t.test('confirmed finish offers only a summary read after a failed summary', async () => {
       await send('Page.navigate',{url:origin+'/boundary?input=confirmed-summary'})
       const retry = await wait(()=>evaluate(`(() => {
-        const b=[...document.querySelectorAll('main button')].find(button=>button.textContent==='새로고침')
+        const b=[...document.querySelectorAll('main button')].find(button=>button.textContent==='다시 시도')
         return !!b && document.querySelector('main').innerText.includes('운동을 종료했고 기록은 저장됐어요.')
       })()`))
       assert.ok(retry)
-      await evaluate(`[...document.querySelectorAll('main button')].find(b=>b.textContent==='새로고침').click()`)
+      await evaluate(`[...document.querySelectorAll('main button')].find(b=>b.textContent==='다시 시도').click()`)
       await wait(()=>evaluate(`window.feedback.summaryReads.includes('weightReview') && !document.querySelector('main [data-content-state=error]')`))
       assert.equal(await evaluate('window.feedback.summaryReads.includes("finish")'),false)
       assert.equal(await evaluate('window.feedback.summaryReads.filter(x=>x==="detail").length'),1)

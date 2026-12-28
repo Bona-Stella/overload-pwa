@@ -1521,6 +1521,19 @@ FRONT `3305b6a`, BACKEND `aefa1e3`에서 시작했다. 정식 배포 전 개발 
 
 <a id="release2-recovery-status"></a>
 
+**불러오기 실패 표시 통일 · 2026-12-28**
+
+실패 화면의 [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-feedback-visual)과 [표시 기준](../product/ui-ux.md#front18-feedback)을 새로 정하고 앱 전체에 적용했다. 서버 응답과 저장 방식은 바꾸지 않았다.
+
+- 화면마다 다르던 실패 카드와 안내를 [`ReadError`](../../src/components/common-ui/ContentFeedback.tsx) 하나로 모으고 이전 부품을 제거했다. 공지사항, 라이선스와 운동 불러오기 실패도 포함한다.
+- 구역이 실패해도 해당 제목과 카드를 유지한다. 주간 근육 계획은 빈 상자 아래에 따로 표시하던 오류를 `계획 세트 분포` 안으로 옮겼다.
+- 공지 상세의 다시 시도가 같은 내용을 두 번 조회하던 문제를 고쳤다.
+- 밑줄 링크였던 오류 상세를 [`ErrorDetails`](../../src/components/common-ui/ErrorDetails.tsx)에서 [같은 줄의 `자세히`](../product/ui-ux.md#prelaunch-error-details-ux)로 바꾸고 홈·루틴·로그인·재인증·업데이트·설정·운동 저장·앱 오류 화면에 적용했다. 운동 저장 상태의 접이식 상세와 운동 불러오기 실패의 모달은 제거했다.
+- 안내와 오류에 붙은 버튼을 [`NoticeButton`](../../src/components/common-ui/NoticeButton.tsx)으로 [통일](../product/Overload_UI_Decision_Log_v0.9.md#notice-button-decision)하고 흰색 `recovery` 버튼을 제거했다. `RefreshButton`의 `retry`도 이 부품을 쓴다.
+- 사용 가이드(`GuideSettings`)는 온보딩 작업과 겹쳐 합칠 때 바꾼다.
+
+화면 Preview의 376개 상황과 관련 단위·Chromium 검사를 확인했다. 실패 화면은 320·390px에서 제목과 버튼이 한 줄로 들어간다. iPhone 실기기는 확인하지 않았다.
+
 **막힌 상태의 복구와 문구 통일 · 2026-12-27**
 
 [결정](../product/Overload_UI_Decision_Log_v0.9.md#release2-recovery)을 적용했다. API 응답 형식과 DB 스키마, IndexedDB 버전은 바꾸지 않았다. 앱 버전은 검수 번들을 제공하지 않아 유지한다.
@@ -2001,7 +2014,7 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 | [ActionButton](../../src/components/common-ui/ActionButton.tsx) | 네이티브 버튼 props에 `appearance`(`primary`, `secondary`, `danger-outline`, `danger-primary`, `contrast-outline`), `size`(`regular`, `modal`, `small`), `loading`·`loadingLabel`을 추가한다. 로딩 시 활성 내용을 스피너·문구로 바꾸고 `disabled`·`aria-busy`로 클릭을 차단한다. |
 | [ActionDialog](../../src/components/common-ui/ActionDialog.tsx) | `open`, `kind`, 제목·설명·버튼 라벨과 `onDismiss`·`onConfirm`을 받는다. `confirm`·`destructive`에 `pending`과 `pendingLabel`을 줄 수 있다. `alert`의 확인은 닫기다. 기존 [Dialog](../../src/components/Dialog.tsx)의 네이티브 모달, 브라우저 이력과 포커스 복귀를 재사용하며 제목·설명을 연결한다. 새 스타일은 전달된 클래스에 적용한다. |
 | [Toast](../../src/components/common-ui/Toast.tsx) | 한 건의 `toast` 또는 `null`, `onDismiss(id)`와 선택적인 `bottomClearance`를 받는다. 성공·정보 4초, 오류·주의 7초이며 포인터 호버나 닫기 버튼 포커스 중에 자동 종료를 멈춘다. 메시지 ID 교체 시 타이머를 정리하고 오류·주의는 `alert`, 성공·정보는 `status` 영역으로 알린다. |
-| [ContentFeedback](../../src/components/common-ui/ContentFeedback.tsx) | `SkeletonRegion`은 자식 레이아웃을 유지하고 `aria-busy`·`inert`로 로딩 상태를 전달한다. `SkeletonSlot`은 `visibility: hidden`으로 실제 콘텐츠의 크기를 남기고 같은 영역에 선·원·블록을 겹친다. `EmptyState`는 빈 상태의 아이콘과 문구를, `ContentError`는 조회 실패와 다시 시도 동작을 표시한다. |
+| [ContentFeedback](../../src/components/common-ui/ContentFeedback.tsx) | `SkeletonRegion`은 자식 레이아웃을 유지하고 `aria-busy`·`inert`로 로딩 상태를 전달한다. `SkeletonSlot`은 `visibility: hidden`으로 실제 콘텐츠의 크기를 남기고 같은 영역에 선·원·블록을 겹친다. `EmptyState`는 빈 상태의 아이콘과 문구를, `ReadError`는 불러오기 실패와 다시 시도 동작을 표시한다. 한 구역만 실패하면 `section`의 한 줄형, 화면 전체가 비면 `page`의 가운데형을 사용한다. |
 | 검색 태그 UI | [TagPickerExamples](../../tests/fixtures/review/TagPickerExamples.tsx)가 기존 [SearchList](../../src/components/SearchList.tsx), [SearchScopePopover](../../src/features/statistics/SearchScopePopover.tsx)와 운동량 추이 스타일을 조합한다. 검색어·범위·선택 칩·후보를 예시 상태로 전달한다. 화면 내 필터링은 합성 운동·분류·근육 후보에만 적용된다. |
 | [StatusIndicator](../../src/components/common-ui/StatusIndicator.tsx) | `StatusTag`에 `kind`와 라벨을 전달한다. 증량 권고는 선택적인 `onOpenDetails`로 안내를 열 수 있다. 아이콘은 [FeedbackIcon](../../src/components/common-ui/FeedbackIcon.tsx) 모듈에서 사용한다. |
 | [RecordSubpageHeader](../../src/components/RecordSubpageHeader.tsx) | 기존 헤더에 선택적인 `brandImage { src, alt, width, height }`를 추가했다. `action`이 있으면 우측은 액션을 표시한다. Preview 기본형은 [투명 PNG](../../src/assets/OVERLOAD_white_transparent.png)를 전달하며 운영 호출부는 기존 헤더 props를 사용한다. |

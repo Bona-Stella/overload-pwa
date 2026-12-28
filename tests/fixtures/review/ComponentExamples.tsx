@@ -8,7 +8,7 @@ import { ActionButton } from '../../../src/components/common-ui/ActionButton.tsx
 import { ActionDialog } from '../../../src/components/common-ui/ActionDialog.tsx'
 import { draftSaveFailure, recordDeletionConsequence } from '../../../src/components/common-ui/message-copy.ts'
 import type { DialogTone } from '../../../src/components/Dialog.tsx'
-import { ContentError, EmptyState, SkeletonRegion, SkeletonSlot } from '../../../src/components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyState, SkeletonRegion, SkeletonSlot } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { reviewRead } from './review-read.ts'
 import { StatusTag } from '../../../src/components/common-ui/StatusIndicator.tsx'
@@ -51,7 +51,7 @@ function RefreshExamples() {
       })
   }
 
-  return <section aria-label="조회 실패·새로고침 예시" className="stack">
+  return <section aria-label="불러오기 실패·다시 시도 예시" className="stack">
     <div className={styles.controls} data-preview-tools>{Object.entries(refreshExamples).map(([key, label]) =>
       <ActionButton key={key} disabled={refreshing} aria-pressed={example === key && !recovered} onClick={() => {
         if (recovery.toast) recovery.dismiss(recovery.toast.id)
@@ -59,7 +59,7 @@ function RefreshExamples() {
         setFailure(null)
         setRecovered(false)
       }}>{label}</ActionButton>)}</div>
-    {example && !recovered && <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={refreshing} failure={failure} onRefresh={() => recovery.retry(refresh)} />} />}
+    {example && !recovered && <ReadError layout="page" title="운동 기록을 불러오지 못했어요" action={<RefreshButton appearance="retry" loading={refreshing} failure={failure} onRefresh={() => recovery.retry(refresh)} />} />}
     <Toast toast={recovery.toast} onDismiss={recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }
@@ -280,7 +280,7 @@ export default function ComponentExamples() {
     </section>}
 
     {included('refresh') && <section className={styles.section}>
-      <h2>조회 실패·새로고침</h2>
+      <h2>불러오기 실패·다시 시도</h2>
       <RefreshExamples />
     </section>}
 

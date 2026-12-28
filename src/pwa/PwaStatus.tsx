@@ -91,10 +91,10 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
     </button>}
     <div className={styles.row}>
       <span className={styles.icon} aria-hidden="true"><FeedbackIcon name="info" strokeWidth={1.65} /></span>
-      <div className={styles.versionInfo}>
-        <span className={styles.versionText}><strong>앱 버전</strong>{release && <small title={release}>{release}</small>}</span>
-        {!hidden && <ErrorDetails details={pending ? undefined : issueDetails} triggerClassName={styles.detailsAction} />}
-      </div>
+      <span className={styles.versionText}><strong>앱 버전</strong><span className={styles.versionInfo}>
+        {release && <small title={release}>{release}</small>}
+        {!hidden && <ErrorDetails details={pending ? undefined : issueDetails} label="오류 자세히" />}
+      </span></span>
       <button type="button" className={`${styles.action} ${styles.versionAction}`}
           disabled={!onCheck} aria-disabled={pending || complete || undefined} aria-busy={pending || undefined}
           data-failed={action.failed || undefined} onClick={() => void check()}>
