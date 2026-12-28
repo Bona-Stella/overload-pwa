@@ -125,7 +125,7 @@ async function login(browser, { browserUi = true, first = false, address = email
   const { code } = await browser.control('otp', { issuanceId: challengeId })
   await browser.input('#auth-code', code)
   await browser.click('인증하기')
-  await waitFor(() => browser.evaluate('!!document.querySelector(".workout-online")'), 'authenticated workspace')
+  await browser.passGuides()
 }
 async function counts(browser, owner, live, unique, physical = live) {
   assert(isRunId(owner))
@@ -157,7 +157,7 @@ const assertListed = async (browser, size, here) => {
   return result
 }
 const authenticated = browser => waitFor(async () => {
-  try { return await browser.evaluate('!!document.querySelector(".workout-online")') }
+  try { return await browser.evaluate('!!document.querySelector("[aria-label=홈]")') }
   catch (error) {
     if (/not attached to an active page|execution context was destroyed/i.test(error.message)) return false
     throw error

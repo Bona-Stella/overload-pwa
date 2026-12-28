@@ -69,7 +69,8 @@ export function pwaWriteProxy(evidence, { onSessionIssued } = {}) {
       await withV22Connection(evidence, 'control')
       await withV22Connection(evidence, 'backend', async send => {
         row.forwarded = true
-        const response = await send(path + url.search, { method: req.method, headers: { ...req.headers, connection: 'keep-alive' } }, body)
+        // The Backend compresses JSON. The acknowledgement must stay readable here.
+        const response = await send(path + url.search, { method: req.method, headers: { ...req.headers, connection: 'keep-alive', 'accept-encoding': 'identity' } }, body)
         const output = []
         for await (const chunk of response) output.push(chunk)
         const bytes = Buffer.concat(output); row.status = response.statusCode

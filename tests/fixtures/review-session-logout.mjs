@@ -7,6 +7,10 @@ export async function logoutReviewBrowser(driver) {
     throw Error('Review session retained: another confirmation is open')
   }
   if (!await driver.evaluate(`!!document.querySelector(${JSON.stringify(settings)})`)) {
+    // Records and other subpages have no bottom navigation. Home always does, and local work stays protected there.
+    if (!await driver.evaluate(`!!document.querySelector('nav [data-tab="settings"]')?.checkVisibility()`)) {
+      await driver.evaluate("history.replaceState(null, '', '/'); location.reload()")
+    }
     await driver.click('설정', 'nav')
   }
   await driver.click('로그아웃', settings)

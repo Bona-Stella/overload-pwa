@@ -40,6 +40,7 @@ async function login(account) {
   const challenge = await d.responseForLast('/api/v1/auth/email-otp/request')
   let message = await d.control('otp', { issuanceId: challenge.challengeId }); await d.input('#auth-code', message.code); message = null
   await d.click('인증하기'); await waitFor(() => selector('[aria-label="홈"]'), 'authenticated workspace')
+  await d.passGuides()
   const session = await d.api('GET', '/api/v1/auth/session'); assert.equal(session.status, 200); return session.body
 }
 async function prepare(name, weightOnly = false, cardioOnly = false) {
@@ -57,7 +58,9 @@ async function prepare(name, weightOnly = false, cardioOnly = false) {
 async function start(routine) {
   await reload()
   await waitFor(() => selector('[aria-label="오늘의 루틴"]'), 'real home after login')
-  await d.click('오늘만 다른 루틴 선택', '[aria-label="홈"]')
+  // Home names this choice differently until a weekly schedule is set.
+  await d.click(await waitFor(() => d.evaluate(`document.querySelector('[aria-label="홈"] [data-dropdown-label$="루틴 선택"]')?.dataset.dropdownLabel`),
+    'routine choice on Home'), '[aria-label="홈"]')
   if (await selector('[aria-label="루틴 일정 필터"]')) await d.click('전체', '[aria-label="루틴 일정 필터"]')
   await waitFor(() => d.evaluate(`(() => {
     const button = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')]
@@ -186,8 +189,8 @@ async function shellProof() {
     if(url.pathname==='/' && url.search==='?overload-activated=${expected.id}' && response.status===204)continue;
     const bytes=await response.arrayBuffer(), digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');rows.push({key,path:url.pathname+url.search,sha256:digest})}}return rows})()`)
   assert(cached.every(x => x.key === 'overload-static-shell-v1-' + expected.id))
-  assert.deepEqual(cached.map(({ path, sha256 }) => ({ path, sha256 })).sort((a, b) => a.path.localeCompare(b.path)), expected.assets.slice().sort((a, b) => a.path.localeCompare(b.path)))
-  note('Secure production SW active/controlling; Cache Storage exactly matches verified static asset hashes', { cacheEntries: cached.length, shell: expected.id, installabilityErrors: install.installabilityErrors.length })
+  assert.deepEqual(cached.map(({ path, sha256 }) => ({ path, sha256 })).sort((a, b) => a.path.localeCompare(b.path)), expected.assets.filter(asset => !expected.optional?.includes(asset.path)).sort((a, b) => a.path.localeCompare(b.path)))
+  note('Secure production SW active/controlling; Cache Storage exactly matches the hashes of the files the app needs, without the guide files', { cacheEntries: cached.length, shell: expected.id, installabilityErrors: install.installabilityErrors.length })
 }
 
 async function recoverFinish(path, closing) {
@@ -505,7 +508,8 @@ async function synchronization() {
   const partiallyEdited = (await detail(id)).snapshot.state
   assert.deepEqual(partiallyEdited.cardioResults[0].result.measurement, cardio.result.measurement)
   assert.equal(partiallyEdited.cardioResults[0].result.distanceKm, cardio.result.distanceKm)
-  assert.equal(partiallyEdited.cardioResults[0].result.averageBpm, 120)
+  // The service does not collect heart rate, so a sent value is dropped.
+  assert.equal(partiallyEdited.cardioResults[0].result.averageBpm, null)
   const partiallyEditedSet = partiallyEdited.performedSets.find(s => s.id === weight.id)
   assert.equal(partiallyEditedSet.reps, weight.reps + 1)
   assert.deepEqual(partiallyEditedSet.bodyweightLoad, weight.bodyweightLoad)
