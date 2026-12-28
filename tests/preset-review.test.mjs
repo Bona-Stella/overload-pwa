@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { pageSettled } from './fixtures/page-settled.mjs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -243,7 +244,7 @@ async function openPresetReview(entry) {
     origin = 'http://127.0.0.1:' + vite.httpServer.address().port
     browser = spawn(chromeExecutable(),
       [...headless, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--no-first-run',
-        '--disable-background-networking', '--no-proxy-server', '--disable-extensions', '--mute-audio', '--no-default-browser-check', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+        '--disable-background-networking', '--no-proxy-server', '--disable-extensions', '--no-default-browser-check', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
     const port = await wait(async () => {
       try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false }
     }, 'Chrome')
@@ -306,12 +307,12 @@ async function openPresetReview(entry) {
         document.querySelector('[aria-label="3번 프리셋 보기"]').click()
       })()`), () => selected(3))
       assert.equal(rapid.some(frame=>frame.selected === '2'), false)
-      await preset(2); await delay(270)
+      await preset(2); await evaluate(pageSettled)
       const success = await motionTrace('activate-success', () => click('2번 주간 일정으로 즉시 전환','ariaLabel'), async () => (await body()).includes('진행중'))
       assert.ok(success.some(f=>f.animations.some(a=>a.name.includes('preset-success') && a.duration===300)))
       assert.ok(success.some(f=>f.animations.some(a=>a.name.includes('preset-check-in') && a.duration===300)))
       assert.equal(success.at(-1).status, '진행중')
-      await preset(1); await delay(270); await set(fault, 'network')
+      await preset(1); await evaluate(pageSettled); await set(fault, 'network')
       const failed = await motionTrace('activate-failure', () => click('1번 주간 일정으로 즉시 전환','ariaLabel'), async () => (await body()).includes('연결'))
       assert.equal(failed.some(f=>f.animations.some(a=>a.name.includes('preset-success'))),false)
       assert.equal(failed.at(-1).status, '전환')

@@ -16,7 +16,7 @@ import { summaryData } from '../../../src/features/workout-online/summary-data.t
 import type { Session, SnapshotRequest } from '../../../src/features/workout-online/types.ts'
 import type { SyncOptions } from '../../../src/features/workout-local/sync.ts'
 import { newId } from '../../../src/id.ts'
-import { activities, exercises, reviewHome, reviewSample, reviewToday } from './routine-samples.ts'
+import { activities, exercises, reviewHome, reviewSample, reviewToday, routinePlan } from './routine-samples.ts'
 import { framed } from './preview-mode.ts'
 import { processWeightReview } from './process-weight-review.ts'
 import { useSummaryEntry } from './useSummaryEntry.ts'
@@ -31,12 +31,13 @@ type ProcessPlan = 'mixed' | 'weight' | 'cardio'
 function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessPlan, withRecommendation = false) {
   const sample = reviewSample('normal').sessions[0]
   const startedAt = new Date().toISOString()
-  const first = { ...sample.initialPlan.weightExercises[0], ...(matrix ? { setCount: 10 } : {}) }
+  const plan = routinePlan(sample)
+  const first = { ...plan.weightExercises[0], ...(matrix ? { setCount: 10 } : {}) }
   const second = { ...first, sessionExerciseId: newId(), sourcePlacementId: newId(),
     standardExerciseId: exercises[1].id, exerciseName: exercises[1].name, initialWeightKg: '30', approvedWeightKg: '30',
     ...(matrix ? { setCount: 7 } : process ? { setCount: 1 } : {}) }
   const weightExercises = process === 'cardio' ? [] : swipe ? [first, second] : [first]
-  const cardioActivities = swipe && process !== 'weight' ? [...sample.initialPlan.cardioActivities] : []
+  const cardioActivities = swipe && process !== 'weight' ? [...plan.cardioActivities] : []
   if (swipe && matrix || process === 'cardio') {
     const bike = activities[1]
     cardioActivities.push({ sessionActivityId: newId(), sourcePlacementId: newId(),
@@ -48,10 +49,10 @@ function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessP
       ...cardioActivities.map(exercise => ({ id: exercise.sessionActivityId, kind: 'CARDIO' as const, standardExerciseId: null })),
     ],
     appliedPlan: { schemaVersion: 2 as const, weightExercises, cardioActivities } }
-  const server = { ...sample, id: newId(), userId: newId(), status: 'ACTIVE' as const, version: '0', localRevision: '0',
+  const server: Session = { ...sample, id: newId(), userId: newId(), status: 'ACTIVE' as const, version: '0', localRevision: '0',
     startedAt, workoutDate: reviewToday, endedAt: null, closedAt: null, lastWorkoutSyncedAt: startedAt, lastSnapshotSavedAt: null, timingEditorStartedAt: null, recordCorrected: false,
     timing: { officialWorkoutMs: '0', knownWorkoutMs: null, timingStatus: 'UNAVAILABLE', observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: '0' },
-    initialPlan: { ...sample.initialPlan, weightExercises, cardioActivities }, snapshot: { ...sample.snapshot, state } }
+    initialPlan: { ...plan, weightExercises, cardioActivities }, snapshot: { ...sample.snapshot, state } }
   let stored = createLocalWorkout(server)
   for (const exercise of weightExercises) {
     for (let ordinal = 1; ordinal <= exercise.setCount; ordinal++) {
@@ -92,9 +93,10 @@ function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessP
     readLocal: async () => structuredClone(stored),
     saveLocal, saveSyncLocal: saveLocal,
     saveSession: async (_scope, session) => {
-      if (session.status !== 'FINISHED') return
+      if (session.status !== 'FINISHED') return true
       finished = session
       weightReview ??= processWeightReview(session, withRecommendation)
+      return true
     },
   }, () => true, async () => {
     let held = true

@@ -35,7 +35,7 @@ const examples = { ...inputExamples, ...recoveryExamples, 'future-finish': 'ì¢…ë
 export function Front18Workout({ onExit }: { onExit: () => void }) {
   const [setup, setSetup] = useState(() => ({ example: previewOption<WorkoutExample>('example', examples, 'reps'), attempt: 0 }))
   const reset = (example: WorkoutExample) => setSetup(previous => ({ example, attempt: previous.attempt + 1 }))
-  return <CombinationMemoProvider key={setup.attempt}>
+  return <CombinationMemoProvider key={setup.attempt} session={null} online={false}>
     <WorkoutExampleView example={setup.example} reset={reset} onExit={onExit} />
   </CombinationMemoProvider>
 }

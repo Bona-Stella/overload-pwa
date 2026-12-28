@@ -133,12 +133,14 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
       frame = requestAnimationFrame(() => { frame = 0; recheckTimeZone() })
     }
     const visible = () => { if (document.visibilityState === 'visible') resume() }
-    window.addEventListener('pageshow', resume)
+    // The first load also reports 'pageshow', often after the first reads have started.
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) resume() }
+    window.addEventListener('pageshow', restore)
     document.addEventListener('visibilitychange', visible)
     if (autoTimeZone) window.addEventListener('online', resume)
     return () => {
       cancelAnimationFrame(frame)
-      window.removeEventListener('pageshow', resume)
+      window.removeEventListener('pageshow', restore)
       document.removeEventListener('visibilitychange', visible)
       if (autoTimeZone) window.removeEventListener('online', resume)
     }

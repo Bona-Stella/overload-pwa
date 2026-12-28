@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { pageSettled } from '../page-settled.mjs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -24,7 +25,7 @@ export function manufacturerFixture() {
   return review
 }
 
-export async function checkManufacturerSettings({ evaluate, until, send, evidence, baseline, deload, review }) {
+export async function checkManufacturerSettings({ evaluate, until, send, evidence, deload, review }) {
   const button = (label, root = 'main') => `[...document.querySelectorAll(${JSON.stringify(root + ' button')})].find(b =>
     b.checkVisibility() && !b.disabled && !b.closest('[inert]') && [b.textContent.trim(), b.ariaLabel, b.querySelector('strong')?.textContent].includes(${JSON.stringify(label)}))`
   const click = (label, root) => until(() => evaluate(`(() => { const b = ${button(label, root)}; if (!b) return false; b.click(); return true })()`), label)
@@ -50,8 +51,7 @@ export async function checkManufacturerSettings({ evaluate, until, send, evidenc
   await click('사용 제조사 설정')
   await heading('사용 제조사 설정')
   await evaluate('document.fonts.ready.then(() => true)')
-  if (!deload) await screenshot(baseline ? '01-settings-before' : '02-settings-after')
-  if (baseline) return
+  if (!deload) await screenshot('02-settings-after')
   const initial = ['다온', '라온', '마루', '바다', '사랑', '아라', '자람', '차오름', '가람', '나래']
   assert.deepEqual(await rows(), initial)
   assert.doesNotMatch(await evaluate(`document.querySelector('${list}').innerText`), /선택됨|미선택|루틴 사용 중/)
@@ -81,7 +81,7 @@ export async function checkManufacturerSettings({ evaluate, until, send, evidenc
   const drop = openRoot + ' [data-dropdown-panel]'
   const editSettings = () => click('제조사 목록 수정', openRoot)
   const tapSettings = async () => {
-    await delay(170)
+    await evaluate(pageSettled)
     const point = await evaluate(`(() => {
       const {x, y, width, height} = (${button('제조사 목록 수정', openRoot)}).getBoundingClientRect()
       return {x: x + width/2, y: y + height/2}
@@ -144,6 +144,7 @@ export async function checkManufacturerSettings({ evaluate, until, send, evidenc
       await viewport(width)
       await openDropdown()
       await open()
+      await evaluate(pageSettled)
       const geometry = await evaluate(`(() => {
         const panel = document.querySelector(${JSON.stringify(drop)})
         const list = panel.querySelector('[role=listbox]')
@@ -165,6 +166,8 @@ export async function checkManufacturerSettings({ evaluate, until, send, evidenc
     await click(choice, drop)
     const value = await until(() => evaluate(`(${activeTrigger}).dataset.value`), 'selected manufacturer')
     assert.equal(value, review.ids[deload ? 2 : 0])
+    // An ordinary routine then reads the memo of the chosen manufacturer.
+    if (!deload) await until(async () => (await form()).some(([text]) => text === '첫 화면 메모'), 'equipment memo')
     const chosenDraft = await form()
     await openDropdown()
     await open()

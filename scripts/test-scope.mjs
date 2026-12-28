@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs'
 
 const browser = new Set([
   'common-ui-preview.test.mjs',
+  'exercise-detail-navigation.test.mjs',
   'preset-review.test.mjs',
   'recent-workout-input.test.mjs',
   'record-detail-cache.test.mjs',

@@ -1,6 +1,6 @@
 import { emptyOverviewGroups } from './overview-groups.ts'
 import type { ReviewRecord } from './workout-model.ts'
-import type { AchievementCounts, FrontBackSplit, PplSplit, RegionCode, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
+import type { AchievementCounts, FrontBackSplit, InitialPlan, PplSplit, RegionCode, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
 import type { ActivityTrend, Period, PerformedExercise, PlannedDay, TrendSelection, WeightStats } from '../../../src/features/statistics/api.ts'
 import type { AnalysisData, AnalysisRow } from '../../../src/features/statistics/muscle-analysis.ts'
@@ -18,6 +18,18 @@ function sampleMonth(offset: number) {
  const date = new Date(reviewToday.slice(0, 7) + '-01T12:00:00Z')
  date.setUTCMonth(date.getUTCMonth() + offset)
  return date.toISOString().slice(0, 7)
+}
+
+/** The plan the server seals into a deload workout: no routine, no approved weight, and the copied plan it came from. */
+function deloadPlan({ initialPlan, startedTimeZone }: Session, routineName: string, periodId: string, planId: string, date: string): InitialPlan {
+ const { schemaVersion, routineVersion, cardioActivities } = initialPlan
+ const weightExercises = initialPlan.weightExercises.map(exercise => ({ ...exercise, approvedWeightKg: null }))
+ return { schemaVersion, routineVersion, cardioActivities, weightExercises, routineId: null, routineName, deloadOrigin: {
+  periodId, planId, version: routineVersion, date, timeZone: startedTimeZone,
+  content: { label: routineName, weights: weightExercises.map(exercise => ({ ...exercise, id: exercise.sourcePlacementId, deletedAt: null })),
+   cardio: cardioActivities.map(({ sourcePlacementId, plan }) => ({ id: sourcePlacementId, plan, deletedAt: null })) },
+  initialSource: { label: routineName, date, weights: [], cardio: [] },
+ } }
 }
 
 export const deloadReviewBands: DeloadBand[] = [
@@ -119,7 +131,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     timing: index === 0 ? { officialWorkoutMs: '0', knownWorkoutMs: null, timingStatus: 'UNAVAILABLE',
       observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: source.timing.cardioActiveMs }
       : { ...source.timing, officialWorkoutMs: timed, knownWorkoutMs: timed, cardioActiveMs: guide ? '1800000' : source.timing.cardioActiveMs, timingStatus: 'COMPLETE' },
-    initialPlan: { ...source.initialPlan, routineId: null, routineName: '디로딩 루틴 ' + (index + 1) },
+    initialPlan: deloadPlan(source, '디로딩 루틴 ' + (index + 1), band.id, uid(9300 + index), date),
     snapshot: { ...source.snapshot, state: { ...source.snapshot.state,
       performedSets: source.snapshot.state.performedSets.map(set => ({ ...set, completedAt: end })),
       cardioResults: source.snapshot.state.cardioResults.map(result => ({ ...result, startedAt: date + 'T10:00:00Z', occurredAt: end })),
@@ -150,7 +162,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
    if(i===2)return []
    const records=sessions.filter(s=>s.initialPlan.weightExercises.some(w=>w.standardExerciseId===e.id)).toSorted((a,b)=>a.workoutDate.localeCompare(b.workoutDate))
    let previous:string|null=null
-   return records.flatMap(s=>{const kg=s.initialPlan.weightExercises.find(w=>w.standardExerciseId===e.id)!.approvedWeightKg;const previousKg=previous;previous=kg;if(previousKg===null||previousKg===kg)return [];return [{exerciseId:e.id,sessionId:s.id,date:s.workoutDate,kg,previousKg}]})
+   return records.flatMap(s=>{const kg=s.initialPlan.weightExercises.find(w=>w.standardExerciseId===e.id)!.approvedWeightKg;if(kg===null)return [];const previousKg=previous;previous=kg;if(previousKg===null||previousKg===kg)return [];return [{exerciseId:e.id,sessionId:s.id,date:s.workoutDate,kg,previousKg}]})
   })
  return {source:'synthetic-preview',today:guide?.today ?? reviewToday,sessions,evidence:seeds,definitions,
   overview:range=>{const performed=facts.filter(f=>inRange(f.date,range)), dates:string[]=[];for(let d=range.fromDate;d<range.toDateExclusive;d=addDays(d,1))dates.push(d)

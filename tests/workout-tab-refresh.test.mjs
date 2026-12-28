@@ -1,25 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { build } from 'vite'
 import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
 async function runFixture(t, mobilePath = '', desktop = false, width = 393, reducedMotion = false) {
   const executable = chromeExecutable()
-  // The same delayed-read fixture can reproduce the regression using the original Git source.
-  const baseline = process.env.OVERLOAD_MOTION_BASELINE === '1'
-  const originalSources = baseline ? new Set(execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'src'], { encoding: 'utf8' }).trim().split(/\r?\n/)) : new Set()
-  const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', plugins: baseline ? [{
-    name: 'motion-baseline', enforce: 'pre', load(id) {
-      const file = relative(process.cwd(), id).replaceAll('\\', '/')
-      if (originalSources.has(file)) return execFileSync('git', ['show', 'HEAD:' + file], { encoding: 'utf8' })
-    },
-  }] : [], build: {
+  const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', build: {
     write: false, minify: false, lib: { entry: resolve('tests/fixtures/workout-tab-refresh.jsx'), formats: ['es'] },
   }, define: { 'process.env.NODE_ENV': '"production"' }, esbuild: { jsx: 'automatic' } })
   const files = bundle[0].output

@@ -6,6 +6,7 @@ import { LocalStoreError } from '../../../src/features/workout-online/storage.ts
 import type { ClosedDisplay } from '../../../src/features/workout-online/closed-controller.ts'
 import type { ClosedWrite } from '../../../src/features/workout-online/closed-model.ts'
 import type { ChangeEvents, RecordEdit, Scope, Session } from '../../../src/features/workout-online/types.ts'
+import { projectCardioCorrection } from '../../../src/features/workout-online/cardio-measurement.ts'
 import { exercises, manufacturers, reviewSample } from './routine-samples.ts'
 import { processWeightReview } from './process-weight-review.ts'
 import { framed } from './preview-mode.ts'
@@ -78,8 +79,7 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
         }).map(cardio => {
           const correction = body.cardioCorrections.find(value => value.id === cardio.id)
           if (!correction || !cardio.result) return cardio
-          const changed = { ...cardio, result: { ...cardio.result, activeMs: correction.activeMs, corrected: correction.corrected,
-            distanceKm: correction.distanceKm, averageBpm: correction.averageBpm, measurement: correction.measurement ?? cardio.result.measurement } }
+          const changed = { ...cardio, result: projectCardioCorrection(cardio.result, correction) }
           recordEvent('CARDIO', cardio, changed)
           return changed
         })
@@ -97,7 +97,7 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
       acquire: async () => ({ held: () => true, release: () => {} }),
       store: {
         deviceId: async () => remote.editorDeviceId,
-        saveSession: async () => {}, closedWrite: async () => pending && structuredClone(pending),
+        saveSession: async () => true, closedWrite: async () => pending && structuredClone(pending),
         saveClosedWrite: async (value: ClosedWrite) => {
           if (localFailed) { localFailed = false; throw new LocalStoreError() }
           pending = structuredClone(value)

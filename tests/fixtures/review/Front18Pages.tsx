@@ -16,7 +16,7 @@ import { CatalogView } from '../../../src/features/workout-online/PublicCatalog.
 import type { AuthState } from '../../../src/features/auth/controller.ts'
 import { emptyAccount } from '../../../src/features/auth/account.ts'
 import { useScreenHistory } from '../../../src/app/navigation.ts'
-import { activities, exercises, scope } from './routine-samples.ts'
+import { activities, scope } from './routine-samples.ts'
 import { catalogSamples } from './catalog-samples.ts'
 import { createPageExample, ignore, sleep } from './front18-pages.ts'
 import { framed } from './preview-mode.ts'
@@ -183,7 +183,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     {(page === 'routine' || page === 'schedule') && <SearchExerciseDetails preview={catalogSamples} previewVideo={loadVideo}>
       <WorkspaceView state={state} controller={controller} api={fixture.api} training={training} enabled activities={activities} routes={routes} />
     </SearchExerciseDetails>}
-    {page === 'records' && <RecordFeed key={readsCleared} api={fixture.api} scope={scope} recent={recent} definitions={exercises}
+    {page === 'records' && <RecordFeed key={readsCleared} api={fixture.api} scope={scope} recent={recent}
       refreshKey={String(revision)} cached={recordPage} onPage={setRecordPage} onOpen={ignore} onInvalid={ignore} onViewAll={() => setRecent(false)} />}
     {page === 'growth' && <GrowthPanel api={fixture.growth} scope={scope} onBack={onBack} onInvalid={ignore} onOpen={ignore} refreshKey={String(revision)} />}
     {page === 'rest' && <RestSettings settings={state.data?.settings} onBack={onBack} onRequest={controller.requestWorkoutSettings} busy={state.busy} review={!framed} />}

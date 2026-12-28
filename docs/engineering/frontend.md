@@ -1303,8 +1303,10 @@ npm run preview
 | `npm run test:browser` | Chromium 파일 전체. 계정·Preview·워크아웃·Service Worker 포함 |
 | `npm run test:heavy` | Chromium과 실시간 오디오 회귀. `-- --list`로 파일 범위 확인 |
 | `npm test` | V1 출시 전 또는 승격으로 전체 회귀가 필요한 경우. `tests/*.test.mjs` 전체, Node 프로세스 최대 2개. 별도로 FAST나 heavy를 더하면 중복 실행 |
-| `npm run lint` · `node node_modules/typescript/bin/tsc -b` | ESLint·TypeScript. 동일 입력을 `npm run build`가 이미 타입 검사했다면 증거 재사용 |
+| `npm run lint` · `node node_modules/typescript/bin/tsc -b` | ESLint·TypeScript. 제품 코드, 빌드 설정, 검수용 화면과 검사 데이터를 함께 검사합니다. 동일 입력을 `npm run build`가 이미 타입 검사했다면 증거 재사용 |
 | `Measure-Command { npm run test:fast }` | PowerShell 실제 경과 시간. Node 자체 시간·개별 테스트 누적·빌드 캐시 조건도 별도 기록 |
+
+FAST는 계산, 데이터 보호, API 해석과 화면 출력이 맞는지 짧은 시간에 확인합니다. heavy는 실제 Chrome에서 조작, 화면 전환, 저장과 앱 업데이트를 확인합니다. Chrome이 필요 없는 확인은 FAST에 둡니다.
 
 FAST와 heavy는 전체 glob의 상호 배타적 파일 파티션입니다. 새 파일에 실제 Chrome, 오래 걸리는 실시간 검사, 격리 빌드 또는 업데이트 검사가 들어오면 [`test-scope.mjs`](../../scripts/test-scope.mjs)의 기존 그룹에서 범위를 지정합니다. 중요도와 실행 비용은 별개이며 보안 파싱, 세대, 로컬 보호도 빠른 검사에 포함됩니다.
 
@@ -1321,6 +1323,17 @@ FAST와 heavy는 전체 glob의 상호 배타적 파일 파티션입니다. 새 
 | Migration / 문서 | Migration은 관련 서버 검증 및 양쪽 계약의 영향 확인. 문서는 diff·링크·지침 확인 |
 
 스크롤 집중 예시는 `node --test --test-name-pattern='exercise switch preserves scroll' tests/preset-review.test.mjs`입니다. 이름 선택으로 공통 UI 영역을 단독 실행할 수 있고, 전체 실행에서 공통 제어 영역은 격리 Chrome 하나를 공유합니다. 업데이트 검사는 같은 판본의 정적 fixture 번들만 공유하며 origin·HTTP 서버·Chrome 프로필과 Service Worker/IndexedDB는 사례마다 격리합니다.
+
+#### 검사 작성과 유지 기준
+
+- 실패는 제품 결함과 검사 문제로 먼저 구분합니다. 현재 확정된 동작이면 제품을 고치고, 바뀐 화면이나 폐기된 동작을 확인하던 검사는 현재 동작으로 고치거나 지웁니다.
+- 다시 돌려서 통과한 검사도 원인을 찾습니다. 앱이 같은 요청을 두 번 보내는 것처럼 실제 결함이 가끔만 드러나는 경우가 있습니다.
+- 화면이 준비되기를 기다릴 때는 확인할 상태를 조건으로 기다립니다. 그리기와 움직임이 끝나기를 기다릴 때는 [`page-settled.mjs`](../../tests/fixtures/page-settled.mjs)를 사용합니다. 고정 시간 대기는 아무 일도 일어나지 않음을 확인하거나 실제 시간이 흘러야 하는 경우에만 사용합니다.
+- 오늘 날짜와 요일에 기대값이 달라지는 검사는 날짜를 고정하거나 오늘을 기준으로 기대값을 계산합니다. 월요일에만 통과하는 검사를 만들지 않습니다.
+- 검사용 Chrome은 [`chrome-executable.mjs`](../../tests/fixtures/chrome-executable.mjs)의 `headless` 옵션으로 실행합니다. PC의 애니메이션 설정과 소리 장치에 따라 결과가 달라지지 않습니다.
+- 건너뛰는 검사를 남기지 않습니다. 예외는 서버 저장소가 옆에 없을 때 건너뛰는 `production-csp.test.mjs`뿐입니다. 이전 배포판과 비교하는 검사와 환경변수 분기는 만들지 않습니다.
+- 검수용 화면과 검사 데이터는 제품 타입을 그대로 사용합니다. [`tsconfig.review.json`](../../tsconfig.review.json)이 `tests`와 `scripts/review`의 TypeScript 파일을 검사하므로 제품 타입을 바꾸면 함께 고칩니다.
+- 회귀 검사는 실패가 없고 위 예외 외에 건너뛴 검사가 없을 때 통과로 기록합니다.
 
 ### 17.3 TypeScript 검증
 

@@ -8,7 +8,7 @@ import { searchExercises } from '../src/features/workout-online/catalog.ts'
 import { cardioCategory } from '../src/features/workout-online/catalog-label.ts'
 import {routineMatches} from '../src/features/workout-online/routine-match.ts'
 import {newestRoutines} from '../src/features/workout-online/routine-order.ts'
-import {scope,routine,session,bootstrap} from './fixtures/workout-online-data.mjs'
+import {routine,session,bootstrap} from './fixtures/workout-online-data.mjs'
 import * as model from '../src/features/workout-local/model.ts'
 
 test('weight steps keep six decimal places and cannot confirm past the maximum', () => {

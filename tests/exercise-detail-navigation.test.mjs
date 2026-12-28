@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -43,7 +43,13 @@ test('routine and active workout reuse the standard exercise detail', { timeout:
     if (response.exceptionDetails) throw Error(response.exceptionDetails.exception?.description ?? expression)
     return response.result.value
   }
-  const viewport = (width, height = 760) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+  const viewport = async (width, height = 760) => {
+    // The page hears of a new size some frames later, and that signal stops a running start movement.
+    const resized = evaluate(`innerWidth === ${width} && innerHeight === ${height}
+      || new Promise(done => addEventListener('resize', () => done(true), { once: true }))`)
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+    await resized
+  }
   const capture = async name => {
     if (!captureDir) return
     await evaluate('document.fonts.ready.then(() => true)')
@@ -51,8 +57,8 @@ test('routine and active workout reuse the standard exercise detail', { timeout:
     const { data } = await send('Page.captureScreenshot', { format: 'png' })
     await writeFile(resolve(captureDir, name + '.png'), Buffer.from(data, 'base64'))
   }
-  const start = async config => {
-    const server = await createReviewFixtureServer(entry, config)
+  const start = async () => {
+    const server = await createReviewFixtureServer(entry)
     servers.push(server)
     await server.listen()
     return `http://127.0.0.1:${server.httpServer.address().port}`
@@ -116,16 +122,8 @@ test('routine and active workout reuse the standard exercise detail', { timeout:
     await send('Page.enable')
     await t.test('routine rows, supported widths, browser return and video policy', async () => {
       await viewport(393)
-      if (captureDir) {
-        const baseline = execFileSync('git', ['show', 'e9f9806:src/features/workout-online/RoutineDetail.tsx'], { encoding: 'utf8' })
-        const previous = await start({ plugins: [{ name: 'routine-before-a04', enforce: 'pre', transform: (_code, path) =>
-          path.endsWith('/src/features/workout-online/RoutineDetail.tsx') ? baseline : undefined }] })
-        await load(previous + '/before')
-        assert.equal(await evaluate(`!!document.querySelector('${routineWeight}')`), false)
-        await capture('01-routine-before-393')
-      }
       await load(origin + '/routine')
-      await capture('02-routine-after-393')
+      await capture('02-routine-393')
       for (const width of [320, 360, 393, 430, 1280]) {
         await viewport(width)
         const layout = await evaluate(`(() => {
@@ -209,7 +207,7 @@ test('routine and active workout reuse the standard exercise detail', { timeout:
         await press(workoutTitle)
         await wait(() => evaluate(`!!document.querySelector('${detail}')`), 'detail during rest')
         await wait(() => evaluate('window.exerciseReview.audioStarts() > 0'), 'rest alarm fires underneath detail')
-        assert.notEqual(await timer(), clock)
+        await wait(async () => await timer() !== clock, 'rest clock keeps running underneath detail')
         await back(true)
         assert.equal(await evaluate('scrollY'), scroll)
         assert.equal(await evaluate('document.activeElement.matches("button[data-workout-title-detail]") && !document.querySelector("[data-keyboard-open]")'), true)

@@ -24,6 +24,7 @@ import { createPageExample } from '../front18-pages.ts'
 import { inquiryMember } from '../inquiry-mock.ts'
 import type { InquiryAnswer } from '../inquiry-mock.ts'
 import { previewOption } from '../preview-mode.ts'
+import { reviewResponse as response } from '../review-read.ts'
 import { activities, exercises, reviewSample, routineSummary, scope } from '../routine-samples.ts'
 import { settingsActions } from '../settings-actions.ts'
 import { reviewSettings } from '../workout-model.ts'
@@ -134,7 +135,6 @@ function ImportScreen() {
 
 /** The product screens only need the account snapshot, email proof and workout reads from the controller. */
 function removalController() {
-  const response = (data: unknown) => ({ status: 200, data, contentType: 'application/json', requestId: null })
   return {
     getSnapshot: () => ({ status: 'authenticated', userId: scope.userId, pending: null, accountOpen: false }),
     readEmailOwnership: async () => ({ status: 'VERIFIED', maskedEmail: 'r•••@e•••.test',

@@ -77,7 +77,7 @@ try {
     standardExerciseId: treadmillExerciseId, activityId: treadmillActivityId, heartRateBpm: { min: 100, max: 150 }, cadence: { min: 65, max: null } }
   const cardio = { id: crypto.randomUUID(), plan }
   const mixed = await api(a, 'POST', root, 201, { id: crypto.randomUUID(), dataGeneration: generation, name: 'N03 웨이트·러닝', tag: 'MIXED', weightPlacements: [weight], cardioPlacements: [cardio] })
-  const other = await api(a, 'POST', root, 201, { id: crypto.randomUUID(), dataGeneration: generation, name: 'N03 보조 루틴',
+  await api(a, 'POST', root, 201, { id: crypto.randomUUID(), dataGeneration: generation, name: 'N03 보조 루틴',
     weightPlacements: [{ ...weight, id: crypto.randomUUID() }], cardioPlacements: [] })
   const saved = await api(a, 'PUT', root + '/' + mixed.id, 200, { dataGeneration: generation, expectedVersion: mixed.version, name: mixed.name, tag: mixed.tag,
     weightPlacements: [{ id: weight.id, mode: 'EXISTING', manufacturerId: null, loadType: null, setCount: 3, minReps: 6, maxReps: 10 }],

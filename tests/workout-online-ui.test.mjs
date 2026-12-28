@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import ts from 'typescript'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { scope, DEVICE, OTHER, bootstrap, routine, session, start } from './fixtures/workout-online-data.mjs'
+import { scope, DEVICE, OTHER, bootstrap, routine, session } from './fixtures/workout-online-data.mjs'
 registerHooks({
   resolve(specifier, context, nextResolve) {
     try { return nextResolve(specifier,context) } catch(error) {

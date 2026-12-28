@@ -4,6 +4,7 @@ import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { pageSettled } from './fixtures/page-settled.mjs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
@@ -191,7 +192,7 @@ for (const temporary of [false, true]) {
       }
       async function style(label,state) {
         await locate(button(label))
-        await evaluate('new Promise(resolve=>setTimeout(resolve,180))')
+        await evaluate(pageSettled)
         const value=await evaluate(`(() => {
           const node=${button(label)}, css=getComputedStyle(node)
           const pseudo=['::before','::after'].map(name=>{const s=getComputedStyle(node,name);return {content:s.content,border:s.borderColor,background:s.backgroundColor,shadow:s.boxShadow}})
@@ -670,19 +671,19 @@ test('WORK 10 schedule swaps keep the displayed week and publish both dates only
 test('routine UI preserves individual edits and supports weekly views, compact cards, independent filters and atomic schedule editing', { timeout: 90000 }, () =>
   withRoutineBrowser(async ({ send, evaluate, wait, origin, browserErrors }) => {
     await wait(()=>evaluate('!!window.ui'),'fixture loaded')
-    const click=async text=>{await evaluate(`[...(Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,summary')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled).click()`);await new Promise(r=>setTimeout(r,80))}
+    const click=async text=>{await evaluate(`[...(Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,summary')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled).click()`);await evaluate(pageSettled)}
     const dialogText = () => evaluate('document.querySelector("dialog[open]")?.textContent')
     const input=async(selector,value)=>{
       if (selector.includes('data-dropdown-label')) await chooseDropdown(evaluate, selector, value)
       else await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});const p=e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`)
-      await new Promise(r=>setTimeout(r,80))
+      await evaluate(pageSettled)
     }
     const verifyLayout=async(name,width)=>{
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
       assert.equal(await evaluate(`document.documentElement.scrollWidth<=${width}`),true,name+' overflow')
       if(name.startsWith('exercise-')&&await evaluate(`!!document.querySelector('input[type="search"]')`))await searchVisible()
     }
-    const tap=async selector=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));e.click()})()`);await new Promise(r=>setTimeout(r,80))}
+    const tap=async selector=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));e.click()})()`);await evaluate(pageSettled)}
     const searchVisible=async()=>{
       await tap('input[type="search"]')
       await evaluate(`document.querySelector('dialog[open] input[type="search"]')?.focus({preventScroll:true})`)
@@ -915,7 +916,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`document.querySelector('${setting(1)}[aria-label="설정 중량"]').textContent.trim()`),'22.5 kg')
     await tap(setting(1)+'[aria-label$=" 증가"]')
     const oldFirst=await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`)
-    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await evaluate(pageSettled)
     await searchVisible()
     assert.equal(await evaluate(`document.querySelectorAll('[aria-label="표준 운동 목록"] li > button:first-child').length`),2,'catalog list opens on the shared input control')
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('[aria-label="표준 운동 목록"]')).overscrollBehaviorY`),'contain')
@@ -943,12 +944,12 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await verifyScrollBoundary('[aria-label="표준 운동 목록"]')
     await verifyLayout('exercise-change-list-393',393);await verifyLayout('exercise-change-list-320',320)
     await click('취소');assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`),oldFirst)
-    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await new Promise(r=>setTimeout(r,80))
-    await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await evaluate(pageSettled)
+    await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await evaluate(pageSettled)
     assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`),oldFirst,'reselecting the same exercise preserves original approvals and inputs')
-    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await evaluate(pageSettled)
     await input('input[type="search"]','squat')
-    await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await new Promise(r=>setTimeout(r,80))
+    await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await evaluate(pageSettled)
     assert.match(await evaluate(`document.querySelector('[aria-label="웨이트 1"] h3').textContent`),/바벨 스쿼트/)
     assert.equal(await evaluate('window.addedCardScrolls.length'),0,'changing an exercise does not align a card')
     assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"] button[aria-label="설정 중량"] [data-numeric-value="initial"]').textContent`),'0','new exercise does not inherit an approved weight')
@@ -998,9 +999,9 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await input('[aria-label="웨이트 3"] button[data-dropdown-label="부하 방식 · 선택"]','DUMBBELL')
     await wheel('[aria-label="웨이트 3"]','2.500001');await tap(setting(3)+'[aria-label$=" 증가"]')
     assert.equal(await evaluate(`document.querySelector('${setting(3)}[aria-label="설정 중량"]').textContent.trim()`),'3.500001 kg')
-    await evaluate(`[...document.querySelectorAll('[aria-label="웨이트 3"] button')].find(b=>b.textContent==='삭제').click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`[...document.querySelectorAll('[aria-label="웨이트 3"] button')].find(b=>b.textContent==='삭제').click()`);await evaluate(pageSettled)
     await input('[data-dropdown-label="루틴 태그"]','PUSH')
-    await evaluate(`[...document.querySelector('[aria-label="웨이트 2"]').querySelectorAll('button')].find(b=>b.textContent.includes('위로')).click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`[...document.querySelector('[aria-label="웨이트 2"]').querySelectorAll('button')].find(b=>b.textContent.includes('위로')).click()`);await evaluate(pageSettled)
     assert.equal(await evaluate('window.addedCardScrolls.length'),1,'delete and reorder do not align cards')
     await click('+ 웨이트 종목 추가');await click('종목 선택 닫기')
     assert.equal(await evaluate('window.addedCardScrolls.length'),1,'cancelled weight selection does not align a card')
@@ -1394,12 +1395,12 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const beforeReadonly=await evaluate('window.listUi.routineWrites.length')
     await evaluate(`document.querySelector('${detail}').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))`)
     assert.equal(await evaluate('window.listUi.routineWrites.length'),beforeReadonly,'detail cannot save even on explicit submit')
-    await evaluate('window.listUi.setActive(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.trim()==='운동 시작')`),false)
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} button')].filter(b=>['편집','루틴 삭제'].includes(b.textContent.trim())).map(b=>b.disabled)`),[true,true])
-    await evaluate('window.listUi.setActive(false);window.listUi.setAttempt(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(false);window.listUi.setAttempt(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.trim()==='운동 시작')`),false)
-    await evaluate('window.listUi.setAttempt(false)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setAttempt(false)');await evaluate(pageSettled)
     assert.equal(await evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.trim()==='운동 시작')`),false)
     await click('편집');await wait(()=>evaluate(`!!document.querySelector('form[aria-label="루틴 편집"]')`))
     assert.match(await evaluate(`document.querySelector('input[placeholder="나의 루틴"]').value`),/상체 PUSH/)
@@ -1618,10 +1619,10 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     }
     await verifyLayout('schedule-editor-393',393);await verifyLayout('schedule-editor-320',320)
     assert.equal(await evaluate('window.listUi.requests.filter(r=>r.method==="PUT").length'),0)
-    await evaluate('window.listUi.setActive(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="월요일 루틴"]').matches(':disabled')`),true)
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="월요일 루틴"]').dataset.value`),third)
-    await evaluate('window.listUi.setActive(false)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(false)');await evaluate(pageSettled)
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="월요일 루틴"]').matches(':disabled')`),false)
     await evaluate('window.listUi.activeError=true');await click('일정 저장');await click('저장','dialog[open] button')
     assert.match(await evaluate(`document.querySelector('[role="alert"]').textContent`),/진행 중인 운동/)
@@ -1746,15 +1747,15 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`document.querySelector('${deloadStart}')?.disabled`),true,'an unverified period cannot start its temporary routine')
     await evaluate(`window.listUi.deloadPeriod=null;window.listUi.setHomeSchedule(${JSON.stringify(assignments)})`)
     await evaluate('window.listUi.showRoutines()');await wait(()=>evaluate(`document.querySelector('[aria-label="가로 주간 일정"] button:nth-child(2) > [data-week-info]').title.includes('태그 없는')`))
-    await evaluate('window.listUi.setActive(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='주간 일정 편집').disabled`),true)
-    await evaluate('window.listUi.setActive(false);window.listUi.setAttempt(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(false);window.listUi.setAttempt(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='주간 일정 편집').disabled`),true)
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='+ 새 루틴').disabled`),true)
     await tap('article button[aria-haspopup=menu]')
     assert.equal(await evaluate(`document.querySelector('article [role=menu] button').disabled`),true)
     assert.equal(await evaluate(`document.querySelector('article button[aria-label$="상세"]').disabled`),false,'pending writes must not block reading routine details')
-    await evaluate('window.listUi.setAttempt(false)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setAttempt(false)');await evaluate(pageSettled)
     const workspace = '.workout-online[aria-label="루틴"]'
     assert.equal(await evaluate(`document.querySelector('${workspace} > .section-heading')`),null,'the accessible routine region has no normal refresh row')
     await click('주간 일정 편집')

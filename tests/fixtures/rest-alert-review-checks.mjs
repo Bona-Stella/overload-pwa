@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { pageSettled } from './page-settled.mjs'
 
 export async function verifyRestAlerts({ send, evaluate, wait, click, set, body, verifyWidth, screenshot }) {
   const motion = value => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] })
@@ -110,7 +111,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.ok(Math.abs(frames.samples[0][2] - frames.samples.at(-1)[2]) > 5, 'shared switch handle moves')
   await press('화면 깜빡임')
   await wait(() => evaluate(`document.querySelector('[aria-label="화면 깜빡임 설정"] [data-open="true"]').getBoundingClientRect().height > 100`), 'flash reopens')
-  await evaluate(`new Promise(resolve => setTimeout(resolve, 280))`)
+  await evaluate(pageSettled)
   // Reversing a running transition never leaves a focusable closed control.
   await evaluate(`(async () => { const b = document.querySelector('[aria-label="화면 깜빡임"][role="switch"]'); b.click(); await new Promise(requestAnimationFrame); b.click(); })()`)
   await wait(() => evaluate(`document.querySelector('[aria-label="화면 깜빡임"][role="switch"]').ariaChecked === 'true'`), 'rapid reverse ends open')

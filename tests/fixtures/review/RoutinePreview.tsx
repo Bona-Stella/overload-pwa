@@ -1,4 +1,3 @@
-import { routineSummary } from './routine-samples.ts'
 import {SearchExerciseDetails} from '../../../src/components/SearchExerciseDetails.tsx'
 import { useReviewVideo } from './preview-video.ts'
 import {catalogSamples} from './catalog-samples.ts'
@@ -31,7 +30,7 @@ import { newId } from '../../../src/id.ts'
 import { changedSchedule, mockScheduleWrite, unassignRoutine } from './preset-mock.ts'
 import type { ScheduleCommand } from './preset-mock.ts'
 import { mockSaveRoutine } from './routine-mock.ts'
-import { activities, exercises, manufacturers, recoveryRoutine, reviewHome, reviewSample, reviewToday, scenarios, scope } from './routine-samples.ts'
+import { activities, exercises, manufacturers, recoveryRoutine, reviewHome, reviewSample, reviewToday, routineSummary, scenarios, scope } from './routine-samples.ts'
 import type { ReviewData, Scenario } from './routine-samples.ts'
 import { ReviewHeader } from './ReviewHeader.tsx'
 import { useAutoStart, useCardioEstimate, useWeightGuide } from '../../../src/features/settings/convenience.ts'
@@ -336,7 +335,6 @@ function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour
           analysisOn={scenario !== 'analysis-off'} initial={scenario === 'empty' || scenario === 'unassigned'}
           unconfirmed={homeReady ? undefined : scenario === 'loading' ? '분석 확인 중' : '분석 미확인'} />}
         headerActions={scenario === 'active' && <button type="button" className="outline full" onClick={() => setNormalView(value => !value)}>{normalView ? '디로딩 복귀' : '일반 보기'}</button>}
-        todayNotice={scenario === 'completed' ? '오늘은 회복 마무리' : undefined}
         appliedScheduleName={data.applied ? schedule.presets.find(preset => preset.id === schedule.activeId)?.name : undefined}
         presetFilter={{ presets: schedule.presets, activeId: schedule.activeId, visit: homeVisit }}
         busy={busy} active={session} attempt={false} localReady canStart protectedView={protectedView && !deloadView}
@@ -351,7 +349,7 @@ function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour
       {protectedView && <p className="notice" role="status">{scenario === 'completed' ? '디로딩 완료 당일' : '디로딩 진행 중'} · 일반 루틴과 주간 일정은 조회 전용이에요.</p>}
       {routineList}
       {editor?.type === 'schedule' && editPreset && <PresetAssignmentEditor base={editor.base} current={schedule} id={editor.id}
-        priorityId={editor.priorityId} routines={routines} busy={busy} readOnly={protectedView}
+        priorityId={editor.priorityId} routines={routines.map(routineSummary)} busy={busy} readOnly={protectedView}
         navigationKey="routine-editor:review" onSelect={id => { setIssue(null); setEditor({ ...editor, id, base: schedule }, true) }}
         onReload={() => { setIssue(null); setEditor({ ...editor, base: schedule }, true) }}
         onClose={closeEditor} onSave={async assignments => {

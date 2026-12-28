@@ -314,7 +314,7 @@ node node_modules/typescript/bin/tsc -b
 npm run test:fast
 ```
 
-개발 중에는 바꾼 부분과 관련된 검사만 실행합니다. `npm run build`에는 타입 검사(`tsc -b`)가 포함됩니다. 전체 회귀(`npm test`)는 출시 전이나 영향이 넓을 때만 실행합니다. [검증 범위와 명령](docs/engineering/frontend.md#172-검증-명령)
+개발 중에는 바꾼 부분과 관련된 검사만 실행합니다. `npm run build`에는 제품 코드와 검수용 코드의 타입 검사(`tsc -b`)가 포함됩니다. 전체 회귀(`npm test`)는 출시 전이나 영향이 넓을 때만 실행합니다. [검증 범위와 명령](docs/engineering/frontend.md#172-검증-명령)
 
 Chrome 브라우저 검사는 macOS와 Windows의 기본 설치 경로에서 Chrome을 찾습니다. 다른 위치에 설치했다면 `OVERLOAD_CHROME_PATH`에 실행 파일 경로를 지정합니다.
 

@@ -27,15 +27,17 @@ export function DeloadSettingsReview({ tier, open, onBack, onExitGuard, onReturn
   })
   const [analysis, setAnalysis] = useState(fixture.initialAnalysis)
   const [period, setPeriod] = useState(fixture.initialPeriod)
+  const status = period?.status
   const training = {
-    analysis, period, publishAnalysis: setAnalysis, publishPeriod: (value: Period) => {
+    schedule: undefined, analysis, period: period && (status === 'ACTIVE' || status === 'COMPLETED') ? { ...period, status } : undefined,
+    periodReadVersion: period?.version, publishAnalysis: setAnalysis, publishPeriod: (value: Period) => {
       setPeriod(value)
       if (value.returnedToGeneral) onReturn?.()
     },
     protection: period?.status === 'ACTIVE' ? 'ACTIVE' : period?.status === 'COMPLETED' && !period.returnedToGeneral ? 'COMPLETED' : null,
     completionRestDay: !!period?.returnedToGeneral, loading: false, schedulePending: false, analysisPending: false,
     canWrite: false, rotating: false, busy: false, hasPendingWrite: () => false, write: async () => null,
-    refresh: ignore, clearWriteIssue: ignore, writeIssue: null,
+    refresh: ignore, recheckTimeZone: ignore, issue: undefined, clearWriteIssue: ignore, writeIssue: null, writeIssueTone: undefined,
   } satisfies TrainingSchedule
   const controls = useDeloadControls({ transport: fixture.transport, scope, enabled: open, training, revision: 'settings-preview',
     onInvalid: ignore, current: () => true, prepareTransition: async () => true, readActive: async () => null })

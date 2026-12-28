@@ -1,5 +1,6 @@
 import { readWithDeadline } from '../../../src/app/read-deadline.ts'
 import { useEffect, useRef, useState } from 'react'
+import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
 import { framed } from './preview-mode.ts'
 
 // Keep the real pending state visible long enough to observe two complete rotations.
@@ -18,6 +19,10 @@ function waitForResponse(signal: AbortSignal, delayMs: number) {
     signal.addEventListener('abort', cancel, { once: true })
   })
 }
+
+/** A preview answer in the shape the signed-in transport returns. */
+export const reviewResponse = (data: unknown, status = 200): Awaited<ReturnType<WorkoutTransport['workoutRequest']>> =>
+  ({ status, data, contentType: 'application/json', requestId: null, evidence: { component: 'app', status } })
 
 export async function reviewRead<T>(signal: AbortSignal | undefined, response: () => T, options?: {
   slow?: boolean; timeout?: boolean

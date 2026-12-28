@@ -175,7 +175,7 @@ export function nextPending(session: ReviewSession) {
 
 export function recordCardio(cardio: ReviewCardio, estimate = false): ActualCardio {
   const timerMs = cardio.accumulated
-  return projectCardioResult({ timerMs, ...cardioCompletionInput(cardio.draft, cardio.plan.kind, timerMs, estimate) })
+  return projectCardioResult({ ...cardioCompletionInput(cardio.draft, cardio.plan.kind, timerMs, estimate) })
 }
 
 type WeightAdvice = { text: string; advice?: 'increase' | 'decrease' | 'maintain'; kg?: string; reps?: string }

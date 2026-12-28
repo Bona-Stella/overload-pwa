@@ -15,6 +15,7 @@ import { RecordDisplayContext } from '../../../src/features/statistics/RecordDis
 import { deloadReviewBands, recordPreviewData, reviewRecordSession } from './record-data.ts'
 import { previewClosedPage, previewRoutineCandidates, previewExerciseKey } from './closed-records.ts'
 import { framed, previewOption } from './preview-mode.ts'
+import { reviewResponse } from './review-read.ts'
 import theme from '../../../src/app/theme.module.css'
 import './preview-tools.css'
 import { activitySample } from './activity-sample.ts'
@@ -83,7 +84,7 @@ export function RecordPreview({ guide, onReady, routines, schedule, sessions, da
     data = await readAudit?.(url.searchParams) ? { ...page, sessions: [], nextCursor: null } : page
    }
    else data=routines.find(r=>r.id===url.pathname.split('/').at(-1))
-   return {status:data?200:404,data,contentType:'application/json',requestId:null}
+   return reviewResponse(data,data?200:404)
   }}
   return {statistics:new StatisticsApi(transport),workout:new WorkoutApi(transport)}
  },[guide,scope,fixture,routines,fault])

@@ -46,6 +46,15 @@ const deloadMotion = location.pathname === '/deload-motion'
 if (location.pathname === '/phase-d-standalone') Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
 const workoutArrival = location.pathname === '/workout-arrival'
 const homeWeekReview = location.pathname === '/home-week'
+if (homeWeekReview) {
+  // This review reads Monday as today and Tuesday as a coming day, whatever day it runs on.
+  const RealDate = Date, seoulDay = new RealDate(RealDate.now() + 9 * 3600000).getUTCDay()
+  const sinceMonday = (seoulDay + 6) % 7 * 86400000
+  window.Date = class extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [RealDate.now() - sinceMonday])) }
+    static now() { return RealDate.now() - sinceMonday }
+  }
+}
 const r02 = location.pathname === '/r02'
 const deload = location.pathname.startsWith('/deload-') || homeWeekReview
 const deloadPerform = location.pathname.startsWith('/deload-perform-')
@@ -582,7 +591,7 @@ async function inactiveRecovery() {
   const returnToApp = () => {
     window.dispatchEvent(new Event('focus'))
     document.dispatchEvent(new Event('visibilitychange'))
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   }
   try {
     await measure('hideHomeBeforeWeekChange', () => tap('routines'))
@@ -853,7 +862,7 @@ async function recoveryAndStart() {
   await until(() => reading.length, 'online settings refresh')
   await tap('home')
   const returningSchedule = hold(schedule)
-  window.dispatchEvent(new PageTransitionEvent('pageshow'))
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   await until(() => returningSchedule.length && !startButton(), 'browser return locks START while the schedule reloads')
   release(schedule)
   await until(startButton, 'home ready during pending background settings')
@@ -1577,22 +1586,22 @@ async function deloadPerformances() {
       requests.filter(row => row.path.endsWith('/return-to-general')).map(row => row.body.dataGeneration),
     ], ['normal', false, true, [scope.dataGeneration]])
     deloadPeriod = null
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(startButton, 'server returned to ordinary training')
     check('return uses the unchanged active general preset', has(routine.name), true)
     const overdue = periodFixture(addDays(deloadToday(), -10), { id: '81000000-1111-4222-8333-000000000099',
       currentMethod: 'REST', currentSplit: 'REST', plans: [] })
     deloadPeriod = overdue
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(() => visible('[aria-label="디로딩 홈"]') && has('오늘 배정된 루틴이 없어요.'), 'overdue active kept until the server closes it')
     check('the calendar deadline alone does not unlock general training', !!startButton(), false)
     terminalDeload = { ...overdue, status: 'COMPLETED', closedDate: overdue.maximumEndDate,
       closedAt: new Date().toISOString(), endReason: 'AUTOMATIC_COMPLETION' }
     deloadPeriod = null
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(startButton, 'automatic closure restores ordinary training')
     deloadPeriod = periodFixture(deloadToday(), { id: '81000000-1111-4222-8333-000000000098' })
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(() => visible('[aria-label="디로딩 홈"]'), 'later deload restores deload history')
     await endHistory()
     await choose('달력 열기')
@@ -1617,7 +1626,7 @@ async function deloadTransitionPublication() {
   const changePeriod = async next => {
     const from = requests.length
     deloadPeriod = next
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(() => count(protection, 'GET', from), 'current period revalidation')
     await flush()
   }
@@ -1747,7 +1756,7 @@ async function homeWeekDetails() {
   }
   const activateSchedule = async name => {
     appliedScheduleName = name
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(() => heading()?.querySelector('[title]')?.title === name, 'applied schedule name')
   }
   const fixedPositions = () => Array.from(heading().children).slice(0, 2).map(child => {
@@ -1797,7 +1806,7 @@ async function homeWeekDetails() {
   check('D-01 general rest omits the detail action', detail() === null && week().querySelector(':scope > p')?.textContent.endsWith('휴식'), true)
 
   deloadPeriod = periodFixture(deloadToday())
-  window.dispatchEvent(new PageTransitionEvent('pageshow'))
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   await until(() => heading()?.querySelector('[title]')?.title === '디로딩 주간', 'deload schedule')
   checkHeader('D-01 deload header', true)
   check('D-02 deload has no number badge', !!heading().querySelector('[aria-label$="번 일정"]'), false)

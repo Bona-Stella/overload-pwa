@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { pageSettled } from './fixtures/page-settled.mjs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { after, before, describe, test } from 'node:test'
@@ -926,7 +927,7 @@ async function openPreview() {
       })`)
       assert.ok(buttonSizes.every(([width, height]) => width >= 300 && height > 70))
       for (const label of labels) {
-        await delay(270)
+        await evaluate(pageSettled)
         await evaluate(`${node(label)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
         const points = await evaluate(`(() => {
           const button = ${node(label)}, line = button.firstElementChild, box = button.getBoundingClientRect()
@@ -1039,13 +1040,13 @@ async function openPreview() {
       })()`)
       await expand(speed, true)
       assert.equal(await evaluate("document.querySelectorAll('[data-open=true] input[type=range]').length"), 1)
-      await delay(290)
+      await evaluate(pageSettled)
       await expand(weight, false)
       await expand(time, false)
       assert.equal(await evaluate(`${panel(weight)}.offsetHeight + ${panel(time)}.offsetHeight`), 0)
       await evaluate(`${node(speed)}.click()`)
       await expand(speed, false)
-      await delay(290)
+      await evaluate(pageSettled)
       for (const [label, min, max, step] of [[labels[0], 4, 12, 1], [weight, 50, 95, 5], [time, 25, 75, 5], [speed, 50, 95, 5]]) {
         await click(label)
         await waitFor(() => evaluate(`${panel(label)}.offsetHeight >= 65 && ${panel(label)}.getAnimations().length === 0`), label + ' range ready')

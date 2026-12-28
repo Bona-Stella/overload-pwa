@@ -355,7 +355,6 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
         !!field.closest('[data-wheel-readout]')]
     })()`), [value, '회', completed])
   }
-  const timer = () => evaluate('[...document.querySelectorAll("strong")].find(e => e.previousElementSibling?.textContent === "실제 활동 시간 · 일시정지 제외")?.textContent')
   const choose = async name => {
     await set('.exercise-search input', name)
     await click(name, 'textContent', dialog + ' ul[aria-label="표준 운동 목록"] strong')

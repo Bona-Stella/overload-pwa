@@ -99,7 +99,7 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
   const protectedPeriod = period && (status === 'ACTIVE' || status === 'COMPLETED' && !period.returnedToGeneral)
     ? { ...period, status } : undefined
   const training = {
-    period: period && (status === 'ACTIVE' || status === 'COMPLETED') ? { ...period, status } : undefined,
+    period: period && (status === 'ACTIVE' || status === 'COMPLETED') ? { ...period, status } : undefined, periodReadVersion: period?.version,
     protection: protectedPeriod?.status === 'ACTIVE' ? 'ACTIVE' : protectedPeriod ? 'COMPLETED' : undefined,
     schedule: { ...sample.schedule, presets: sample.schedule.presets.filter(preset => preset.id === sample.schedule.activeId),
       timeZone: 'Asia/Seoul', appliedVersion: '1', appliedAt: null, nextRotationAt: null, renameSupported: true },
@@ -162,9 +162,9 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
         generalSource={{ api: general.api, routines: generalRoutines, exercises, activities, manufacturers, memoSession: null }}
         generalSchedule={training.schedule} publishPeriod={training.publishPeriod} refreshPeriod={ignore}
         route={route} setRoute={setRoute} navigationKey={routeKey}
-        records={{ sessions: fixture.sessions, sessionsVerified: true, sessionFailed: false, retrySessions: ignore, homeWeek,
-          history: [], historyFailed: false, historyAccessLost: false, hasMore: false, moreHistory: ignore }}
-        recentRecords={[]} onRoutines={() => open('routines')} onResume={ignore} onRefresh={ignore} onOpen={ignore} onHistory={ignore} />
+        records={{ sessions: fixture.sessions, sessionsVerified: true, sessionFailed: false, retrySessions: ignore, homeWeek, homeWeekFailed: false,
+          history: [], historyPending: false, historyFailed: false, historyAccessLost: false, hasMore: false, moreHistory: ignore }}
+        recordsRevision={0} recentRecords={[]} onRoutines={() => open('routines')} onResume={ignore} onRefresh={ignore} onOpen={ignore} onHistory={ignore} />
         : <HomeView data={home} today={fixture.today} header={header} protectedView={!!protectedPeriod}
           completionRestDay={training.completionRestDay}
           headerActions={showGeneral && <DeloadReadOnlyNotice />} active={null} attempt={false} busy={false} localReady

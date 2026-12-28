@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { chromeExecutable } from '../chrome-executable.mjs'
+import { chromeExecutable, headless } from '../chrome-executable.mjs'
 import { closeChromium } from '../close-chromium.mjs'
 import { createReviewFixtureServer } from '../review-server.mjs'
 
@@ -15,7 +15,7 @@ const server = await createReviewFixtureServer('/tests/fixtures/review/Spotlight
 const profile = await mkdtemp(join(tmpdir(), 'spotlight-'))
 await server.listen()
 const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/'
-const browser = spawn(chrome, ['--headless=new', '--window-size=568,320', '--no-first-run',
+const browser = spawn(chrome, [...headless, '--window-size=568,320', '--no-first-run',
   '--no-default-browser-check', '--disable-background-networking', '--remote-debugging-port=0',
   '--user-data-dir=' + profile, url], { windowsHide: true, stdio: 'ignore' })
 const closed = once(browser, 'exit')

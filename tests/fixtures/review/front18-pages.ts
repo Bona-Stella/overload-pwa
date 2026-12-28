@@ -1,6 +1,6 @@
 import { emptyOverviewGroups } from './overview-groups.ts'
 import { WorkoutApi, WorkoutApiError } from '../../../src/features/workout-online/api.ts'
-import { reviewRead } from './review-read.ts'
+import { reviewRead, reviewResponse as response } from './review-read.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
 import type { CreateRoutine, Routine, UpdateRoutine, ClosedQuery, StandardExerciseDetail, WorkoutSettingsPatch } from '../../../src/features/workout-online/types.ts'
 import { GrowthApi } from '../../../src/features/statistics/growth.ts'
@@ -23,7 +23,6 @@ export const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(res
 export const ignore = () => {}
 const netError = () => new TypeError('Preview response unavailable')
 const disconnected = { workoutRequest: async () => { throw netError() } }
-const response = (data: unknown, status = 200) => ({ data, status, contentType: 'application/json', requestId: null })
 
 /** Planned sets of one week, grouped the same way the server groups them. */
 function plannedMuscles(week: Routine[]) {
@@ -191,7 +190,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     exampleOverview(period, reviewHome({ ...sample, schedule, routines }).overview!.plannedDays) })
   const placed = activeWeights(first)[0], lastApprovalAt = recent.endedAt!, leaf = { standardExerciseId: placed.standardExerciseId,
     name: placed.exerciseName, aliases: [], regionCode: 'CHEST' as const, lastApprovalAt }
-  const grown = [leaf, ...catalogSamples.filter(value => value.name !== leaf.name && value.reviewedRegionCode !== 'CARDIO').map(value => ({ standardExerciseId: value.id,
+  const grown = [leaf, ...catalogSamples.filter(value => value.name !== leaf.name && value.exerciseType === 'WEIGHT').map(value => ({ standardExerciseId: value.id,
     name: value.name, aliases: value.aliases, regionCode: value.reviewedRegionCode, primaryMuscleName: value.muscles?.[0]?.name ?? null, lastApprovalAt }))]
   const growthEnvelope = (period: GrowthPeriod, timeZone: string) => ({ ...scope, period, range: { fromDate: null, toDateExclusive: reviewToday, timeZone } })
   const growth = Object.assign(new GrowthApi(disconnected), {
@@ -209,5 +208,5 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     routines: listed, first, presetId: schedule.activeId,
     updateRoutineVersion: () => { routines = routines.map(value => value.id === first.id ? { ...value, version: String(BigInt(value.version) + 1n) } : value) },
     store: { deviceId: async () => recent.editorDeviceId, attempt: async () => null, copies: async () => [],
-      prepareStart: async () => { throw netError() }, saveSession: async () => {} } }
+      prepareStart: async () => { throw netError() }, saveSession: async () => true } }
 }

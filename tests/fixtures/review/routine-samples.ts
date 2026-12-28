@@ -105,6 +105,11 @@ function session(routine: Routine, date: string, number: number, result: 'comple
     } },
   }
 }
+/** Plan of a sample workout that follows a saved routine; deload workouts have no routine of their own. */
+export function routinePlan({ initialPlan }: Session) {
+  if (initialPlan.routineId === null) throw new Error('루틴으로 시작한 운동 표본이 필요해요.')
+  return initialPlan
+}
 const confirmedMondaySession = session(plans[0], '2026-11-09', 2, 'complete')
 const sampleSessions = [
   session(plans[0], '2026-11-10', 1, 'empty'),

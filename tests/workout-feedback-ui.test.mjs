@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { pageSettled } from './fixtures/page-settled.mjs'
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
@@ -1012,13 +1013,12 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert(await evaluate('window.feedbackAudio.stops')>0,'manual end stops an active countdown tone')
 
     // Persisting an extension and a manual end must serialize, never drop the end or beep later.
-    await evaluate('window.feedback.rest(1)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.feedback.rest(1)');await wait(()=>evaluate('[...document.querySelectorAll("footer button")].some(b=>b.textContent==="+30초"&&!b.disabled)'))
     await evaluate('window.feedback.hold()');await click('+30초')
     const prior=await evaluate('window.feedbackAudio.starts')
     await click('휴식 종료')
-    await new Promise(r=>setTimeout(r,80))
-    assert.equal(await evaluate('[...document.querySelectorAll("footer button")].find(b=>b.textContent==="휴식 종료")?.disabled'),true,
-      'the resting action stays in place and blocks repeat input until the queued writes complete')
+    // The resting action stays in place and blocks repeat input until the queued writes complete.
+    await wait(()=>evaluate('[...document.querySelectorAll("footer button")].find(b=>b.textContent==="휴식 종료")?.disabled'))
     await evaluate('window.feedback.release()')
     await wait(()=>evaluate('window.feedback.currentRest()===null'))
     await new Promise(r=>setTimeout(r,350))
@@ -1279,7 +1279,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       let button
       for(const name of ['벤치프레스','케이블 오버헤드 트라이셉스 익스텐션','아주 긴 운동 이름 '.repeat(15)]){
         await evaluate(`window.feedback.title(${JSON.stringify(name)})`)
-        await new Promise(r=>setTimeout(r,80))
+        await evaluate(pageSettled)
         const box=await evaluate(`(()=>{const h=document.querySelector('[data-workout-frame] h1'),r=document.createRange();r.selectNodeContents(h);const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='종목 보기/변경'),hr=h.getBoundingClientRect(),br=b.getBoundingClientRect(),face=b.querySelector('[data-compact-surface]').getBoundingClientRect(),center=rect=>rect.top+rect.height/2;return{font:parseFloat(getComputedStyle(h).fontSize),width:h.clientWidth,textWidth:r.getBoundingClientRect().width,title:h.textContent,ellipsis:getComputedStyle(h).textOverflow,button:[br.left,br.top,br.width,br.height],centerOffset:Math.abs(center(hr)-center(face)),faceHeight:face.height,overlap:hr.right>br.left,overflow:document.documentElement.scrollWidth>innerWidth}})()`)
         assert(box.font>=16&&box.font<=29);assert.equal(box.overlap,false);assert.equal(box.overflow,false);assert.match(box.title,/01\./)
         assert.ok(box.centerOffset < 0.5, 'the title and the visible capsule share a vertical center')
@@ -1313,7 +1313,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:width<500})
       for(const [direction,kg] of [['increase','85'],['decrease','85'],['increase','997.999999'],['decrease','1000']]){
         await evaluate(`window.feedback.advice(${JSON.stringify({direction,kg})})`)
-        await new Promise(r=>setTimeout(r,80))
+        await evaluate(pageSettled)
         const size=await evaluate(`(()=>{const [a,b]=document.querySelector('footer').children,r=a.getBoundingClientRect(),s=b.getBoundingClientRect();return{card:[r.width,r.height],button:[s.width,s.height],gap:s.top-r.bottom,clipped:a.scrollHeight>a.clientHeight||a.scrollWidth>a.clientWidth}})()`)
         assert.equal(size.card[0],size.button[0])
         assert.equal(size.button[1],50,'a taller recommendation cannot stretch the action')
@@ -1329,7 +1329,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await wait(()=>evaluate('!!document.querySelector(\'[aria-label="웨이트 수행"]\')'))
     for(const width of [320,393,1280]){
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:width<500})
-      await new Promise(r=>setTimeout(r,80))
+      await evaluate(pageSettled)
       const values=await evaluate(`(()=>{
         const headings=[...document.querySelectorAll('[aria-label="웨이트 수행"] [class*="recordHead"]')]
         return {overflow:document.documentElement.scrollWidth>innerWidth,

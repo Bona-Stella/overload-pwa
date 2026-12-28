@@ -1,3 +1,5 @@
+import { settlePage } from './page-settled.mjs'
+
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 function visuals(node) {
@@ -64,7 +66,7 @@ export function screenStability(env) {
     const volume = named('총중량')
     await click('총중량')
     await until(() => volume.getAttribute('aria-pressed') === 'true', 'volume metric')
-    await pause(220)
+    await settlePage()
     const watched = track([chart, summary, volume, achievement, achievement.nextElementSibling])
     try {
       const week = named('주간'), month = named('월간')

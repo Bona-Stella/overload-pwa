@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { extname, join, resolve } from 'node:path'
+import { extname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { build, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -21,7 +21,7 @@ import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout
 import { acceptFinish, intendFinish, sealFinish, sealSnapshot } from '../src/features/workout-local/sync-state.ts'
 import { localKey } from '../src/features/workout-local/types.ts'
 import { supportAddressLink, supportRecipient } from '../src/features/support/support-email.ts'
-import { appRecoveryPath, compareVersions } from '../src/pwa/version-policy.ts'
+import { appRecoveryPath } from '../src/pwa/version-policy.ts'
 
 const marker = 'overload:settings-reload'
 const settingsTab = 'nav button[data-tab="settings"]'
@@ -129,15 +129,8 @@ test('PWA reveals recoverable startup errors without clearing the workout genera
 test('Phase B keeps auth startup and the settings version row stable across temporary failures', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-version'))
 test('PWA continues on a server restored to an older backup after the device records are discarded', { timeout: 90_000 }, t => runSettingsBrowser(t, 'restored-server'))
 test('PWA recovery entry loads the new shell and safely replaces the old controller in the same profile', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-recovery'))
-// Build the first deployed release (v0.15.48) and the candidate, then name both directories.
-for (const [label, mode, timeout] of [['hands a protected workout over after its other window closes', 'app-update-resume', 100_000],
-  ['keeps stored work during a compatible optional update', 'app-update-optional', 100_000],
-  ['hands off an active deload directly from the existing app tab', 'app-update-active-deload', 115_000]]) {
-  test('The first release ' + label, { timeout }, t => {
-    if (!process.env.OVERLOAD_UPDATE_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the first release and candidate builds')
-    return runSettingsBrowser(t, mode, process.env.OVERLOAD_UPDATE_BASELINE)
-  })
-}
+test('PWA hands a protected workout over after its other window closes', { timeout: 100_000 }, t => runSettingsBrowser(t, 'app-update-resume'))
+test('PWA hands off an active deload directly from the existing app tab', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-active-deload'))
 for (const mode of ['auto-optional', 'auto-required', 'auto-protected', 'auto-active', 'auto-deload-active']) {
   test('PWA ' + mode + ' applies only at a safe transition without approval', { timeout: 100_000 }, t => runSettingsBrowser(t, mode))
 }
@@ -149,10 +142,6 @@ test('Public DEMO trusted interaction, automatic return checks and expired PWA r
   { timeout: 90_000 }, t => runSettingsBrowser(t, 'demo-activity'))
 test('Authenticated home resolves an unset analysis time zone once and keeps server settings on reentry',
   { timeout: 100_000 }, t => runSettingsBrowser(t, 'analysis-time-zone'))
-test('Archived new account captures the previous deload entry', { timeout: 60_000 }, t => {
-  const archived = process.env.OVERLOAD_TIME_ZONE_BASELINE
-  return archived ? runSettingsBrowser(t, 'analysis-time-zone', archived) : t.skip('Requires the archived review release')
-})
 test('WORK 09 production shell saves its scoped deload settings and returns to Settings', { timeout: 90_000 }, t => runSettingsBrowser(t, 'deload-policy'))
 test('Deload preview confirms routine reorder and starts workout and rest plans in Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-preview'))
 for (const theme of ['normal', 'deload']) {
@@ -168,19 +157,15 @@ test('WORK 12 support address validates and encodes independently of the clipboa
   assert.equal(supportAddressLink(supportRecipient(' ' + supportFixtureAddress + ' ')), 'mailto:work12-fixture%2Bsupport@overload.test')
 })
 
-async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
+async function runSettingsBrowser(t, mode = 'reload') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
   const makerReview = mode.startsWith('manufacturers-') ? manufacturerFixture() : undefined
   const makerDeload = mode === 'manufacturers-deload'
   const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
-    : mode === 'app-update' ? process.env.OVERLOAD_APP_UPDATE_EVIDENCE
     : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE
       : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE
         : mode === 'analysis-time-zone' ? process.env.OVERLOAD_TIME_ZONE_EVIDENCE
           : makerReview ? process.env.OVERLOAD_MANUFACTURER_EVIDENCE : undefined
-  const makerBaseline = makerReview && process.env.OVERLOAD_MANUFACTURER_BASELINE
-  const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : makerBaseline
-  let directory
   const recoveryUpdate = mode === 'app-update-recovery'
   const resumeUpdate = mode === 'app-update-resume'
   const finishUpdate = mode === 'app-update-finish'
@@ -204,15 +189,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const editorWindowRecovery = mode === 'editor-window-recovery'
   const workoutSettings = mode === 'workout-settings'
   const updateMode = optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate || resumeUpdate || automaticUpdate || editorWindowRecovery || workoutSettings
-  const archived = archivedRelease ?? (workoutUpdate ? process.env.OVERLOAD_UPDATE_WORKOUT_BASELINE : updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined)
-  const reviewTarget = archived && (!workoutUpdate || activeDeloadUpdate) ? process.env.OVERLOAD_UPDATE_TARGET : undefined
-  let nextDirectory = reviewTarget
-  const { version: packageVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  const currentVersion = archived || makerBaseline
-    ? JSON.parse(await readFile(join(archived || makerBaseline, 'release.json'), 'utf8')).version : packageVersion
+  let nextDirectory
+  const { version: currentVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   let latestVersion = currentVersion, minimumSupportedVersion = currentVersion, policyFailed = false
   let policyReadsBeforeFailure = 0, remainingPolicyFailures = 0, failedPolicyReads = 0
-  let served = archived || baseline, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
+  let served, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
   let serverGeneration = mode === 'startup-generation' || restoredServer ? '0' : undefined
   let generationFailure = false
   let releaseUnavailable = false
@@ -557,8 +538,6 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
         [api + 'auth/identities']: { identities: [{ id: scope.userId, provider: 'email' }] },
         [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f•••@e•••.test',
-          // The first release still reads this field.
-          ...(archived && { emailLoginLinked: false }),
           emailProof: mode === 'data-removal' || mode === 'modal-frames' ? { valid: true, verifiedAt: new Date(now - 30_000).toISOString(),
             checkedAt: new Date(now).toISOString(), expiresAt: new Date(now + 570_000).toISOString() } : undefined },
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
@@ -716,6 +695,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const readMarker = () => evaluate(`sessionStorage.getItem('${marker}')`)
   const browserReload = () => send('Page.reload', { ignoreCache: true })
   const ready = async () => until(() => evaluate('document.getElementById("root")?.inert === false'), 'application ready')
+    .catch(async error => { throw Error('Startup screen: ' + await evaluate('document.readyState + " · " + document.body?.innerText'), { cause: error }) })
   const openSettings = async () => {
     await until(() => evaluate(`(() => { const button = document.querySelector('${settingsTab}'); if (!button || button.disabled) return false; if (button.getAttribute('aria-current') !== 'page') button.click(); return true })()`), 'settings tab')
     await until(() => evaluate(`!!(${reloadButton}) && document.body.innerText.includes('f•••@e•••.test')`), 'settings account data')
@@ -755,21 +735,16 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
 
   try {
     if (evidence) await mkdir(evidence, { recursive: true })
-    if (!archived) {
-      if (localSupport) assert.ok(expectedSupportAddress, 'Set VITE_SUPPORT_EMAIL in the local build configuration')
-      directory = diagnosticTest
-          ? await fixtureRelease('diagnostics', { ...overloadViteConfig({ command: 'build', mode: 'production' }, currentVersion, true), configFile: false })
-          : localSupport
-            ? await fixtureRelease('local-support-email', { configFile: false, mode: 'ui-review', envDir: false, plugins: [react(), appShell(currentVersion, true)] })
-            : supportMode
-              ? await fixtureRelease(mode, { define: { 'import.meta.env.VITE_SUPPORT_EMAIL': JSON.stringify(supportConfigured ? expectedSupportAddress : '') } })
-              : await fixtureRelease('current')
-      served ??= directory
-    }
-    const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version
-      : archived && !workoutUpdate && compareVersions(packageVersion, currentVersion) > 0 ? packageVersion
-        : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
-    if (updateMode && !reviewTarget) {
+    if (localSupport) assert.ok(expectedSupportAddress, 'Set VITE_SUPPORT_EMAIL in the local build configuration')
+    served = diagnosticTest
+        ? await fixtureRelease('diagnostics', { ...overloadViteConfig({ command: 'build', mode: 'production' }, currentVersion, true), configFile: false })
+        : localSupport
+          ? await fixtureRelease('local-support-email', { configFile: false, mode: 'ui-review', envDir: false, plugins: [react(), appShell(currentVersion, true)] })
+          : supportMode
+            ? await fixtureRelease(mode, { define: { 'import.meta.env.VITE_SUPPORT_EMAIL': JSON.stringify(supportConfigured ? expectedSupportAddress : '') } })
+            : await fixtureRelease('current')
+    const nextVersion = currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
+    if (updateMode) {
       nextDirectory = await fixtureRelease((reviewPreviewWindow ? 'common-review-' : 'next-') + nextVersion, {
         ...(reviewPreviewWindow
           ? { mode: 'ui-review', envDir: false, plugins: [react(), appShell(nextVersion, true, '/common-ui-preview.html')] }
@@ -838,7 +813,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
 
     if (makerReview) {
       await nav()
-      await checkManufacturerSettings({ evaluate, until, send, evidence, baseline: !!makerBaseline, deload: makerDeload, review: makerReview })
+      await checkManufacturerSettings({ evaluate, until, send, evidence, deload: makerDeload, review: makerReview })
       return
     }
     if (diagnosticTest) {
@@ -1424,7 +1399,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await until(() => evaluate(`!!document.querySelector('${versionRow} [data-feedback-icon="check"]')`), 'current bundle equals the published files')
       }
       assert.ok(await runningVersion(currentVersion))
-      if (!archived) await verifyLatest()
+      await verifyLatest()
 
       if (editorWindowRecovery) {
         active = session({ editorDeviceId: DEVICE })
@@ -2451,7 +2426,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       const homeOffset = await evaluate('window.scrollTo(0, 100); document.scrollingElement.scrollTop')
       assert.ok(homeOffset > 0)
       const beforeHomeRefresh = requests.length
-      await evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")
+      await evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
       await until(() => requests.slice(beforeHomeRefresh).some(row => row.path === deloadPath + '/current'), 'existing Home refreshes its period')
       assert.equal(await evaluate('document.scrollingElement.scrollTop'), homeOffset)
 
@@ -2770,23 +2745,12 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         deloadEligibility.eligibility = unsetEligibility
       }
       const expected = { dataGeneration: scope.dataGeneration, expectedVersion: '0', enabled: true, timeZone: 'America/Los_Angeles' }
-      if (archived) {
-        await nav()
-        await ready()
-        await waitText(header, '누적 미확정')
-        await capture('before-home')
-        await open()
-        await waitText(detail, '현재 기기 시간으로 설정')
-        await capture('before-deload-detail')
-        assert.deepEqual(deloadSettings, [])
-        return
-      }
       const releaseWrite = hold('PUT ' + analysisPath + '/settings')
       await nav()
       await ready()
       const writes = () => requests.filter(row => row.method === 'PUT' && row.path === analysisPath + '/settings').length
       await until(() => writes() === 1, 'automatic write')
-      await evaluate(`window.dispatchEvent(new Event('pageshow'))`)
+      await evaluate(`document.dispatchEvent(new Event('visibilitychange'))`)
       await open()
       await waitText(detail, '운동 날짜를 확인하고 있어요.')
       assert.doesNotMatch(await evaluate(`${detail}.innerText`), /시간대 미확정|현재 기기 시간으로 설정|확인하지 못했어요/)
@@ -2943,16 +2907,25 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
 
       deloadAnalysis = analysisFixture({ calculationStatus: 'CONFIRMED', confirmedWeeks: { numerator: '41', denominator: '8' } })
       const release = hold(deloadPath + '/eligibility')
+      // The browser announces the page after its last image, which can be later than the first answers.
+      const lateImage = api + 'late-image'
+      const showPage = hold(lateImage)
+      const slowPage = await send('Page.addScriptToEvaluateOnNewDocument', { source: `new Image().src = '${lateImage}'` })
       try {
         await reloadDetail()
         assert.equal((await loaded('확인 중')).disabled, true)
       } finally { release() }
       assert.equal((await snapshot()).startup, false)
       result = await loaded('시작 가능')
+      await send('Page.removeScriptToEvaluateOnNewDocument', slowPage)
+      showPage()
+      await until(() => evaluate("performance.getEntriesByType('navigation')[0].loadEventEnd > 0"), 'page announced')
+      await evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
       assert.equal(result.fill, '64.06%')
       assert.match(result.text, /5\.1 \/ 8주/)
       assert.doesNotMatch(result.text, /누적 확정/)
-      assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length, 1)
+      for (const path of ['/current', '/eligibility'])
+        assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + path).length, 1, path)
       await backHome()
       const confirmedHomeColor = await openFromHome()
       result = await loaded('시작 가능')
@@ -3992,7 +3965,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
               cards: cards.map(card => [...card.querySelectorAll('h2')].map(node => node.textContent)),
               padding: cards.every(card => getComputedStyle(card).paddingTop === getComputedStyle(card).paddingBottom),
               rowsUndivided: rows.every(row => getComputedStyle(row).borderTopWidth === '0px'),
-              tab: document.querySelector('nav[aria-label="기본 탐색"] [aria-current="page"]')?.dataset.tab,
+              tabs: !!document.querySelector('nav[aria-label="기본 탐색"]'),
               icons: icons.map(svg => [svg.getBoundingClientRect().width, svg.getBoundingClientRect().height, svg.ariaHidden]),
               distinctIcons: new Set(icons.map(svg => svg.innerHTML)).size, aligned: icons.every(svg => svg.getBoundingClientRect().x === icons[0].getBoundingClientRect().x),
               notice: style.color === style.getPropertyValue('--status-danger-text').trim() || style.color === 'rgb(240, 183, 191)',
@@ -4010,7 +3983,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
           })()`)
           assert.deepEqual(layout.items, items)
           assert.equal(layout.warning, warning)
-          assert.deepEqual([layout.intro, layout.description, layout.tab], [intro, description, 'settings'])
+          // The bottom tabs belong to the first screen of each tab only.
+          assert.deepEqual([layout.intro, layout.description, layout.tabs], [intro, description, false])
           assert.deepEqual(layout.dividers, ['1px', '1px'])
           assert.equal(layout.distinctIcons, items.length)
           assert.ok(layout.dangerColors.every(color => color === 'rgb(240, 100, 115)'))
@@ -4384,50 +4358,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       return
     }
 
-    if (baseline) {
-      await nav()
-      await until(async () => (await snapshot()).startup, 'baseline first splash')
-      await capture('before-first-launch')
-      await ready()
-      await openSettings()
-      const before = await snapshot()
-      const count = documents
-      await capture('before-settings')
-      const releaseAuth = hold(sessionPath)
-      await clickReload()
-      const reloaded = await afterNavigation(before.origin)
-      await until(async () => (await snapshot()).startup, 'baseline brand splash during reload')
-      assert.equal((await snapshot()).reload, false)
-      assert.equal(documents - count, 1)
-      await capture('before-settings-reload')
-      await until(() => requests.some(row => row.path === sessionPath && row.document === documents), 'baseline auth pending')
-      assert.equal((await snapshot()).locked, true)
-      await capture('before-auth-and-data-pending')
-      releaseAuth()
-      await ready()
-      await openSettings()
-      const pending = { ...scope, request: start, requestJson: JSON.stringify(start) }
-      await idbRequest('startAttempts', 'put', pending)
-      await blocked()
-      await capture('before-reload-blocked')
-      await idbRequest('startAttempts', 'delete', key)
-      await browserReload()
-      await afterNavigation(reloaded.origin)
-      await until(async () => (await snapshot()).startup, 'baseline browser splash')
-      await capture('before-browser-reload')
-      await ready()
-      await openSettings()
-      sessionStatus = 401
-      const authOrigin = (await snapshot()).origin
-      await clickReload()
-      await afterNavigation(authOrigin)
-      await ready()
-      assert.equal(await evaluate('!!document.getElementById("auth-email")'), true)
-      await capture('before-auth-expired')
-      sessionStatus = 200
-      served = directory
-      await nav()
-    } else await nav()
+    await nav()
 
     await t.test('T01 · initial launch keeps the brand splash and its two-second minimum', async () => {
       const first = await until(async () => {

@@ -41,6 +41,7 @@ function accountExample(example: keyof typeof accountProviders): AuthState {
 
 export function SettingsReview({ route, onReturnToWorkout, alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, onDeloadReturn }: {
   route: [SettingsReviewView, (next: SettingsReviewView, replace?: boolean) => void]
+  onReturnToWorkout?: () => void
   alerts?: RestAlerts; onAlerts?: (value: RestAlerts) => void; onRestExitGuard?: (guard: RestExitGuard | null) => void
   takeRestSaveFailure?: () => boolean
   onDeloadReturn?: () => void

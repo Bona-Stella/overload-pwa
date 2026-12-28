@@ -2,7 +2,7 @@ import { LocalWorkoutController } from '../../../src/features/workout-local/cont
 import { changeWeight, completeCardio, completeSet, completeWarmup, createLocalWorkout, draftFor, editDraft, emptyTimer, startExercise } from '../../../src/features/workout-local/model.ts'
 import type { LocalWorkout } from '../../../src/features/workout-local/types.ts'
 import { LocalStoreError } from '../../../src/features/workout-online/storage.ts'
-import type { ProgressAssessment, Session, SnapshotRequest } from '../../../src/features/workout-online/types.ts'
+import type { ProgressAssessment, Session, SessionBenchmarks, SnapshotRequest } from '../../../src/features/workout-online/types.ts'
 import { newId } from '../../../src/id.ts'
 import { reviewSample } from './routine-samples.ts'
 import { reviewRead } from './review-read.ts'
@@ -119,7 +119,7 @@ export function createWorkoutExample(example: WorkoutExample) {
         sessionVersion: ack.version, assessedAt: ack.snapshotSavedAt, overallWeightPlanComplete: null, exercises: [] }
       remote = { ...remote, status: 'FINISHED', endedAt: request.endedAt, closedAt: ack.snapshotSavedAt, completionAssessment }
       return { ...ack, status: 'FINISHED', currentVersion: ack.version, deletedAt: null, endedAt: request.endedAt,
-        closedAt: ack.snapshotSavedAt, completionAssessment }
+        closedAt: ack.snapshotSavedAt, completionAssessment, achievement: null }
     },
   } })
   const draft = () => controller.draft(id, 1, { ...draftFor(local, id, 1), weight: '31' })
@@ -130,7 +130,10 @@ export function createWorkoutExample(example: WorkoutExample) {
       const { userId, dataGeneration, writerEpoch, localRevision, version } = remote
       return { userId, dataGeneration, writerEpoch, localRevision, version, sessionId: remote.id,
         status: 'ACTIVE', kind: 'PROVISIONAL', reasonCodes: [], evaluation: null }
-    }) } : undefined,
+    }), benchmarks: async (): Promise<SessionBenchmarks> => ({ userId: remote.userId, dataGeneration: remote.dataGeneration,
+      sessionId: remote.id, version: remote.version, writerEpoch: remote.writerEpoch,
+      items: remote.initialPlan.weightExercises.map(exercise => ({ sessionExerciseId: exercise.sessionExerciseId,
+        context: null, reasonCode: 'NO_BENCHMARK', benchmark: null })) }) } : undefined,
     failWrite: () => { failedWrite = true },
     holdWrite: () => { if (!hold) hold = new Promise(resolve => { release = resolve }) },
     releaseWrite: () => { hold = undefined; release?.(); release = undefined },

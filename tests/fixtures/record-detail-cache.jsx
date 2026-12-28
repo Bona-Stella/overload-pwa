@@ -2,7 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { ClosedWorkout } from '../../src/features/workout-online/ClosedWorkout.tsx'
-import { scope, session, OTHER, SESSION_EXERCISE } from './workout-online-data.mjs'
+import { session, OTHER, SESSION_EXERCISE } from './workout-online-data.mjs'
 import '../../src/index.css'
 
 const noop = () => {}
