@@ -963,7 +963,7 @@ Task 009 5E는 새 의존성 없이 Vite 빌드 플러그인과 네이티브 Ser
 - finish는 최종 스냅샷과 사용자 종료 시각을 한 요청에 담습니다. 서버 응답 전에는 서버 종료 성공으로 표시하지 않습니다.
 - 연결이 복구되면 서버 상태와 편집 권한을 확인합니다. 동일한 권한의 ACTIVE 운동에 보존된 종료 의도는 정상 FINISH 흐름으로 자동 처리합니다. 종료가 확인된 운동에는 이전 FINISH나 스냅샷을 다시 보내지 않습니다. 서버가 FINISH를 거절하고 같은 revision의 ACTIVE임이 확인되면 고정한 종료를 풀어 다시 편집할 수 있게 합니다.
 - FINISH ACK 또는 matchesFinish로 동일 종료가 확인되면 활성 원본·고정 요청·서버 사본과 오프라인 허가를 정리합니다. 늦은 응답을 막기 위한 버전·편집권 기준은 유지합니다. 다른 종료·자동 종료·편집권 상실로 미확인 수행이나 종료 의도가 남으면 WorkoutStore.retireLocal이 같은 거래에서 meta의 workoutConflict + 계정·세대·세션·기기·epoch 키로 원본과 사유를 분리합니다. 재개와 자동 송신 대상에서 제외합니다. 현재 계정·세대의 홈에서 건수를 안내하고 내용을 확인한 뒤 한 건씩 지울 수 있으며 공개 DEMO에는 표시하지 않습니다. 명시적 삭제가 확인되면 해당 사본도 제거합니다.
-- AuthController.prepareWrite가 소유자 재확인 전후 동일한 요청별 CSRF 준비값을 전달합니다. clearCsrf 이후 준비값과 늦은 응답은 무효입니다. workout.sync.failed의 LOCAL·SEND·ACK_UNKNOWN·READBACK·EDITOR_CHANGED·AUTO_CLOSED와 recovered의 REPLAY·READBACK을 기존 허용 목록에서 사용합니다. 요청 준비 단계 차단은 운동 HTTP 상태 없이 SEND로 남기므로 서버 로그와 대조해야 합니다.
+- AuthController.prepareWrite가 소유자 재확인 전후 동일한 요청별 CSRF 준비값을 전달합니다. 첫 소유자 확인과 CSRF 조회는 함께 보내고, 두 결과를 받은 뒤 소유자를 다시 확인해야 쓰기를 보냅니다. clearCsrf 이후 준비값과 늦은 응답은 무효입니다. workout.sync.failed의 LOCAL·SEND·ACK_UNKNOWN·READBACK·EDITOR_CHANGED·AUTO_CLOSED와 recovered의 REPLAY·READBACK을 기존 허용 목록에서 사용합니다. 요청 준비 단계 차단은 운동 HTTP 상태 없이 SEND로 남기므로 서버 로그와 대조해야 합니다.
 - 종료 후 정정·삭제·승인 해결은 expectedVersion 계약이며 결과 미확정인 한 건의 고정 요청과 ACK 수신 여부만 meta store에 보존합니다. 상세·변경 이력으로 확인 또는 검토가 끝나면 해당 요청을 폐기합니다. 응답 유실에 따른 자동 재전송이나 버전 올리기는 없습니다. 사용자 재확인은 같은 요청이며 새 변경은 최신 기록을 검토한 명시 선택입니다.
 - 종료 후 수행 복구 UI, 요청 경로와 복구 전용 보관은 FRONT에서 제거했습니다. 이전 형식으로 남은 무효 로컬 상태와 복구 요청 메타는 정리 대상이며 재전송하지 않습니다. 이미 확정된 수행과 기록 정정·삭제, 공식 평가 및 변경 이력의 조회 계약은 유지합니다.
 

@@ -655,10 +655,19 @@ export class AuthController {
       this.set({ tier: session.tier })
     }
   }
+  // The first check overlaps the read. The value is used only after the last check confirms the same owner.
+  private async readBetweenOwnerChecks<T>(expected: string, generation: number, read: () => Promise<T>, signal?: AbortSignal) {
+    const checked = this.owner(expected, generation, signal), reading = read()
+    // A failed owner check is the reason to report, even when the read fails first.
+    reading.catch(() => {})
+    await checked
+    const value = await reading
+    await this.owner(expected, generation, signal)
+    return value
+  }
   private async accountDetails(expected: string, generation: number, signal?: AbortSignal) {
-    await this.owner(expected, generation, signal)
-    const [identities, contact] = await Promise.all([this.api.identities(signal), this.api.contact(signal)])
-    await this.owner(expected, generation, signal)
+    const [identities, contact] = await this.readBetweenOwnerChecks(expected, generation,
+      () => Promise.all([this.api.identities(signal), this.api.contact(signal)]), signal)
     return { identities, contact }
   }
   private async readAccount(expected: string, generation: number) {
@@ -709,11 +718,8 @@ export class AuthController {
       if (current() && error instanceof AuthError && (error.status === 401 || error.code === 'SESSION_CHANGED')) this.accountFailure(error)
     }
   }
-  private async prepareWrite(expected: string, generation: number) {
-    await this.owner(expected, generation)
-    const csrf = await this.api.refreshCsrf()
-    await this.owner(expected, generation)
-    return csrf
+  private prepareWrite(expected: string, generation: number) {
+    return this.readBetweenOwnerChecks(expected, generation, () => this.api.refreshCsrf())
   }
   private async checkSessionAfterReadFailure(generation: number, expected: string) {
     if (this.readSessionCheck?.generation !== generation) {

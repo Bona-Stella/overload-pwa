@@ -1568,9 +1568,9 @@ export function WorkoutWorkspace({ onExitGuard, guideBlocked, tab = 'home', onNa
     const origin = window.history.state?.overloadNavigation
     const id = state.active?.id
     if (!id || !await flush() || window.history.state?.overloadNavigation !== origin) return
-    await controller.refreshWorkoutSettings()
-    if (window.history.state?.overloadNavigation !== origin) return
+    const settings = controller.refreshWorkoutSettings()
     const confirmed = await controller.showDetail(id)
+    await settings
     const latest = controller.getSnapshot(), detail = latest.detail
     if (window.history.state?.overloadNavigation !== origin || !latest.scope || !latest.deviceId
       || detail?.id !== id || detail.status !== 'ACTIVE' || detail.deletedAt) return
@@ -1581,13 +1581,13 @@ export function WorkoutWorkspace({ onExitGuard, guideBlocked, tab = 'home', onNa
     setEntry({ scope: latest.scope, tab, action: 'resume', id })
     setWorkoutRoute(id)
   }
-  const startWorkout = async (deload?: DeloadStartPlan | 'retry') => {
+  const startWorkout = async (deload?: DeloadStartPlan | 'retry', settings = controller.refreshWorkoutSettings()) => {
     const origin = window.history.state?.overloadNavigation
     const initial = controller.getSnapshot()
     if (!initial.scope) return
     const opening = { scope: initial.scope, tab, action: initial.attempt ? 'retry' as const : 'start' as const, id: null }
     setEntry(opening)
-    await controller.refreshWorkoutSettings()
+    await settings
     if (controller.getSnapshot().scope === opening.scope && window.history.state?.overloadNavigation === origin) await controller.start(deload)
     const latest = controller.getSnapshot()
     if (window.history.state?.overloadNavigation === origin && latest.scope === opening.scope && latest.detail?.status === 'ACTIVE' && latest.copySaved) {
@@ -1687,13 +1687,14 @@ export function WorkoutWorkspace({ onExitGuard, guideBlocked, tab = 'home', onNa
           const before = controller.getSnapshot(), origin = window.history.state?.overloadNavigation
           if (!canStartFromHome.current || before.busy || before.active || before.attempt || before.routineRefreshes.has(routine.id) || !await flush()) return
           setHomeStartIssue(null)
+          const settings = controller.refreshWorkoutSettings()
           await controller.select(routine.id)
           const latest = controller.getSnapshot(), account = authentication.getSnapshot()
           if (latest.scope?.userId !== routine.userId || latest.scope.dataGeneration !== routine.dataGeneration || account.status !== 'authenticated' || account.pending !== null || account.userId !== routine.userId || latest.active || latest.attempt) return
           if (latest.selected?.id !== routine.id || window.history.state?.overloadNavigation !== origin) return
           if (latest.selected.version !== routine.version) { setHomeStartIssue('루틴이 변경됐어요. 다시 확인해 주세요.'); return }
           if (!canStartFromHome.current || latest.routineRefreshes.has(routine.id)) return
-          await startWorkout()
+          await startWorkout(undefined, settings)
         })
         if (guides.start) guides.start(routine, proceed)
         else await proceed()

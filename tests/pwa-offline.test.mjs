@@ -180,7 +180,7 @@ test('editor release can await the browser lock request completion before a new 
 })
 
 const template=readFileSync(new URL('../src/pwa/worker.js',import.meta.url),'utf8')
-function worker({version=5,wrongBytes=false,extraPaths=[],windows=[]}={}){
+function worker({version=5,wrongBytes=false,extraPaths=[],windows=[],downloaded}={}){
   const events={},writes=[],deletes=[],net=[]
   const bytes='public immutable build bytes',digest=createHash('sha256').update(bytes).digest('hex')
   const config={id:'test',workoutDatabaseName:'overload.workout.v1',workoutDatabaseVersion:5,recoveryPath:appRecoveryPath,appFiles:['/assets/app.js'],
@@ -193,7 +193,8 @@ function worker({version=5,wrongBytes=false,extraPaths=[],windows=[]}={}){
   const self={location:{origin:'https://example.test'},clients:{matchAll:async()=>windows,claim:async()=>lifecycle.push('claim')},
     skipWaiting:async()=>lifecycle.push('skipWaiting'),addEventListener:(type,fn)=>events[type]=fn}
   const cacheFor = name => name === 'overload-static-shell-v1-old' ? previousCache : cache
-  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,AbortSignal,URL,Response,Uint8Array,crypto:webcrypto,caches:{open:async name=>cacheFor(name),match:(path,options)=>cacheFor(options?.cacheName).match(path),keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{
+  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,AbortSignal,URL,Response,Uint8Array,crypto:webcrypto,caches:{open:async name=>cacheFor(name),match:(path,options)=>cacheFor(options?.cacheName).match(path),keys:async()=>[...(downloaded===undefined?['overload-static-shell-v1-old']:[]),'other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{
+    if(options.cache==='only-if-cached'){assert.equal(options.mode,'same-origin');if(!downloaded)throw TypeError('Failed to fetch');return new Response(downloaded)}
     net.push({path,options})
     return new Response(wrongBytes?'personal or wrong deploy':bytes)
   }})
@@ -211,6 +212,14 @@ test('worker precaches only digest-verified public assets with credentials omitt
   assert.equal((await w.fetchPath('/account',{mode:'navigate'})).status,200)
   assert.equal(w.net.length,2)
   assert.equal(w.fetchPath('/assets/app.js',{method:'POST'}),undefined)
+})
+test('the first install reuses matching page downloads and fetches anything missing or different',async()=>{
+  for(const [downloaded,expected] of [['public immutable build bytes',['/index.html?overload-release=test']],
+    ['bytes from another build',['/index.html?overload-release=test','/assets/app.js?overload-release=test']],['',['/index.html?overload-release=test','/assets/app.js?overload-release=test']]]){
+    const w=worker({downloaded});await w.install()
+    assert.deepEqual(w.net.map(request=>request.path),expected);assert.deepEqual(w.writes,['/index.html','/assets/app.js'])
+    assert.equal(await (await w.fetchPath('/assets/app.js')).text(),'public immutable build bytes')
+  }
 })
 test('wrong deployment/personalized bytes abort install BEFORE any cache write',async()=>{
   const w=worker({wrongBytes:true});await assert.rejects(w.install(),/differs/);assert.deepEqual(w.writes,[])

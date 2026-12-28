@@ -53,6 +53,14 @@ async function installedAsset(asset, shells) {
     } catch { /* The published file is still available. */ }
   }
 }
+/** On the first visit the page has just downloaded these files. Read them back without using the network. */
+async function downloadedAsset(asset) {
+  if (!asset.path.startsWith('/assets/')) return
+  try {
+    const response = await fetch(asset.path, { cache: 'only-if-cached', mode: 'same-origin', signal: AbortSignal.timeout(15_000) })
+    if (response.ok && await matchesBuild(response, asset)) return response
+  } catch { /* The published file is still available. */ }
+}
 const otherShells = async () => (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
 async function compatibleDatabase() {
   // Abort creation when no database exists. The Worker only reads existing stores.
@@ -76,9 +84,10 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   catch (error) { await diagnostic('INSTALL'); throw error }
   const verified = [], shells = (await otherShells().catch(() => [])).reverse()
   const required = publicAssets.filter(asset => !shell.optional?.includes(asset.path))
+  const reusable = asset => shells.length ? installedAsset(asset, shells) : downloadedAsset(asset)
   for (let index = 0; index < required.length; index += 6) {
     verified.push(...await Promise.all(required.slice(index, index + 6).map(async asset =>
-      [asset.path, await installedAsset(asset, shells) ?? await verifiedAsset(asset, 60_000)])))
+      [asset.path, await reusable(asset) ?? await verifiedAsset(asset, 60_000)])))
   }
   try {
     const cache = await caches.open(cacheName)

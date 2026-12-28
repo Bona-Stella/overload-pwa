@@ -2,7 +2,7 @@ import { rememberWorkoutGeneration } from '../src/features/workout-online/workou
 import { cacheWorkoutSettings, cachedWorkoutSettings } from '../src/features/workout-online/workout-settings.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AuthApi } from '../src/features/auth/api.ts'
+import { AuthApi, AuthError } from '../src/features/auth/api.ts'
 import { AuthController } from '../src/features/auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from '../src/features/workout-online/api.ts'
 import { WorkoutOnlineController, startBody } from '../src/features/workout-online/controller.ts'
@@ -424,6 +424,29 @@ test('authenticated write guard blocks changed cookie account before dispatch',a
   const auth=new AuthController(api,()=>0,()=>{});await auth.start();owner=OTHER
   await assert.rejects(()=>auth.workoutRequest(USER,'/api/v1/routines','POST',{},new AbortController().signal),{code:'SESSION_CHANGED'})
   assert.equal(writes,0);assert.equal(auth.getSnapshot().status,'unavailable')
+})
+test('write preparation overlaps the first owner check with the token and still ends with an owner check', async () => {
+  const run = async (sessions, token = async () => 'token') => {
+    const calls = [], waiting = []
+    let started = false
+    const api = {
+      session: () => { if (!started) return Promise.resolve({ userId: USER }); calls.push('session'); return new Promise(resolve => waiting.push(resolve)) },
+      refreshCsrf: async () => { if (!started) return; calls.push('csrf'); return token() },
+      workoutRequest: async (...args) => { calls.push('write'); assert.equal(args[4], 'token'); return { status: 200, data: {} } },
+    }
+    const auth = new AuthController(api, () => 0, () => {}); await auth.start(); started = true
+    const result = auth.workoutRequest(USER, '/api/v1/routines', 'POST', {}, new AbortController().signal).then(() => 'sent', error => error.code)
+    const settle = () => new Promise(resolve => setImmediate(resolve))
+    await settle(); assert.deepEqual(calls, ['session', 'csrf'], 'the token request does not wait for the first check')
+    for (const session of sessions) { waiting.shift()(session); await settle() }
+    return { calls, code: await result }
+  }
+  assert.deepEqual(await run([{ userId: USER }, { userId: USER }]), { calls: ['session', 'csrf', 'session', 'write'], code: 'sent' })
+  assert.deepEqual(await run([{ userId: USER }, { userId: OTHER }]), { calls: ['session', 'csrf', 'session'], code: 'SESSION_CHANGED' })
+  assert.deepEqual(await run([{ userId: OTHER }]), { calls: ['session', 'csrf'], code: 'SESSION_CHANGED' })
+  const failed = async () => { throw new AuthError('NETWORK') }
+  assert.deepEqual(await run([null], failed), { calls: ['session', 'csrf'], code: 'AUTHENTICATION_REQUIRED' }, 'the owner check explains the failure')
+  assert.deepEqual(await run([{ userId: USER }], failed), { calls: ['session', 'csrf'], code: 'NETWORK' })
 })
 test('API rejects wrong outer/nested owner, generation, IDs, nullable omissions and lossy counters',async()=>{
   let data=session();const api=new WorkoutApi({workoutRequest:async()=>({status:200,data})}),signal=new AbortController().signal
