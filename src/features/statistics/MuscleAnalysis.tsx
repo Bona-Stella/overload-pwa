@@ -55,11 +55,22 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
   })}{!visible.length && <NoRows />}</>
 }
 
-export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', loading = false, failure, userId, deload = false }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; loading?: boolean; failure?: ReactNode; userId?: string; deload?: boolean }) {
+type AnalysisProps = { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; loading?: boolean; failure?: ReactNode; userId?: string; deload?: boolean }
+
+export function MuscleAnalysisView({ stateKey = 'isolated', userId, ...props }: AnalysisProps) {
   const [view, setView] = useScreenHistory('muscle-view:' + stateKey, { tab:'groups', metric:'sets' })
+  const [showAll, setShowAll] = useIncludeZeroSets(props.plan ? userId : undefined)
+  const growth = useGrowthGuide(userId)
+  return <MuscleAnalysisContent {...props} view={view} setView={setView} showAll={showAll} setShowAll={setShowAll} growth={growth} />
+}
+
+export function MuscleAnalysisContent({ data, plan, presets = [], selected, onSelect, loading = false, failure, deload = false,
+  view, setView, showAll, setShowAll, growth: { enabled, mode, save } }: Omit<AnalysisProps, 'userId' | 'stateKey'> & {
+    view: { tab: string; metric: string }
+    setView: (view: { tab: string; metric: string }, replace: boolean) => void
+    showAll: boolean; setShowAll: (value: boolean) => void; growth: ReturnType<typeof useGrowthGuide>
+  }) {
   const { tab, metric } = view
-  const [showAll, setShowAll] = useIncludeZeroSets(plan ? userId : undefined)
-  const { enabled, mode, save } = useGrowthGuide(userId)
   const showRecommendations = !deload && tab === 'muscles' && enabled
   if (plan) return <section className={`stack muscle-analysis ${planStyles.page}`} aria-label="주간 근육 계획">
     <Card className={planStyles.controls}>

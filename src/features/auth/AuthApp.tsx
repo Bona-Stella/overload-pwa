@@ -11,6 +11,7 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePageRead } from '../../app/usePageRead.ts'
+import { guidesEnabled } from '../guides/entry.ts'
 import { useNotices } from '../notices/useNotices.ts'
 import { NoticeDetailScreen, NoticeListScreen } from '../notices/NoticeScreen.tsx'
 import type { NoticeDetail } from '../notices/contract.ts'
@@ -96,7 +97,7 @@ export function AuthApp() {
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState<boolean | null>(null)
   const [offlineWorkoutFailed, setOfflineWorkoutFailed] = useState(false)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'convenience' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'guides' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'convenience' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
   const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
@@ -189,6 +190,7 @@ export function AuthApp() {
       const request = { tab: next, userId: state.userId, origin: window.history.state?.overloadNavigation,
         guarded: !!restExitGuard.current, accountOpen: state.accountOpen, fromWorkout }
       if (next === 'home') workspaceActions.current?.retryDeloadHome()
+      workspaceActions.current?.prepareGuideTab?.(next)
       latestTabRequest.current = request
       setTabRequest(request)
       if (next === 'settings') setSettingsAccountRetry(value => value + 1)
@@ -215,7 +217,9 @@ export function AuthApp() {
       const sameEntry = restGuard ? JSON.stringify(entry) === JSON.stringify(origin) : entry === origin
       if (!saved || latest.status !== 'authenticated' || latest.pending !== null || latest.userId !== before.userId || localExitGuard.current !== guard || !sameEntry || canPublish && !canPublish()) return false
       if (latest.accountOpen) controller.closeAccount(false)
+      const afterPublish = canPublish ? workspaceActions.current?.prepareGuideTab?.(next, true) : undefined
       navigateTabRoot('app:' + before.userId, { userId: before.userId, tab: next }, children, latest.accountOpen ? '/' : undefined, replace)
+      afterPublish?.()
       return true
     } finally { navigationPending.current = false; if (guard) setNavigating(false) }
   }, [controller, tab])
@@ -340,6 +344,7 @@ export function AuthApp() {
   const deloadSettingsOpen = settingsVisible && selection?.settingsView === 'deload'
   const convenienceOpen = settingsVisible && selection?.settingsView === 'convenience'
   const supportOpen = settingsVisible && selection?.settingsView === 'support'
+  const guidesOpen = guidesEnabled && settingsVisible && !state.publicDemoDeviceId && selection?.settingsView === 'guides'
   const noticesOpen = settingsVisible && selection?.settingsView === 'notices'
   const noticeId = noticesOpen ? selection?.noticeId : undefined
   const { items: noticeItems, load: loadNotices, publish: publishNotices, refresh: refreshNotices,
@@ -361,7 +366,7 @@ export function AuthApp() {
     }).finally(() => { if (!abort.signal.aborted) setNoticeLoading(false) })
     return () => abort.abort()
   }, [displayedNotice, legal, noticeId, noticeIssue, readNotice])
-  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen && !convenienceOpen && !supportOpen && !noticesOpen
+  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen && !convenienceOpen && !supportOpen && !noticesOpen && !guidesOpen
   const supportReturnScroll = selection?.supportReturnScroll
   const coldOffline = state.status === 'unavailable' && !!state.offlineNetworkFailure && !state.localWorkoutUserId
   const checkingOffline = coldOffline && offlineWorkoutOpen === null
@@ -563,11 +568,12 @@ export function AuthApp() {
     navigateTabRoot('app:' + state.userId, { userId: state.userId, tab: 'settings' }, {}, '/', true)
   })
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
+    guideBlocked={!!legal || !!logout || logoutPending || localExitIssue || navigating || enteringAccount || reloadPending || cleanupPending || !!state.issue}
     preparingTab={preparingTab?.tab} onTabPrepared={publishTab} onWorkoutSettings={() => navigateFromTabs('settings', true)}
     settingsReloadReady={settingsMain && !!settingsSummary && settingsSummary.request === settingsAccountRetry}
     catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} homeImportOpen={homeImportOpen} onHomeImport={openHomeImport}
     restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
-    renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId, subScreen) => {
+    renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId, subScreen, guides) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppUpdateBoundary recovery={async () => {
         const before = controller.getSnapshot()
@@ -643,7 +649,8 @@ export function AuthApp() {
         }} />
       : authenticated && state.accountOpen ? <AccountSettings key={'account:' + state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         localDeviceId={localDeviceId} activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
-    {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} tier={state.tier} publicDemo={!!state.publicDemoDeviceId} hidden={!settingsMain || focused} busy={busy || enteringAccount} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
+    {guidesOpen && !focused && guides.page}
+    {authenticated && tab === 'settings' && <SettingsMain guideRow={guides.row} userId={state.userId} tier={state.tier} publicDemo={!!state.publicDemoDeviceId} hidden={!settingsMain || focused} busy={busy || enteringAccount} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
       onReturnToWorkout={activeEditor && activeEditor === localDeviceId ? returnToWorkout : undefined} returningToWorkout={returningToWorkout}
       onAccount={async event => {

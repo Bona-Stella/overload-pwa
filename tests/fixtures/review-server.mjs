@@ -4,6 +4,17 @@ import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 
+// Scope only these modules' storage references to the Preview build. Keep the actual
+// generation checks and preference hooks, including their normal behavior in other fixtures.
+const reviewPreferences = {
+  name: 'review-record-storage',
+  transform(code, id) {
+    if (!id.endsWith('/weekly-muscle-preferences.ts') && !id.endsWith('/workout-generation.ts')) return
+    const source = resolve('tests/fixtures/review/record-storage.ts').replaceAll('\\', '/')
+    return 'import { recordStorage } from ' + JSON.stringify(source) + '\n' + code.replace(/\blocalStorage\b/g, 'recordStorage()')
+  },
+}
+
 export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
   return {
     name: 'overload-review-fixture-entry',
@@ -20,7 +31,7 @@ export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
 export async function buildReviewHtml(outDir, pages) {
   const root = resolve('scripts/review')
   const previewVersion = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version
-  return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react(), {
+  return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react(), reviewPreferences, {
     name: 'overload-preview-version', transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'overload-preview-release', content: `v${previewVersion}` }, injectTo: 'head' }],
   }],
     define: { __OVERLOAD_APP_VERSION__: JSON.stringify(previewVersion),
@@ -40,7 +51,7 @@ const types = {
 export async function createReviewFixtureServer(entry, { plugins = [], extraHtml = [] } = {}) {
   const compile = () => build({
     configFile: false, envDir: false, publicDir: false, logLevel: 'error',
-    plugins: [react(), reviewFixtureEntry(entry), ...plugins],
+    plugins: [react(), reviewPreferences, reviewFixtureEntry(entry), ...plugins],
     build: {
       write: false, minify: false, cssMinify: false,
       rolldownOptions: { input: ['index.html', ...(entry ? [] : ['scripts/review/common-ui-preview.html']), ...extraHtml] },

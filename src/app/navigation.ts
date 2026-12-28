@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { withdrawnWorkoutAccount } from '../features/workout-online/workout-generation.ts'
 import { uuid } from '../features/workout-online/validation.ts'
 
@@ -221,13 +221,60 @@ async function settleTraversal() {
   } finally { checking = false }
 }
 
+// A transient surface owns one Back entry. Its child dialogs dismiss in memory.
+// Returning to the very same host entry needs no account rehydration or tab publication.
+export const TransientSurface = createContext(false)
+let surface: { index: number; id: string; back?: () => boolean } | undefined
+
+export function useTransientSurface(id: string, back: () => boolean, fail: () => void) {
+  useEffect(() => {
+    let disposed = false
+    initialize()
+    queueMicrotask(() => {
+      if (disposed) return
+      if (surface?.back) return fail()
+      try {
+        if (!surface) window.history.pushState({ ...window.history.state, transientSurface: id }, '')
+        surface = { index: current!.index, id, back }
+      } catch { fail() }
+    })
+    return () => {
+      disposed = true
+      if (surface?.id !== id) return
+      if (window.history.state?.transientSurface === id) {
+        surface.back = undefined
+        window.history.back()
+      } else surface = undefined
+    }
+  }, [id, back, fail])
+}
+
 function initialize() {
   if (current || typeof window === 'undefined') return
   current = read()
   currentPath = window.location.pathname
   window.history.replaceState({ ...window.history.state, overloadNavigation: current }, '')
   setScrollRestoration(current)
+  // A reload or Forward can land on an entry whose in-memory surface has gone away.
+  // Return to its host without replaying it or leaving a duplicate Back stop.
+  if (window.history.state?.transientSurface) window.history.back()
   window.addEventListener('popstate', () => {
+    if (!surface && window.history.state?.transientSurface) {
+      window.history.back()
+      return
+    }
+    if (surface) {
+      const active = surface
+      surface = undefined
+      const entry = window.history.state
+      if (entry?.overloadNavigation?.index === active.index && !entry.transientSurface) {
+        if (active.back?.()) {
+          surface = active
+          window.history.pushState({ ...entry, transientSurface: active.id }, '')
+        }
+        return
+      }
+    }
     const next = read(), previous = current!
     if (window.history.state?.overloadNavigation && next !== window.history.state.overloadNavigation) {
       window.history.replaceState({ ...window.history.state, overloadNavigation: next }, '')
@@ -316,7 +363,9 @@ export function useNavigationGuard(guard: Guard, key?: string) {
 }
 
 export function useDialogHistory(id: string, close: () => void, canClose: () => boolean, duringTraversal = false, onDismissed?: () => void) {
+  const transient = useContext(TransientSurface)
   useEffect(() => {
+    if (transient) return () => onDismissed?.()
     let cancelled = false, pushedIndex: number | null = null
     const layer = { id, close, canClose }
     void Promise.resolve().then(() => {
@@ -347,5 +396,5 @@ export function useDialogHistory(id: string, close: () => void, canClose: () => 
         window.history.back()
       } else onDismissed?.()
     }
-  }, [id, close, canClose, duringTraversal, onDismissed])
+  }, [id, close, canClose, duringTraversal, onDismissed, transient])
 }

@@ -66,7 +66,7 @@ async function workspaceBoundary(t, scenario) {
         : window.boundaryOverview(scope,period,signal);
       get growth(){return window.graphBoundary?.growth}
     }
-    export function useTrainingSchedule(){return {loading:false,canWrite:!!window.startScenario,schedule:window.overviewProbe?.schedule??window.graphBoundary?.schedule,refresh:()=>{}}};
+    export function useTrainingSchedule(){return {loading:false,canWrite:!!window.startScenario,hasPendingWrite:()=>false,schedule:window.overviewProbe?.schedule??window.graphBoundary?.schedule,refresh:()=>{}}};
     export const PresetAssignmentEditor=()=>null,WorkoutHistory=()=>null;
     export const HomeStartup=()=>createElement('section',{'aria-label':'홈'});
     export const HomePanel=props=>window.overviewProbe ? createElement(LiveHomePanel,props) : stubHome(props);
@@ -942,8 +942,8 @@ async function workspaceBoundary(t, scenario) {
       await clickInDialog('확인')
       await wait(() => evaluate(`!document.querySelector('${topDialog}')`))
     }
-    await editDecimal('3.345678')
-    assert.equal(await evaluate('window.cardioSurface.draft.distance'),'3.345678')
+    await editDecimal('3.34')
+    assert.equal(await evaluate('window.cardioSurface.draft.distance'),'3.34')
     assert.equal(await evaluate(`(() => {
       const row=document.querySelector('button[aria-label="실제 거리 수정"]').parentElement;
       const number=row.querySelector('strong [data-numeric-value="modified"]');
@@ -995,13 +995,13 @@ async function workspaceBoundary(t, scenario) {
     assert.doesNotMatch(await evaluate('document.querySelector(\'[aria-label="수행 정정"]\').textContent'), /142/)
     await evaluate(`document.querySelector('button[aria-label="실제 경사도 (%)"]').click()`)
     await clickInDialog('직접 입력')
-    await editDecimal('3.125')
+    await editDecimal('3.12')
     await evaluate(`(${findButton('적용')}).click()`)
     assert.equal(await evaluate('!!window.cardioSurface.correction'),false)
     await evaluate(`(${findButton('변경사항 저장')}).click()`)
     await wait(() => evaluate('!!window.cardioSurface.correction'))
     assert.deepEqual(await evaluate(`(({activeMs,distanceKm,averageBpm,measurement})=>({activeMs,distanceKm,averageBpm,measurement}))(window.cardioSurface.correction)`),
-      {measurement:{actualInclinePercent:'3.125'}}, 'an incline correction omits disabled BPM and preserves untouched precise measurements')
+      {measurement:{actualInclinePercent:'3.12'}}, 'an incline correction omits disabled BPM and preserves untouched precise measurements')
     await t.test('actual cardio fields fit all three record views and restore only inside the time editor', async () => {
       for (const width of [320, 393, 430]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })

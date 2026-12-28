@@ -32,7 +32,8 @@ import { boundaryError, readAccessDenied, readSelectedRoutine, routineDetailKey 
 import type { HomeData, HomeWeek } from './load.ts'
 import { loadRecent } from './recent.ts'
 import { HomeReviewContext } from '../../app/review-context.ts'
-import { useStartupReveal } from '../../app/useStartupReveal.ts'
+import type { GuideControls } from '../guides/useGuides.tsx'
+import { useStartupPending, useStartupReveal } from '../../app/useStartupReveal.ts'
 import { supportsWorkoutEditing } from '../workout-local/lock.ts'
 import { RecentWorkout } from './RecentWorkout.tsx'
 import { RecentWorkoutHeading } from '../../components/common-ui/RecentWorkoutHeading.tsx'
@@ -103,6 +104,7 @@ function ActiveRoutine({ routineName, progress }: {
   </Card>
 }
 type Props = {
+  guides?: GuideControls
   readIssue?: string | null
   enabled?: boolean
   visible?: boolean
@@ -151,6 +153,7 @@ function routineSelection(summaries: RoutineList['routines'], assignments: HomeD
 }
 
 export function HomePanel(props: Props) {
+  const startupPending = useStartupPending()
   const review = useContext(HomeReviewContext)
   const editingSupported = supportsWorkoutEditing()
   const { scope, routines, api, training, statistics, refreshKey, sharedOverviewRevision } = props
@@ -396,19 +399,32 @@ export function HomePanel(props: Props) {
   useLayoutEffect(() => { onReadPending?.(canRead && refreshing) }, [onReadPending, canRead, refreshing])
   const navigationReady = canRead && !refreshing && !training.busy
     && (!!protection || !training.analysisPending)
+  const homeReady = props.guides?.homeReady
+  const waitedForSplash = useRef(startupPending)
+  // The plan can already be interactive while the header analysis is still loading.
+  const planVisible = canRead && settledPlan && todayRecord !== 'pending'
+  useLayoutEffect(() => {
+    if (startupPending) return
+    // A later read must never cover a Home that was already released by the splash.
+    const firstFrame = waitedForSplash.current
+    waitedForSplash.current = false
+    if (props.startupHome && (planVisible || firstFrame)) {
+      homeReady?.(planVisible && !props.busy && !training.busy && !!week && !refreshIssue && !detailFailed)
+    }
+  }, [props.startupHome, planVisible, startupPending, homeReady, props.busy, training.busy, week, refreshIssue, detailFailed])
   const { onNavigationReady } = props
   useLayoutEffect(() => { onNavigationReady?.(navigationReady) }, [onNavigationReady, navigationReady])
   const { onPlanReady } = props
   useLayoutEffect(() => {
     if (canRead && settledPlan && schedule) onPlanReady?.(schedule.appliedVersion)
   }, [canRead, onPlanReady, schedule, settledPlan])
-  return <HomeView {...props} localReady={props.localReady && editingSupported}
+  return <HomeView {...props} guideZone={zone} localReady={props.localReady && editingSupported}
     localIssue={props.localIssue ?? (!editingSupported ? '이 브라우저에서는 운동을 기록할 수 없어요. 브라우저를 최신 버전으로 업데이트해 주세요.' : undefined)}
     data={shown.data} selection={{ override: shown.override, setOverride: chooseRoutine }} detailPending={!holdingPlan && detailPending}
     changingRoutine={changingRoutine} updatingPlan={holdingPlan}
     startReadIssue={props.readIssue ?? training.issue ?? staleIssue}
     setupChecking={!!props.regularSetup && (!settledPlan && !holdingPlan && !training.issue || !!props.routinesStale && props.busy || props.routinesLoading)}
-    setupReadyForMotion={canRead && settledPlan && !props.busy && !training.busy && !weekUnavailable && !props.deloadBlocked}
+    setupReadyForMotion={!startupPending && !props.guides?.running && canRead && settledPlan && !props.busy && !training.busy && !weekUnavailable && !props.deloadBlocked}
     setupWeekFailed={weekUnavailable && !week}
     week={shown.week ?? undefined} weekFailed={weekUnavailable} finishPending={finishPending} today={shown.today} loading={loading}
     todayRecord={shown.today === today ? todayRecord : undefined}
@@ -437,7 +453,7 @@ type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<Home
   unavailable?: string[]
 }
 
-type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'onCancelStart' | 'cancellingStart' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'onOpenRoutine' | 'routineRefreshes' | 'onRetryRoutineRefresh' | 'regularSetup' | 'scheduleRecheck' | 'deloadBlocked'> & {
+type HomeViewProps = Pick<Props, 'guides' | 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'onCancelStart' | 'cancellingStart' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'onOpenRoutine' | 'routineRefreshes' | 'onRetryRoutineRefresh' | 'regularSetup' | 'scheduleRecheck' | 'deloadBlocked'> & {
   refreshIssue?: string
   feedbackVisible?: boolean
   active: Pick<Session, 'initialPlan'> | null
@@ -456,6 +472,7 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutB
   selection?: { override: RoutineOverride | null; setOverride: (value: RoutineOverride | null) => void }
   startReadIssue?: string
   setupChecking?: boolean
+  guideZone?: string
   setupReadyForMotion?: boolean
   setupWeekFailed?: boolean
   week?: HomeWeek
@@ -611,7 +628,15 @@ export function HomeView(props: HomeViewProps) {
   const motionReady = props.setupReadyForMotion && props.feedbackVisible !== false && !setup?.blocked
     && props.todayRecord !== 'recorded' && !checkingRecord && !todayRecordFailed
     && !props.startReadIssue && !props.tabRefreshing && !props.updatingPlan && !props.changingRoutine && !props.scheduleRecheck
-  const startCue = routineFirst && !!overrideId && overrideId === startCueRoutine?.id && setup?.registered === startCueRoutine.registration && canShowSetup
+  const onPlan = props.guides?.plan
+  const planKey = onPlan && canStart && chosen && showStart && !startPending && !waitingToRetry && activeWeights(chosen).length
+    ? [today, data?.schedule.version, presetFilter?.activeId, overrideId, chosen.id, chosen.version].join(':') : undefined
+  useLayoutEffect(() => {
+    if (!onPlan) return
+    onPlan(planKey && chosen && props.guideZone ? { routine: chosen, key: planKey, day: today, zone: props.guideZone } : null)
+    return () => onPlan(null)
+  }, [onPlan, chosen, planKey, today, props.guideZone])
+  const startCue = (!!planKey && props.guides?.cue === planKey || routineFirst && !!overrideId && overrideId === startCueRoutine?.id && setup?.registered === startCueRoutine.registration && canShowSetup)
     && showStart && !startDisabled && !startPending && !waitingToRetry
   useHomeSetupCue(home, motionReady ? emptyRoutines && !setupBlocked ? 'create' : guideRoutineChoice && setup?.registered ? 'choose'
     : startCue ? 'start' : null : null, setup?.registered)
@@ -726,7 +751,7 @@ export function HomeView(props: HomeViewProps) {
       : (!props.completionRestDay || voluntaryStart) && chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
         onRefresh={() => routineRecovery.retry(() => props.onRetryRoutineRefresh?.(chosenId))} />
       : !props.active && !checkingSetup && !setupReadFailed && showStart && <Button className={styles.start} variant="primary" loading={checkingStart} keepLabelDuringLoading
-        data-home-setup-target={startCue ? 'start' : undefined}
+        data-home-start={onPlan ? '' : undefined} data-home-setup-target={startCue ? 'start' : undefined}
         data-click-action={props.attempt ? 'retry-start' : 'start'}
         pending={startPending} disabled={waitingToRetry || startDisabled && !startPending}
         onClick={() => { if (props.attempt) props.onRetry(); else if (chosen) void props.onStart(chosen) }}>

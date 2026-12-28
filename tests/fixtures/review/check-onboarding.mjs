@@ -198,6 +198,63 @@ async function checkSpotlight() {
   console.log('PASS spotlight: six entries, reverse, complete, skip, replay, create, import, select and START')
 }
 
+async function checkRoutineGuide() {
+  const open = async id => {
+    await send('Page.navigate', { url: origin + '/common-ui-preview.html?fixture=spotlight-routines&scenario=' + id })
+    await wait(() => evaluate("!!document.querySelector('[data-routine-guide]')"), id)
+  }
+  const at = step => wait(() => evaluate(`document.querySelector('#spot-progress')?.textContent === '${step} / 5${step === 1 ? '' : '예시'}'`), 'routine guide ' + step)
+  const move = async (label, step) => {
+    await click(label, '[role=dialog] button')
+    await at(step)
+  }
+  const rows = () => evaluate(`[...document.querySelectorAll('button[data-dropdown-label$="요일 루틴"]')].map(el => el.innerText)`)
+  await open('planned')
+  await at(1)
+  for (const step of [2, 3, 4, 5]) await move('다음', step)
+  assert.deepEqual(await rows(), ['가슴·삼두', '휴식', '등·이두', '휴식', '하체', '휴식', '휴식'])
+  for (const step of [4, 3, 2, 1]) await move('이전', step)
+  await click('가이드 건너뛰기')
+  await wait(() => evaluate("document.querySelectorAll('[data-routine-detail]').length === 4"), 'original routines')
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /가슴·삼두|등·이두/)
+  await open('step-3')
+  await click('주간 일정 편집')
+  await at(4)
+  for (const [day, value] of [['월', '휴식'], ['화', '하체']]) {
+    await click(day + '요일 루틴')
+    await wait(() => evaluate("!!document.querySelector('[data-expanded]')"), 'highlighted list')
+    await click(value, '[role=option]')
+  }
+  await move('다음', 5)
+  assert.deepEqual(await rows(), ['휴식', '하체', '등·이두', '휴식', '하체', '휴식', '휴식'])
+  await click('일정 저장')
+  await click('취소', 'dialog button')
+  await wait(() => evaluate("!document.querySelector('dialog[open]')"), 'dismiss confirmation')
+  await at(5)
+  await click('일정 저장')
+  await click('저장', 'dialog button')
+  await wait(() => evaluate(`document.querySelectorAll('[aria-label="루틴 주간 일정"] [aria-label*="하체"]').length === 2`), 'memory schedule')
+  await open('step-5')
+  await at(5)
+  await click('완료', '[role=dialog] button')
+  await wait(() => evaluate("!!document.querySelector('[data-routine-guide=complete]')"), 'complete without save')
+  assert.equal(await evaluate("document.querySelectorAll('[data-routine-detail]').length"), 0)
+  await open('step-4')
+  for (const day of ['월', '수', '금', '일']) {
+    await click(day + '요일 루틴')
+    await wait(() => evaluate("!!document.querySelector('[data-expanded]')"), 'rest options')
+    await click('휴식', '[role=option]')
+  }
+  await move('다음', 5)
+  await text('저장할 변경 사항이 없어요')
+  assert.equal(await evaluate("document.querySelector('form button[type=submit]').disabled"), true)
+  await move('이전', 4)
+  assert.equal(await evaluate("document.querySelector('[data-spot-target] button').dataset.dropdownLabel"), '일요일 루틴')
+  await click('가이드 건너뛰기')
+  console.log('PASS unchanged schedule with disabled submit, previous day retained')
+  console.log('PASS routine spotlight: forward/reverse, restoration, rest, custom assignment, cancel/save and completion')
+}
+
 async function checkR01() {
   // The assertions here use the product headings and controls, independently of the scenario seed.
   await visit('create-refresh-failed')
@@ -319,6 +376,7 @@ try {
   assert.equal(new Set(items.map(item => item.id)).size, items.length)
   assert.equal(await evaluate("document.querySelectorAll('nav details').length"), 11)
   await checkSpotlight()
+  await checkRoutineGuide()
   await checkR01()
   await picture('scenario-list')
   const failures = []
@@ -421,6 +479,8 @@ try {
   await click(/가슴·삼두/, '[aria-label="최근 운동"] button'); await text('운동 기록 상세'); await click('홈으로')
   await visit('today-record-failed'); await text(readFailure); await click('다시 시도', 'button[data-refresh]'); await text('오늘 할 루틴을 선택하세요')
   await visit('overview-delay'); await tools('주간 조회 응답 반영'); await text('가슴·삼두')
+  // The host OS may already request reduced motion. Exercise both branches explicitly.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
   await visit('empty-home')
   await startVideo('controls-motion')
   await pointerClick('검수 도구 열기', 'button'); await pointerClick('다음 단계', 'dialog[open] button'); await text('첫 루틴을 준비해 보세요')

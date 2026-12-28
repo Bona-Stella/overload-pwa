@@ -1,0 +1,164 @@
+import { assignments, suggestedDays } from '../../../src/features/guides/routines.ts'
+import type { Draft } from '../../../src/features/guides/routines.ts'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { dayGroup, firstCard, routineSteps as steps, save, unchangedSteps } from '../../../src/features/guides/routine.ts'
+import { AppShell } from '../../../src/app/AppShell.tsx'
+import { GuideEditor } from '../../../src/features/guides/GuideEditor.tsx'
+import type { DayPosition } from '../../../src/features/guides/GuideEditor.tsx'
+import type { Assignment } from '../../../src/features/statistics/weekly-schedule.ts'
+import { sameAssignments } from '../../../src/features/workout-online/routine-schedule.ts'
+import { initialOnboardingData } from './onboarding-data.ts'
+import { mockScheduleWrite } from './preset-mock.ts'
+import { reviewSample } from './routine-samples.ts'
+import type { ReviewData } from './routine-samples.ts'
+import { ReviewTools } from './ReviewTools.tsx'
+import RoutinePreview from './RoutinePreview.tsx'
+import { Spotlight, SpotlightReveal } from './SpotlightGuide.tsx'
+import styles from './OnboardingPreview.module.css'
+
+// A new document reconstructs its scenario from the URL. A previous editor route
+// cannot be restored without the corresponding in-memory sample.
+if (history.state?.overloadNavigation) {
+  const { overloadNavigation, ...state } = history.state
+  history.replaceState({ ...state, overloadNavigation: { index: overloadNavigation.index, values: {} } }, '')
+}
+
+const listUrl = '?fixture=spotlight-routines'
+const url = (id: string) => listUrl + '&scenario=' + id
+const entries = [
+  { id: 'start', title: '전체 가이드 처음부터 실행', step: 1 },
+  ...steps.map(({ step, label }) => ({ id: 'step-' + step, title: label, step })),
+  { id: 'detail', title: '루틴 상세 화면', step: 2 },
+  { id: 'menu', title: '루틴 더보기 메뉴', step: 2 },
+  { id: 'choices', title: '요일별 루틴 선택 목록', step: 4 },
+  { id: 'confirm', title: '주간 일정 저장 확인 모달', step: 5 },
+  { id: 'saved', title: '일정 저장 후 루틴 탭', step: null },
+  { id: 'home', title: '일정 저장 후 홈 반영 화면', step: null },
+  { id: 'complete', title: '가이드 완료 후 원래 루틴 탭', step: null },
+  { id: 'skip', title: '가이드 건너뛰기 후 원래 루틴 탭', step: null },
+  { id: 'one', title: '진입 전 루틴 1개', step: 1 },
+  { id: 'many', title: '진입 전 여러 루틴', step: 1 },
+  { id: 'planned', title: '진입 전 주간 일정 배정됨', step: 1 },
+].map((entry, i) => ({ ...entry, number: String(i + 1).padStart(2, '0') }))
+
+function original(id: string) {
+  if (id === 'planned') return reviewSample('normal')
+  const data = reviewSample(id === 'one' || id === 'many' ? 'unassigned' : 'empty')
+  if (id !== 'one' && id !== 'many') data.schedule.presets[0].name = '기본 주간 일정'
+  if (id === 'one') data.routines = data.routines.slice(0, 1)
+  return data
+}
+
+function samples() {
+  const { routines, schedule } = initialOnboardingData({ ...entries[0], count: 3, plan: 'rest' })
+  return { ...reviewSample('empty'), schedule, routines, applied: true }
+}
+
+function publish(data: ReviewData, assignments: Assignment[]) {
+  const base = data.schedule
+  const preset = base.presets[0]
+  const schedule = mockScheduleWrite(base, base.version, { type: 'assign', id: preset.id, version: preset.version, assignments }, false)
+  return { ...data, schedule, applied: true }
+}
+
+function firstApplication({ schedule }: ReturnType<typeof samples>) {
+  return schedule.appliedVersion === null && schedule.presets[0].id === schedule.activeId
+}
+
+export default function RoutineSpotlight() {
+  const requested = new URLSearchParams(location.search).get('scenario')
+  const entry = entries.find(item => item.id === requested)
+  if (entry) return <Tour entry={entry} />
+  return <AppShell authenticated focused tab="routines" onNavigate={() => {}}>
+    <section className={styles.catalog}>
+      <a href="?">공통 UI Preview</a>
+      <h1>루틴 및 주간 일정 스팟라이트 가이드</h1>
+      <p>FREE 회원의 루틴 탭에서 시작합니다. 예시 일정은 이 화면에서만 변경됩니다.</p>
+      <nav aria-label="루틴 가이드 검수 목록">{['가이드와 직접 조작', '진입 전 상태 복원'].map((label, index) =>
+        <section key={label}><h2>{label}</h2><ul>{(index ? entries.slice(14) : entries.slice(0, 14)).map(item =>
+          <li key={item.id}><a href={url(item.id)}><span>{item.number}</span>{item.title}</a></li>)}</ul></section>)}</nav>
+      <a href="?fixture=spotlight">첫 운동 스팟라이트 가이드</a>
+    </section>
+  </AppShell>
+}
+
+function Tour({ entry }: { entry: typeof entries[number] }) {
+  const demo = useMemo(() => samples(), [])
+  const defaults = useMemo(() => suggestedDays(demo.routines), [demo])
+  const seed = useMemo(() => entry.id === 'saved' || entry.id === 'home'
+    ? publish(demo, assignments(demo.routines, {}, defaults)) : original(entry.id), [demo, entry, defaults])
+  const [step, setStep] = useState(entry.step)
+  const empty = useMemo(() => ({ ...demo, routines: [], applied: false }), [demo])
+  const [draft, setDraft] = useState<Draft>({})
+  const [filled, setFilled] = useState(entry.step === 5)
+  const [hidden, setHidden] = useState(false)
+  const [advance, setAdvance] = useState(false)
+  const [run, setRun] = useState(0)
+  const [result, setResult] = useState('')
+  const [reveal, setReveal] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState<DayPosition>()
+  const initial = assignments(demo.routines, draft, filled ? defaults : undefined)
+  const active = demo.schedule.presets[0]
+  const unchanged = step === 5 && !firstApplication(demo) && sameAssignments(active.assignments, initial)
+  const go = (next: number) => {
+    if (step === 4) {
+      const row = root.current?.querySelector(dayGroup + ' > [data-spot-target]')
+      if (row?.parentElement) setPosition({ index: [...row.parentElement.children].indexOf(row),
+        width: innerWidth, height: innerHeight, scroll: scrollY })
+    }
+    if (next === 5) setFilled(true)
+    setAdvance(false)
+    setStep(next)
+  }
+  const show = (next: number) => {
+    if (!step) { location.assign(url('step-' + next)); return }
+    setHidden(false)
+    setRun(value => value + 1)
+    go(next)
+    if (next === 1) {
+      setPosition(undefined)
+      setDraft({})
+      setFilled(false)
+    }
+  }
+  useLayoutEffect(() => {
+    if (!result) return
+    window.scrollTo(0, 0)
+    root.current?.querySelector<HTMLElement>(steps[0].target)?.focus({ preventScroll: true })
+  }, [result])
+  useLayoutEffect(() => {
+    const selector = new Map([
+      ['menu', firstCard + ' [data-dropdown="action"] > button'], ['detail', firstCard + ' [data-routine-detail]'],
+      ['choices', dayGroup + ' [data-dropdown-label]'], ['confirm', save],
+    ]).get(entry.id)
+    if (!selector) return
+    const frame = requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>(selector)?.click())
+    return () => cancelAnimationFrame(frame)
+  }, [entry])
+  const review = entries.find(item => item.id === (step ? 'step-' + step : result)) ?? entry
+  const tools = <ReviewTools scenario={review} list={() => location.assign(listUrl)} reset={() => location.reload()}
+    tierButtons={null} available={[]} onAction={() => {}} guide={{ steps, step, hidden, show,
+      address: new URL(url(step === entry.step && !run ? entry.id : review.id), location.href).href,
+      compare: <a href="?fixture=routine">기존 루틴 화면과 비교</a>,
+      toggle: () => step ? setHidden(!hidden) : show(1) }} />
+  return <div ref={root} data-routine-guide={result || (step ? 'step-' + step : entry.id)}>
+    <RoutinePreview defaultScenario="empty" defaultTab={entry.id === 'home' ? 'home' : 'routines'} tour={{
+      seed, tools: <>{reveal && <SpotlightReveal />}{tools}</>, editing: !!step && step >= 4,
+      example: step ? step === 1 ? empty : demo : undefined,
+      explore: () => setStep(null), schedule: () => setAdvance(true),
+      render: (list, commit) => <Spotlight key={run} steps={unchanged ? unchangedSteps : steps} step={step!} hidden={hidden} advance={advance}
+        returnReady onStep={go} onClose={reason => { setReveal(step !== 1 && !hidden); setResult(reason); setStep(null); setDraft({}); setFilled(false) }}>
+        <section className="stack workout-online" aria-label="루틴" data-tab-overview={step! <= 3 || undefined}>
+          {step! <= 3 ? list : <GuideEditor key={step} data={demo} initialApply={firstApplication(demo)} position={step === 4 ? position : undefined} initial={initial}
+            onPick={(index, id) => setDraft(previous => ({ ...previous, [index]: id }))}
+            onBack={() => go(3)} onSave={values => {
+              commit(publish(demo, values))
+              setStep(null)
+              setResult('saved')
+            }} />}
+        </section>
+      </Spotlight>,
+    }} />
+  </div>
+}

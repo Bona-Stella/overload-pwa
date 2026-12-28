@@ -27,6 +27,10 @@ const ErrorUxPreview = lazy(() => import('./ErrorUxPreview.tsx'))
 const RecordCardsPreview = lazy(() => import('./RecordCardsPreview.tsx'))
 const AuthenticationReview = lazy(() => import('./AuthenticationReview.tsx'))
 const WelcomePreview = lazy(() => import('./WelcomePreview.tsx'))
+const GuideLab = lazy(() => import('./GuideLab.tsx'))
+const RecordSpotlight = lazy(() => import('./RecordSpotlight.tsx'))
+const WorkoutSpotlight = lazy(() => import('./WorkoutSpotlight.tsx'))
+const RoutineSpotlight = lazy(() => import('./RoutineSpotlight.tsx'))
 const OnboardingPreview = lazy(() => import('./OnboardingPreview.tsx'))
 const ComponentExamples = lazy(() => import('./ComponentExamples.tsx'))
 const SettingsScreens = lazy(() => import('./catalog/SettingsScreens.tsx'))
@@ -45,7 +49,10 @@ export default function CommonUiPreview() {
     setTier(value)
   }
   const fixture = query.get('fixture')
-  const spotlight = fixture === 'spotlight'
+  const routineGuide = fixture === 'spotlight-routines'
+  const workoutGuide = fixture === 'spotlight-workout'
+  const recordGuide = fixture === 'spotlight-records'
+  const spotlight = recordGuide || fixture === 'spotlight' || routineGuide || workoutGuide
   useEffect(() => {
     if (fixture !== 'onboarding') return
     const restore = () => setTier(previewTier(new URLSearchParams(location.search)))
@@ -65,10 +72,10 @@ export default function CommonUiPreview() {
             : query.has('errorFrame') ? ErrorUxPreview
               : query.has('settingsScreen') ? SettingsScreens : query.has('records') ? StatisticsScreens
                 : query.has('components') ? ComponentExamples : null
-  if (!Review && !work03 && !spotlight && fixture !== 'onboarding') return <PreviewCatalog />
+  if (!Review && !work03 && !spotlight && fixture !== 'onboarding' && fixture !== 'guide-lab') return <PreviewCatalog />
   return frame(<AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier: spotlight ? 'FREE' : tier }, controller: reviewController }}>
-    {fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하고 있어요.</p>}>
-      <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />
+    {fixture === 'guide-lab' ? <Suspense fallback={null}><GuideLab /></Suspense> : fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하고 있어요.</p>}>
+      {recordGuide ? <RecordSpotlight /> : workoutGuide ? <WorkoutSpotlight /> : routineGuide ? <RoutineSpotlight /> : <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />}
     </Suspense> : <>
     {!situation && fixture !== 'record-cards' && !query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
       <span id="preview-tier-label">검수 계정 등급</span>

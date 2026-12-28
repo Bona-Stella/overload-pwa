@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.16.0', date: '2026-12-28', notes: [
+    { title: '화면 정리', items: ['불러오지 못했을 때의 안내와 다시 시도 버튼을 앱 전체에서 같은 모양으로 맞췄어요.', '운동 중에도 설정을 열고 바로 운동으로 돌아올 수 있어요.'] },
+  ] },
   { version: '0.15.85', date: '2026-12-26', notes: [
     { title: '세트 사이 휴식', items: ['휴식 시간이 정해지는 기준과 구간별 예시를 볼 수 있어요.'] },
     { title: '성장 추적', items: ['첫 운동 기록부터 표시하고, 그다음은 승인한 중량으로 이어져요.'] },
@@ -10,6 +13,9 @@ export const releaseHistory: { version: string; date: string; notes: ReleaseNote
     { title: '운동 진행', items: ['잘못 시작한 운동은 기록을 남기지 않고 취소할 수 있어요.', '휴식 중 +30초와 휴식 종료 버튼의 위치와 크기를 운동 시작 화면과 맞췄어요.'] },
     { title: '편의 기능', items: ['설정에서 운동 자동 시작과 운동 중 중량 안내를 켜고 끌 수 있어요.'] },
     { title: '홈의 이번 주 일정', items: ['오늘 운동을 마치면 결과가 바로 표시돼요.', '루틴에 태그가 있으면 태그로 표시해요.'] },
+  ] },
+  { version: '0.15.80', date: '2026-12-28', notes: [
+    { title: '사용 가이드', items: ['이전과 다음 단계로 이동할 때 강조 영역과 설명이 부드럽게 바뀌어요.'] },
   ] },
   { version: '0.15.76', date: '2026-12-24', notes: [
     { title: '홈에서 루틴 준비', items: ['새 루틴을 저장하면 홈과 완료 안내가 함께 열려요.', '마지막 루틴을 지운 뒤 새로 만들거나 가져온 루틴을 홈에서 바로 찾을 수 있어요.'] },

@@ -89,6 +89,8 @@ import { useDeloadRecords } from '../deload/useDeloadRecords.ts'
 import { deloadBands, deloadRecordRow } from '../deload/presentation.ts'
 import type { SavedPlan } from '../deload/api.ts'
 import type { DeloadStartPlan } from './controller.ts'
+import { guidesEnabled, useGuides } from '../guides/entry.ts'
+import type { GuideControls } from '../guides/useGuides.tsx'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
 import { activeWorkoutProgress } from '../home/active-workout.ts'
 import { AccountRestAlertSettings } from '../settings/AccountRestAlertSettings.tsx'
@@ -578,7 +580,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : routinesRecovery.toast ? routinesRecovery.dismiss : scheduleRecovery.toast ? scheduleRecovery.dismiss : editorRecovery.toast ? editorRecovery.dismiss : routineRecovery.toast ? routineRecovery.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
   </section>
 }
-export type WorkspaceActions = { resumeWorkout: () => Promise<void>; switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>, mode?: 'reload' | 'update') => Promise<boolean>; prepareRequiredUpdate: (stage: 'prepare' | 'verify') => Promise<boolean>; updateRecovery: () => Promise<UpdateRecovery | null>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
+export type WorkspaceActions = { prepareGuideTab?: GuideControls['prepare']; resumeWorkout: () => Promise<void>; switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>, mode?: 'reload' | 'update') => Promise<boolean>; prepareRequiredUpdate: (stage: 'prepare' | 'verify') => Promise<boolean>; updateRecovery: () => Promise<UpdateRecovery | null>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
 function blocksHistory(state: OnlineState, demoDeviceId?: string | null) {
   const active = state.active ?? (state.detail?.status === 'ACTIVE' ? state.detail : null)
@@ -586,10 +588,11 @@ function blocksHistory(state: OnlineState, demoDeviceId?: string | null) {
 }
 const activeHistoryMessage = '진행 중인 운동을 마치면 기록을 확인할 수 있어요.'
 
-export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, onWorkoutSettings, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, homeImportOpen = false, onHomeImport, restOpen = false, restAlertsOpen = false, deloadSettingsOpen = false, onSettingsBack, onRestExitGuard }: {
+export function WorkoutWorkspace({ onExitGuard, guideBlocked, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, onWorkoutSettings, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, homeImportOpen = false, onHomeImport, restOpen = false, restAlertsOpen = false, deloadSettingsOpen = false, onSettingsBack, onRestExitGuard }: {
+  guideBlocked?: boolean
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
   renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>,
-    activeEditor: string | null, prepareManufacturers: (open: () => void) => void, displayTheme: DisplayTheme, deloadPending: boolean, localDeviceId: string | null, subScreen: boolean) => ReactNode
+    activeEditor: string | null, prepareManufacturers: (open: () => void) => void, displayTheme: DisplayTheme, deloadPending: boolean, localDeviceId: string | null, subScreen: boolean, guides: GuideControls) => ReactNode
   actionsRef?: Ref<WorkspaceActions>
   onWorkoutSettings?: () => void
   preparingTab?: AppTab; onTabPrepared?: (ready: boolean, verify: () => boolean, failed?: boolean) => void
@@ -606,7 +609,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const editor = useRef<LocalWorkoutController | null>(null)
   const registerEditor = useCallback((value: LocalWorkoutController | null) => { editor.current = value }, [])
   const exitGuard = useRef<(() => Promise<boolean>) | null>(null)
-  const registerExit = useCallback<ExitGuardRegistration>(guard => { exitGuard.current = guard; onExitGuard?.(guard) }, [onExitGuard])
+  const [guideGuard, setGuideGuard] = useState(false)
+  const registerExit = useCallback<ExitGuardRegistration>(guard => {
+    exitGuard.current = guard
+    if (guidesEnabled) setGuideGuard(!!guard)
+    onExitGuard?.(guard)
+  }, [onExitGuard])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const adoptServer = async () => {
     const account = authentication.getSnapshot(), { userId } = account, before = controller.getSnapshot()
@@ -1321,15 +1329,6 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       return true
     } }
   }
-  useImperativeHandle(actionsRef, () => ({ refreshTab, retryDeloadHome, canReload, prepareRequiredUpdate, updateRecovery, hasPendingLogout, protectLogout,
-    resumeWorkout: () => runHomeAction('resume', resume),
-    switchWorkoutGeneration: async scope => {
-      const cleaned = await controller.switchGeneration(scope)
-      const settings = controller.getSnapshot().data?.settings
-      return { cleaned, settings: settings?.userId === scope.userId && BigInt(settings.dataGeneration) >= BigInt(scope.dataGeneration)
-        ? settings : undefined }
-    },
-    flushMemos: () => memoSession?.flushLocal() ?? Promise.resolve(true) }))
   const checkUpdateBlock = async (): Promise<UpdateBlock | undefined> => {
     const { scope } = controller.getSnapshot()
     const readBlock = (): UpdateBlock | undefined => {
@@ -1361,10 +1360,34 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     && state.scope?.userId === auth.userId && !retiredWorkoutScope(state.scope)
   const localDeviceId = currentWorkoutScope && state.localReady ? state.deviceId : null
   const activeEditor = currentWorkoutScope && state.active?.status === 'ACTIVE' && !state.active.deletedAt ? state.active.editorDeviceId : null
+  const guidePending = useCallback(async () => {
+    const [writes, memos] = await Promise.all([store.hasProtectedUpdateData(), memoSession?.hasPendingUpdateData()])
+    return writes || !!memos
+  }, [store, memoSession])
+  const guideExitGuard = useCallback(() => !!exitGuard.current || homeActionPending.current, [])
+  const guides = useGuides({
+    tab, state, snapshot: controller.getSnapshot, historyBlocked, schedule: training.schedule,
+    normal: !deloadView && !deloadLocked && !(period?.status === 'ACTIVE' && generalView),
+    root: overviewVisible && !routineRoutes.focused && !homeImportOpen && !deloadDetailVisible && !manufacturerShortcutOpen,
+    blocked: !!guideBlocked || !!homeAction || !!homeStartIssue || !!navigationIssue || !!permissionIssue ||
+      !!scheduleRecheck || !!training.issue || training.busy || training.hasPendingWrite() ||
+      !!homeSetupPending || focused || recordFocused || workoutLoading || !!opening || hasPendingWorkoutSave(homeWorkout),
+    guarded: guideGuard, pending: guidePending, exitGuard: guideExitGuard,
+  })
+  useImperativeHandle(actionsRef, () => ({ prepareGuideTab: guides.prepare, refreshTab, retryDeloadHome, canReload, prepareRequiredUpdate, updateRecovery, hasPendingLogout, protectLogout,
+    resumeWorkout: () => runHomeAction('resume', resume),
+    switchWorkoutGeneration: async scope => {
+      const cleaned = await controller.switchGeneration(scope)
+      const settings = controller.getSnapshot().data?.settings
+      return { cleaned, settings: settings?.userId === scope.userId && BigInt(settings.dataGeneration) >= BigInt(scope.dataGeneration)
+        ? settings : undefined }
+    },
+    flushMemos: () => memoSession?.flushLocal() ?? Promise.resolve(true) }))
   const present = (content: ReactNode) => <ManufacturerPreferencesContext.Provider value={state.data?.manufacturerPreferences}>
     <ReadOnlyDetailContext.Provider value={period?.status === 'ACTIVE' && generalView && tab !== 'settings' && !deloadDetailVisible}>
     {renderShell ? renderShell(content, shellFocused || deloadNavigation || manufacturerShortcutOpen || manufacturerOpen && manufacturerEditing, routineEditor, prepareCatalog, checkUpdateBlock,
-      activeEditor, prepareManufacturers, displayTheme, training.analysisPending, localDeviceId, subScreen) : content}
+      activeEditor, prepareManufacturers, displayTheme, training.analysisPending, localDeviceId, subScreen, guides) : content}
+    {guides.overlay}
     </ReadOnlyDetailContext.Provider>
   </ManufacturerPreferencesContext.Provider>
   const homeReady = auth.status === 'authenticated' && auth.pending !== 'restore' && tab === 'home' && (
@@ -1651,7 +1674,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       recentSessionScope={period?.status === 'ACTIVE' ? 'GENERAL' : undefined}
       generalRecordsOnly={!!period && period.status !== 'ACTIVE'}
       refreshKey={[overviewRevision, planningRevision].join('|')} sharedOverviewRevision={sharedOverviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined} sharedWorkoutBusy={sharedWorkoutBusy}
-      onReadPending={setHomeReadPending} onNavigationReady={creationRead ? reportCreationHomeReady : prepareGeneral ? generalReady : preparingHome && !deloadView ? reportTabReady : undefined} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh(false, 'overview')}
+      guides={guides} onReadPending={setHomeReadPending} onNavigationReady={creationRead ? reportCreationHomeReady : prepareGeneral ? generalReady : preparingHome && !deloadView ? reportTabReady : undefined} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh(false, 'overview')}
       routineRefreshes={state.routineRefreshes} onRetryRoutineRefresh={controller.retryRoutineRefresh}
       attempt={!deloadAttempt && (starting ? opening.action === 'retry' : state.attempt !== null)} busy={state.busy} localReady={state.localReady} localIssue={state.localIssue} action={opening?.action ?? homeAction}
       onCancelStart={() => void cancelStart()} cancellingStart={cancellingStart} startUnconfirmed={state.startUnconfirmed} issueDetails={homeStartIssue ? undefined : state.issueDetails} retryAt={state.retryAt}
@@ -1659,7 +1682,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       issue={homeStartIssue ?? (state.readIssue ? null : state.issue)} readIssue={state.readIssue ? state.issue : null}
       onInvalid={controller.invalidateScope} onHistory={openHistory} onNavigate={next => void navigate(next)} onOpen={id => void openRecord(id)}
       onOpenRoutine={(id, trigger) => homeRoutineActions.current?.detail(id, trigger)} onResume={() => void runHomeAction('resume', resume)} onRetry={() => void runHomeAction('retry', startWorkout)}
-      onStart={routine => runHomeAction('start', async () => {
+      onStart={async routine => {
+        const proceed = () => runHomeAction('start', async () => {
           const before = controller.getSnapshot(), origin = window.history.state?.overloadNavigation
           if (!canStartFromHome.current || before.busy || before.active || before.attempt || before.routineRefreshes.has(routine.id) || !await flush()) return
           setHomeStartIssue(null)
@@ -1670,7 +1694,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           if (latest.selected.version !== routine.version) { setHomeStartIssue('루틴이 변경됐어요. 다시 확인해 주세요.'); return }
           if (!canStartFromHome.current || latest.routineRefreshes.has(routine.id)) return
           await startWorkout()
-      })} /> : state.issue ? <ReadError layout="page" title="홈을 불러오지 못했어요" details={state.issueDetails}
+        })
+        if (guides.start) guides.start(routine, proceed)
+        else await proceed()
+      }} /> : state.issue ? <ReadError layout="page" title="홈을 불러오지 못했어요" details={state.issueDetails}
         action={<RefreshButton appearance="retry" loading={state.status === 'loading'} retryAt={state.retryAt} failure={state.issue} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh())} />}>
         {state.issueCode === 'WORKOUT_GENERATION_UNVERIFIED' && <RestoredServer busy={state.busy} onAdopt={adoptServer} />}
       </ReadError> : <HomeStartup />)}</div>

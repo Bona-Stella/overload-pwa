@@ -43,7 +43,7 @@ import { WorkoutRecordReview } from './WorkoutRecordReview.tsx'
 import { useWorkoutSummaryEntry } from '../../../src/features/workout-flow/useWorkoutSummaryEntry.ts'
 import { reviewResumeProgress } from './workout-resume-progress.ts'
 import { useRestAudio } from './useRestAudio.ts'
-import { captureReview, reviewCombinationMemos, startReview } from './workout-model.ts'
+import { captureReview, guideCombinationMemos, reviewCombinationMemos, startReview } from './workout-model.ts'
 import type { ReviewRecord, ReviewSession } from './workout-model.ts'
 import { completedReview, editedSession, workoutSample, workoutScenarios } from './workout-samples.ts'
 import type { WorkoutScenario } from './workout-samples.ts'
@@ -63,8 +63,18 @@ const workoutReviewScenarios = new Map<string, WorkoutScenario>([
   ['approval', 'workout-complete'], ['workout', 'workout-mixed'], ['weight', 'workout-weight'],
 ])
 
-export default function RoutinePreview({ defaultScenario = 'normal', defaultTab = 'routines' }: {
-  defaultScenario?: ReviewScenario; defaultTab?: AppTab
+type Tour = {
+  seed: ReviewData
+  tools: React.ReactNode
+  example?: ReviewData
+  editing: boolean
+  render: (list: React.ReactNode, publish: (data: ReviewData) => void) => React.ReactNode
+  explore: () => void
+  schedule: () => void
+}
+
+export default function RoutinePreview({ tour, defaultScenario = 'normal', defaultTab = 'routines' }: {
+  tour?: Tour; defaultScenario?: ReviewScenario; defaultTab?: AppTab
 } = {}) {
   const review = new URLSearchParams(location.search).get('review') ?? ''
   const [scenario, setScenario] = useState<ReviewScenario>(() => workoutReviewScenarios.get(review) ?? defaultScenario)
@@ -74,8 +84,9 @@ export default function RoutinePreview({ defaultScenario = 'normal', defaultTab 
   })
   const [tab] = useScreenHistory<AppTab>('review-tab', initialTab)
   const [epoch, setEpoch] = useState(0)
-  const [memos, setMemos] = useState(reviewCombinationMemos)
-  return <CombinationMemoProvider key={epoch} session={memos} online={false}><Review key={epoch} scenario={scenario} tab={tab} weightPreparation={review === 'weight'} reset={next => { setScenario(next); setMemos(reviewCombinationMemos); setEpoch(value => value + 1) }} /></CombinationMemoProvider>
+  const createMemos = tour ? guideCombinationMemos : reviewCombinationMemos
+  const [memos, setMemos] = useState(createMemos)
+  return <CombinationMemoProvider key={epoch} session={memos} online={false}><Review tour={tour} key={epoch} scenario={scenario} tab={tab} weightPreparation={review === 'weight'} reset={next => { setScenario(next); setMemos(createMemos); setEpoch(value => value + 1) }} /></CombinationMemoProvider>
 }
 
 function ReviewShell({children,...props}:React.ComponentProps<typeof AppShell>){
@@ -83,11 +94,12 @@ function ReviewShell({children,...props}:React.ComponentProps<typeof AppShell>){
   return <AppShell {...props}><SearchExerciseDetails preview={catalogSamples} previewVideo={previewVideo}>{children}</SearchExerciseDetails></AppShell>
 }
 
-function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewScenario; tab: AppTab; reset: (scenario: ReviewScenario) => void; weightPreparation: boolean }) {
+function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour; scenario: ReviewScenario; tab: AppTab; reset: (scenario: ReviewScenario) => void; weightPreparation: boolean }) {
   const work03 = new URLSearchParams(location.search).get('work03') === '1'
   const [sampleWeeks, setSampleWeeks] = useState('4')
   const [sampleAnalysisEnabled, setSampleAnalysisEnabled] = useState(false)
-  const [data, setData] = useState(() => isWorkoutScenario(scenario) ? workoutSample(scenario, weightPreparation) : reviewSample(scenario))
+  const [stored, setData] = useState(() => tour?.seed ?? (isWorkoutScenario(scenario) ? workoutSample(scenario, weightPreparation) : reviewSample(scenario)))
+  const data = tour?.example ?? stored
   const { schedule, routines } = data
   const [viewedId, setViewedId] = useState(schedule.activeId)
   const [planPreset] = useScreenHistory<string|null>('routine-plan:review',null)
@@ -196,7 +208,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     })
   }
 
-  useEffect(() => { window.scrollTo(0, 0) }, [editor?.type])
+  useEffect(() => { if (!tour?.example) window.scrollTo(0, 0) }, [editor?.type, tour?.example])
 
   const closeEditor = () => { setEditor(null); setIssue(null) }
   const backFromEditor = () => navigateBack(closeEditor)
@@ -251,10 +263,41 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     <WorkoutRecordReview onPreviewApprove={async choices=>{setRecords(previous=>previous.map(r=>r.session.id!==reviewRecord.session.id?r:{...r,judgments:r.judgments?.map(w=>{const choice=choices.find(c=>c.id===w.id);return choice&&w.review?{...w,review:{...w.review,previewApproval:{nextWeightKg:choice.nextKg,occurredAt:new Date().toISOString()}}}:w})}));return true}} detail={!!recordRoute} takeInitialScroll={takeInitialScroll} record={reviewRecord} backLabel={backLabel} onBack={recordRoute ? backFromRecord : () => navigateBack(() => navigate('home'))} />
   </ReviewShell>
 
+  const explore = () => {
+    if (!tour?.example) return
+    setData(tour.example)
+    tour.explore()
+  }
+  const routineList = <div ref={listRoot} hidden={!!editor}>
+        <RoutineCards summaries={routines.map(routineSummary)} busy={busy || presetMotion.selecting} managementBlocked={protectedView} managementPending={presetMotion.selecting} presetSelecting={presetMotion.selecting}
+          week={{ assignments: viewed.assignments, version: viewed.version }}
+          presetHeader={viewToggle => <PresetHeader schedule={schedule} viewed={viewed} busy={busy || presetMotion.selecting} visible={!editor} readOnly={protectedView} viewToggle={viewToggle}
+            onPlan={() => { navigateTabRoot('review-tab','history',{'routine-plan:review':viewed.id}); window.scrollTo(0,0) }}
+            onActivate={() => scheduleWrite({ type: 'activate', id: viewed.id })}
+            onToggle={() => void scheduleWrite({ type: 'rotate', enabled: !schedule.autoEnabled, entries: schedule.presets })}
+            onRename={() => setModal({ type: 'rename', id: viewed.id })}
+            onOrganize={() => { setIssue(null); setEditor({ type: 'order', base: schedule }) }}
+            onDelete={() => setModal({ type: 'deletePreset', id: viewed.id })} />}
+          schedule={<button type="button" className={tour ? 'outline full action-pill' : 'outline full'} data-schedule-edit={tour ? true : undefined} disabled={busy || protectedView || presetMotion.selecting} data-button-pending={presetMotion.selecting || undefined} onClick={() => tour?.example ? tour.schedule() : openSchedule()}>주간 일정 편집</button>}
+          presetNavigation={<PresetNavigation schedule={schedule} viewed={viewed} busy={busy} readOnly={protectedView}
+            onView={id => { presetMotion.select(id, Math.sign(schedule.presets.findIndex(p => p.id === id) - schedule.presets.findIndex(p => p.id === viewed.id))); setIssue(null) }}
+            onAdd={async () => { const id = newId(), intent = presetMotion.intent.current; if (await scheduleWrite({ type: 'add', id }) && intent === presetMotion.intent.current) presetMotion.select(id, 1) }} />}
+          presetAssignments={membership}
+          onNew={() => { explore(); setCreated(null); setIssue(null); setEditor({ type: 'new' }) }}
+          onSelect={id => { explore(); setIssue(null); setEditor({ type: 'detail', routine: details.get(id)! }) }}
+          onEdit={id => { explore(); setIssue(null); setEditor({ type: 'edit', routine: details.get(id)! }) }}
+          onDelete={id => { explore(); setModal({ type: 'deleteRoutine', id }) }} />
+      </div>
+  if (tour?.example) return <ReviewShell authenticated tab="routines" focused={tour.editing} onNavigate={() => {}}>
+    {tour.render(routineList, setData)}
+    {tour.tools}
+  </ReviewShell>
+
   return <ReviewShell authenticated tab={tab} focused={!!editor || homeRecordOpen || tab === 'settings' && !!settingsRoute[0]
       || tab === 'routines' && !!planPreset || tab === 'history' && recordScreen !== 'summary'}
     displayTheme={(tab === 'settings' ? deloadSettingsTheme : deloadView) ? 'deload' : 'normal'} onNavigate={navigate}>
-    {tab !== 'settings' && !homeRecordOpen && <aside className={styles.controls + (tab === 'history' ? ' record-review-banner' : '')} aria-label="Mock 검토 설정">
+    {tour?.tools}
+    {!tour && tab !== 'settings' && !homeRecordOpen && <aside className={styles.controls + (tab === 'history' ? ' record-review-banner' : '')} aria-label="Mock 검토 설정">
       <b>UI 검토 · 합성 데이터</b>
       <small>이 화면의 변경은 탭을 새로고침하면 초기화돼요. 시연 날짜는 {reviewToday}입니다.</small>
       <label>검토 상태<select value={scenario} disabled={busy || !!editor || !!modal} onChange={e => reset(e.target.value as ReviewScenario)}>
@@ -305,26 +348,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     </div>
     {tab === 'routines' && <>
       {protectedView && <p className="notice" role="status">{scenario === 'completed' ? '디로딩 완료 당일' : '디로딩 진행 중'} · 일반 루틴과 주간 일정은 조회 전용이에요.</p>}
-      <div ref={listRoot} hidden={!!editor}>
-        <RoutineCards summaries={routines.map(routineSummary)} busy={busy || presetMotion.selecting} managementBlocked={protectedView} managementPending={presetMotion.selecting} presetSelecting={presetMotion.selecting}
-          week={{ assignments: viewed.assignments, version: viewed.version }}
-          presetHeader={viewToggle => <PresetHeader schedule={schedule} viewed={viewed} busy={busy || presetMotion.selecting} visible={!editor} readOnly={protectedView} viewToggle={viewToggle}
-            onPlan={() => { navigateTabRoot('review-tab','history',{'routine-plan:review':viewed.id}); window.scrollTo(0,0) }}
-            onActivate={() => scheduleWrite({ type: 'activate', id: viewed.id })}
-            onToggle={() => void scheduleWrite({ type: 'rotate', enabled: !schedule.autoEnabled, entries: schedule.presets })}
-            onRename={() => setModal({ type: 'rename', id: viewed.id })}
-            onOrganize={() => { setIssue(null); setEditor({ type: 'order', base: schedule }) }}
-            onDelete={() => setModal({ type: 'deletePreset', id: viewed.id })} />}
-          schedule={<button type="button" className="outline full" disabled={busy || protectedView || presetMotion.selecting} data-button-pending={presetMotion.selecting || undefined} onClick={() => openSchedule()}>주간 일정 편집</button>}
-          presetNavigation={<PresetNavigation schedule={schedule} viewed={viewed} busy={busy} readOnly={protectedView}
-            onView={id => { presetMotion.select(id, Math.sign(schedule.presets.findIndex(p => p.id === id) - schedule.presets.findIndex(p => p.id === viewed.id))); setIssue(null) }}
-            onAdd={async () => { const id = newId(), intent = presetMotion.intent.current; if (await scheduleWrite({ type: 'add', id }) && intent === presetMotion.intent.current) presetMotion.select(id, 1) }} />}
-          presetAssignments={membership}
-          onNew={() => { setCreated(null); setIssue(null); setEditor({ type: 'new' }) }}
-          onSelect={id => { setIssue(null); setEditor({ type: 'detail', routine: details.get(id)! }) }}
-          onEdit={id => { setIssue(null); setEditor({ type: 'edit', routine: details.get(id)! }) }}
-          onDelete={id => setModal({ type: 'deleteRoutine', id })} />
-      </div>
+      {routineList}
       {editor?.type === 'schedule' && editPreset && <PresetAssignmentEditor base={editor.base} current={schedule} id={editor.id}
         priorityId={editor.priorityId} routines={routines} busy={busy} readOnly={protectedView}
         navigationKey="routine-editor:review" onSelect={id => { setIssue(null); setEditor({ ...editor, id, base: schedule }, true) }}

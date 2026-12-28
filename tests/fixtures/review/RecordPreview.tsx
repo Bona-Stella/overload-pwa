@@ -1,3 +1,4 @@
+import type { RecordModel } from './record-guide.ts'
 import { useMemo, useState } from 'react'
 import type { ReviewRecord } from './workout-model.ts'
 import { StatisticsPanel } from '../../../src/features/statistics/StatisticsPanel.tsx'
@@ -9,7 +10,7 @@ import type { RegionCode, Routine, Session } from '../../../src/features/workout
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
 import { WorkoutSummary } from '../../../src/features/workout-flow/WorkoutSummary.tsx'
 import { summaryData } from '../../../src/features/workout-online/summary-data.ts'
-import { manufacturers, scope, reviewToday } from './routine-samples.ts'
+import { manufacturers, scope as reviewScope, reviewToday } from './routine-samples.ts'
 import { RecordDisplayContext } from '../../../src/features/statistics/RecordDisplayContext.ts'
 import { deloadReviewBands, recordPreviewData, reviewRecordSession } from './record-data.ts'
 import { previewClosedPage, previewRoutineCandidates, previewExerciseKey } from './closed-records.ts'
@@ -19,22 +20,23 @@ import { activitySample } from './activity-sample.ts'
 
 const reads = { normal: '정상', empty: '빈 기록', loading: '느린 조회', error: '조회 오류' }
 
-export function RecordPreview({ routines, schedule, sessions, days, records = [], selected, onOpen, onBack, backLabel, initialPreset, enabled = true }: { routines: Routine[]; schedule: PresetSchedule; sessions: Session[]; days: PlannedDay[]; records?: ReviewRecord[]; selected?: string; onOpen: (id: string) => void; onBack: () => void; backLabel?: string; initialPreset?: string; enabled?: boolean }) {
- const work03 = new URLSearchParams(location.search).get('work03') === '1'
- const [deload, setDeload] = useState(() => new URLSearchParams(location.search).get('mode') === 'deload')
- const [fault,setFault]=useState(() => new URLSearchParams(location.search).get('record-loading') === '1' ? 'loading' : previewOption('records', reads, 'normal'))
- const general = useMemo(() => recordPreviewData(routines, schedule, sessions, days, fault === 'empty', records.map(reviewRecordSession), false, work03), [routines, schedule, sessions, days, fault, records, work03])
- const fixture = useMemo(() => deload ? recordPreviewData(routines, schedule, sessions, days, fault === 'empty', [], true) : general,
-  [deload, general, routines, schedule, sessions, days, fault])
+export function RecordPreview({ guide, onReady, routines, schedule, sessions, days, records = [], selected, onOpen, onBack, backLabel, initialPreset, enabled = true }: { guide?: RecordModel; onReady?: (ready: boolean) => void; routines: Routine[]; schedule: PresetSchedule; sessions: Session[]; days: PlannedDay[]; records?: ReviewRecord[]; selected?: string; onOpen: (id: string) => void; onBack: () => void; backLabel?: string; initialPreset?: string; enabled?: boolean }) {
+ const scope = guide?.scope ?? reviewScope
+ const work03 = !!guide || new URLSearchParams(location.search).get('work03') === '1'
+ const [deload, setDeload] = useState(() => guide?.deload ?? new URLSearchParams(location.search).get('mode') === 'deload')
+ const [fault,setFault]=useState(() => new URLSearchParams(location.search).get('record-loading') === '1' ? 'loading' : guide ? 'normal' : previewOption('records', reads, 'normal'))
+ const general = useMemo(() => guide?.fixture ?? recordPreviewData(routines, schedule, sessions, days, fault === 'empty', records.map(reviewRecordSession), false, work03), [guide, routines, schedule, sessions, days, fault, records, work03])
+ const fixture = useMemo(() => !guide && deload ? recordPreviewData(routines, schedule, sessions, days, fault === 'empty', [], true) : general,
+  [guide, deload, general, routines, schedule, sessions, days, fault])
  const preview = useMemo(() => {
   if (deload) return { ...fixture, growth: general.growth, growthCandidates: general.growthCandidates }
-  if (fault === 'normal' && new URLSearchParams(window.location.search).get('activity-demo') === 'states')
+  if (!guide && fault === 'normal' && new URLSearchParams(window.location.search).get('activity-demo') === 'states')
    return { ...fixture, activity: activitySample(fixture, routines) }
   return fixture
- }, [fixture, general, routines, fault, deload])
+ }, [guide, fixture, general, routines, fault, deload])
  const {statistics,workout}=useMemo(()=>{
   const transport:WorkoutTransport={workoutRequest:async(_user,path,method,_body,signal)=>{
-   await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,fault==='loading'?framed?2**31-1:4000:30);signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))},{once:true})})
+   await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,guide?.id==='loading'?1000:fault==='loading'?framed?2**31-1:4000:30);signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))},{once:true})})
    if(fault==='error')throw Error('Synthetic read error')
    if(method!=='GET')throw Error('Review transport is read-only')
    const url=new URL(path,'http://review.invalid')
@@ -43,6 +45,7 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
    let data:unknown
    const range={fromDate:url.searchParams.get('fromDate')!,toDateExclusive:url.searchParams.get('toDateExclusive')!}
    if(url.pathname==='/api/v1/statistics/overview') {
+    guide?.checkOverview()
     const readAudit = (window as Window & { __reviewCalendarRead?: (range: Period) => Promise<void> }).__reviewCalendarRead
     if (range.fromDate.endsWith('-01') && range.toDateExclusive.endsWith('-01')) await readAudit?.(range)
     data=fixture.overview(range)
@@ -82,13 +85,15 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
    return {status:data?200:404,data,contentType:'application/json',requestId:null}
   }}
   return {statistics:new StatisticsApi(transport),workout:new WorkoutApi(transport)}
- },[fixture,routines,fault])
+ },[guide,scope,fixture,routines,fault])
  const record=fixture.sessions.find(s=>s.id===selected) ?? general.sessions.find(s=>s.id===selected) ?? fixture.evidence.find(s=>s.id===selected)
- return <RecordDisplayContext value={preview}><div className={work03?theme.theme:undefined} data-theme={work03?(deload?'deload':'normal'):undefined}>{record?<WorkoutSummary {...summaryData(record,fixture.definitions)} detail manufacturers={manufacturers} onBack={onBack} backLabel={backLabel} />:<>
-  <details className="record-preview-controls" data-preview-tools><summary>합성 데이터 시연 설정</summary><label>기록 조회 시연<select value={fault} onChange={e=>setFault(e.target.value as keyof typeof reads)}>{Object.entries(reads).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label></details>
-  {work03 && <label data-preview-tools>기록 모드<select value={deload?'deload':'general'} onChange={event=>setDeload(event.target.value==='deload')}><option value="general">일반</option><option value="deload">디로딩</option></select></label>}
-  <StatisticsPanel enabled={enabled} sessionScope={work03?(deload?'DELOAD':'GENERAL'):undefined}
+ return <RecordDisplayContext value={preview}><div className={work03?theme.theme:undefined} data-theme={work03?(deload?'deload':'normal'):undefined}>
+  {record && <div data-detail-id={record.id} data-ended-at={record.endedAt}><WorkoutSummary {...summaryData(record,fixture.definitions)} detail manufacturers={manufacturers} onBack={onBack} backLabel={backLabel} /></div>}
+  {(!record || guide) && <div hidden={!!record}>
+  {!guide && <details className="record-preview-controls" data-preview-tools><summary>합성 데이터 시연 설정</summary><label>기록 조회 시연<select value={fault} onChange={e=>setFault(e.target.value as keyof typeof reads)}>{Object.entries(reads).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label></details>}
+  {work03 && !guide && <label data-preview-tools>기록 모드<select value={deload?'deload':'general'} onChange={event=>setDeload(event.target.value==='deload')}><option value="general">일반</option><option value="deload">디로딩</option></select></label>}
+  <StatisticsPanel onNavigationReady={onReady} enabled={enabled} sessionScope={work03?(deload?'DELOAD':'GENERAL'):undefined}
     calendarBands={work03 ? { bands: deloadReviewBands, ready: true } : undefined}
-    initialPreset={initialPreset} api={statistics} workoutApi={workout} scope={scope} schedule={{...schedule,timeZone:'Asia/Seoul',appliedVersion:'1',appliedAt:reviewToday+'T00:00:00Z',nextRotationAt:null,renameSupported:true}} refreshKey={fault} onOpen={onOpen} onInvalid={()=>{}} />
- </>}</div></RecordDisplayContext>
+    initialPreset={initialPreset} api={statistics} workoutApi={workout} scope={scope} schedule={{...schedule,timeZone:'Asia/Seoul',appliedVersion:'1',appliedAt:(guide?.today ?? reviewToday)+'T00:00:00Z',nextRotationAt:null,renameSupported:true}} refreshKey={fault} onOpen={onOpen} onInvalid={()=>{}} />
+ </div>}</div></RecordDisplayContext>
 }

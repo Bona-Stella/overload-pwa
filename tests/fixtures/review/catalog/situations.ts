@@ -19,6 +19,9 @@ const at = (id: string, label: string, query: string, shows: string, ...steps: S
 /** Situations that differ only by one value of the same harness. */
 const each = (prefix: string, query: string, rows: [value: string, label: string, shows: string, ...steps: Step[]][]) =>
   rows.map(([value, label, shows, ...steps]) => at(prefix + '-' + value, label, query + value, shows, ...steps))
+/** The guide screens open at one of their steps. */
+const guide = (id: string, titles: string[]) =>
+  titles.map((title, index) => at(`guide-${id}-${index + 1}`, `${index + 1}단계`, `fixture=guide-lab&guide=${id}&step=${index + 1}`, title))
 /** Routine, schedule, record and workout harnesses share this address. */
 const page = (section: string) => 'front18=1&section=' + section
 
@@ -336,6 +339,22 @@ export const categories: Category[] = [
       at('withdrawal-pending', '탈퇴 처리 중', 'settingsScreen=withdrawal&answer=slow', '회원 탈퇴할까요?', press('회원 탈퇴'), press('회원 탈퇴', 'dialog[open]')),
       at('withdrawal-failed', '탈퇴 실패', 'settingsScreen=withdrawal&answer=failed', '회원 탈퇴에 실패했어요.', press('회원 탈퇴'), press('회원 탈퇴', 'dialog[open]')),
       at('withdrawal-unknown', '탈퇴 결과 미확인', 'settingsScreen=withdrawal&answer=unconfirmed', '회원 탈퇴 요청의 결과를 확인하지 못했어요.', press('회원 탈퇴'), press('회원 탈퇴', 'dialog[open]')),
+    ] },
+  ] },
+  { id: 'guides', title: '사용 가이드', groups: [
+    // The example home has no weekly result, so its placeholder stays behind the guide.
+    { title: '첫 운동 시작하기', situations: guide('home', ['첫 루틴을 준비해 볼까요?', '오늘 할 루틴을 선택하세요', '운동은 이렇게 시작해요']).map(item => ({ ...item, loading: true })) },
+    { title: '루틴 및 주간 일정', situations: guide('routine', ['나만의 루틴을 만들어 보세요', '저장한 루틴을 관리해요',
+      '매주 반복할 일정을 설정해 보세요', '운동할 요일을 선택하세요', '설정한 일정을 저장하세요']) },
+    { title: '운동 수행', situations: guide('workout', ['운동을 시작해 보세요', '운동할 무게를 확인하세요', '실제 수행한 횟수를 입력하세요',
+      '세트 기록을 저장하세요', '세트 사이에 휴식하세요', '운동을 마무리하세요']) },
+    { title: '운동 기록', situations: guide('records', ['이번 주 운동을 확인하세요', '운동의 변화를 살펴보세요',
+      '운동 기록을 자세히 확인하세요', '지난 운동 기록도 찾아보세요']) },
+    { title: '설정의 가이드 목록', situations: [
+      at('guides', '목록', 'settingsScreen=guides', '첫 운동 시작하기'),
+      at('guides-workout', '운동 중 · 볼 수 없음', 'settingsScreen=guides&answer=conflict', '운동 중에는 가이드를 볼 수 없어요.'),
+      at('guides-pending', '가이드 준비 중', 'settingsScreen=guides&answer=slow', '가이드를 준비하고 있어요.', press('첫 운동 시작하기')),
+      at('guides-failed', '가이드 불러오기 실패', 'settingsScreen=guides&answer=failed', '불러오지 못했어요', press('첫 운동 시작하기')),
     ] },
   ] },
   { id: 'account', title: '로그인·계정·기기', groups: [

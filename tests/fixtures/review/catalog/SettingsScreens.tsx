@@ -7,9 +7,11 @@ import { LegalScreen } from '../../../../src/features/auth/LegalScreen.tsx'
 import { NoticeDetailScreen, NoticeListScreen } from '../../../../src/features/notices/NoticeScreen.tsx'
 import type { Notice } from '../../../../src/features/notices/contract.ts'
 import { AccountWithdrawalSettings } from '../../../../src/features/settings/AccountWithdrawalSettings.tsx'
+import { GuideList } from '../../../../src/features/settings/GuideSettings.tsx'
 import { ManufacturerSettings } from '../../../../src/features/settings/ManufacturerSettings.tsx'
 import { OpenSourceLicenses } from '../../../../src/features/settings/OpenSourceLicenses.tsx'
 import { RoutineExportSettings, RoutineImportSettings } from '../../../../src/features/settings/RoutineFileSettings.tsx'
+import { prepareGuide } from '../../../../src/features/guides/guide-run.ts'
 import { SettingsMain } from '../../../../src/features/settings/SettingsMain.tsx'
 import { SupportSettings } from '../../../../src/features/settings/SupportSettings.tsx'
 import { WorkoutResetSettings } from '../../../../src/features/settings/WorkoutResetSettings.tsx'
@@ -50,6 +52,12 @@ function SupportScreen() {
     return kind === 'guest' ? null : inquiryMember(kind)
   })
   return <AuthContext value={member}><SupportSettings onBack={ignore} /></AuthContext>
+}
+
+function GuidesScreen() {
+  const [prepare] = useState<typeof prepareGuide>(() => answer === 'slow' ? forever : answer === 'failed'
+    ? async () => { throw new TypeError('Preview response unavailable') } : prepareGuide)
+  return <GuideList reason={answer === 'conflict' ? '운동 중에는 가이드를 볼 수 없어요.' : null} onBack={ignore} onResult={ignore} prepare={prepare} />
 }
 
 const licenses = [
@@ -159,7 +167,7 @@ function WithdrawalScreen() {
 }
 
 const screens = {
-  main: MainScreen, support: SupportScreen, licenses: LicenseScreen, notices: NoticesScreen, notice: NoticeScreen,
+  main: MainScreen, support: SupportScreen, guides: GuidesScreen, licenses: LicenseScreen, notices: NoticesScreen, notice: NoticeScreen,
   manufacturers: ManufacturersScreen, export: ExportScreen, import: ImportScreen, reset: ResetScreen, withdrawal: WithdrawalScreen,
   terms: () => <LegalScreen document="terms" onBack={ignore} backLabel="설정으로" />,
   privacy: () => <LegalScreen document="privacy" onBack={ignore} backLabel="설정으로" />,

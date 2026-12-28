@@ -75,8 +75,9 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   try { await compatibleDatabase() }
   catch (error) { await diagnostic('INSTALL'); throw error }
   const verified = [], shells = (await otherShells().catch(() => [])).reverse()
-  for (let index = 0; index < publicAssets.length; index += 6) {
-    verified.push(...await Promise.all(publicAssets.slice(index, index + 6).map(async asset =>
+  const required = publicAssets.filter(asset => !shell.optional?.includes(asset.path))
+  for (let index = 0; index < required.length; index += 6) {
+    verified.push(...await Promise.all(required.slice(index, index + 6).map(async asset =>
       [asset.path, await installedAsset(asset, shells) ?? await verifiedAsset(asset, 60_000)])))
   }
   try {
