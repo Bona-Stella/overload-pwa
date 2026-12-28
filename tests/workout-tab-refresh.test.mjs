@@ -86,6 +86,7 @@ test('WORK H home START slide in desktop Chromium', { timeout: 60_000 }, t => ru
 test('WORK H home START slide in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-arrival'))
 test('WORK H home START skips the slide with reduced motion', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-arrival', false, 393, true))
 test('WORK H general home START slide in Chromium', { timeout: 60_000 }, t => runFixture(t, '/workout-arrival'))
+test('the routine guide opens with its tab before the guide request returns', { timeout: 60_000 }, t => runFixture(t, '/guide-tab'))
 test('WORK H workout FINISH slide in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary', true))
 test('WORK H workout FINISH slide in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary'))
 test('WORK H workout FINISH respects reduced motion', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary', false, 393, true))

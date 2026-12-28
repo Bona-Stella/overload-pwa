@@ -109,6 +109,7 @@ export class GuideAccountSession {
   private refreshing?: Promise<boolean>
   private refreshDue = false
   private lastWake = -Infinity
+  private answered = false
   readonly failed = new Set<GuideKind>()
 
   constructor(owner: string, invalidate: () => void, api: Pick<GuideApi, 'request'> = new GuideApi()) {
@@ -148,6 +149,9 @@ export class GuideAccountSession {
   }
   state(guide: GuideKind) { return this.confirmed[guide] ?? 'UNKNOWN' }
 
+  /** The server has reported this guide as unseen since the app last came to the foreground. */
+  unseen(guide: GuideKind) { return this.answered && this.state(guide) === 'UNSEEN' && !this.suppressed(guide) }
+
   suppressed(guide: GuideKind) {
     if (this.closed || this.failed.has(guide) || this.ended.has(guide) ||
       (this.confirmed[guide] && this.confirmed[guide] !== 'UNSEEN')) return true
@@ -168,6 +172,7 @@ export class GuideAccountSession {
       const response = await this.api.request(this.owner, signal, end, recovery)
       if (signal.aborted) return
       this.merge(response.states)
+      this.answered = true
       if (end) this.notify(response.states)
       return response
     } catch (error) {
@@ -193,6 +198,7 @@ export class GuideAccountSession {
 
   wake() {
     if (this.closed || Date.now() - this.lastWake < 500) return
+    this.answered = false
     this.refreshDue = true
     if (this.available) this.allowRecovery(true, this.eligible)
   }

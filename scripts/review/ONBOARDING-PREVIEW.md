@@ -1,6 +1,6 @@
 # 첫 운동·사용 가이드 검수
 
-첫 루틴 등록부터 첫 운동까지의 홈 화면과 네 가지 [사용 가이드](../../docs/product/spotlight-guides.md)를 확인하는 방법입니다. 합성 데이터만 쓰며 로그인, 실제 API, 저장소를 사용하지 않습니다. 실제 계정으로 확인할 때만 [가이드를 켠 빌드](#guide-integration)를 씁니다.
+첫 루틴 등록부터 첫 운동까지의 홈 화면과 네 가지 [사용 가이드](../../docs/product/spotlight-guides.md)를 확인하는 방법입니다. 합성 데이터만 쓰며 로그인, 실제 API, 저장소를 사용하지 않습니다. 서버에 저장되는 결과와 기기 간 동기화는 [일회용 서버](#guide-integration)에서 확인합니다.
 
 ## 화면 Preview에서 열기
 
@@ -39,18 +39,13 @@
 
 <a id="guide-integration"></a>
 
-## 실제 계정에 연결해 확인하기
+## 서버에 연결해 확인하기
 
-일반 빌드에는 가이드가 꺼져 있습니다. 아래 명령만 [`entry.ts`](../../src/features/guides/entry.ts)를 실제 구현으로 바꿔 빌드합니다.
+`npm run build`로 만든 일반 앱을 [일회용 서버와 DB](../../../overload-server/docs/engineering/test-environment.md)에 연결합니다.
 
-```sh
-# Windows에서는 node_modules/.bin/vite.cmd를 사용한다.
-node_modules/.bin/vite build --config scripts/review/guide-integration.ts --outDir <새 경로>
-```
-
-- [일회용 서버와 DB](../../../overload-server/docs/engineering/test-environment.md)에 새 계정과 새 브라우저 프로필로 연결합니다. 실제로 닫은 결과가 서버에 저장되고 한 번뿐인 다시 보기 안내도 쓰입니다.
-- 일반 빌드와 같은 주소에 번갈아 설치하지 않습니다. 이 빌드는 배포하지 않습니다.
+- 새 계정과 새 브라우저 프로필을 씁니다. 닫은 결과가 서버에 저장되고 한 번뿐인 다시 보기 안내도 쓰이므로, 실제로 쓰는 계정으로 반복하지 않습니다.
 - 기기 동기화는 같은 계정의 프로필 두 개로, 탭 동기화는 한 프로필의 탭 두 개로 나눠 확인합니다. 전송 전 실패와 응답 유실도 따로 확인합니다.
+- 루틴과 기록 탭은 응답이 빠를 때와 느릴 때(왕복 100·300ms) 모두 확인합니다.
 
 ## 자동 검사
 
@@ -60,3 +55,4 @@ node_modules/.bin/vite build --config scripts/review/guide-integration.ts --outD
 | `node tests/fixtures/review/check-spotlight.mjs` | 강조와 말풍선의 포커스, 연속 탭, 정리 |
 | `node --test tests/guide-account.test.mjs tests/guide-dispatch.test.mjs tests/guide-recovery.test.mjs` | 계정 상태, 시작 클릭 판단, 다시 보내기 |
 | `node --test tests/guide-examples.test.mjs tests/manual-guide.test.mjs` | 예시 값과 설정 실행 조건 |
+| `node --test --test-name-pattern="routine guide opens" tests/workout-tab-refresh.test.mjs` | 탭과 함께 열기, 다른 기기에서 닫은 가이드 |

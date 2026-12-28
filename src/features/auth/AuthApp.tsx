@@ -11,7 +11,6 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePageRead } from '../../app/usePageRead.ts'
-import { guidesEnabled } from '../guides/entry.ts'
 import { useNotices } from '../notices/useNotices.ts'
 import { NoticeDetailScreen, NoticeListScreen } from '../notices/NoticeScreen.tsx'
 import type { NoticeDetail } from '../notices/contract.ts'
@@ -233,6 +232,8 @@ export function AuthApp() {
     const isReady = () => tabReadiness.current?.request === preparingTab && tabReadiness.current.verify()
     const publish = async () => {
       if (!current() || !isReady()) return
+      const guide = workspaceActions.current?.settleGuideTab?.(preparingTab.tab)
+      if (guide) await guide
       try { await navigate(preparingTab.tab, false, preparingTab.fromWorkout ? { [workoutReturnKey]: true } : {}, () => current() && isReady()) }
       catch { if (current()) setLocalExitIssue(true) }
       finally { if (requested() && (!sameTabOrigin(preparingTab) || isReady())) cancelTabRequest() }
@@ -344,7 +345,7 @@ export function AuthApp() {
   const deloadSettingsOpen = settingsVisible && selection?.settingsView === 'deload'
   const convenienceOpen = settingsVisible && selection?.settingsView === 'convenience'
   const supportOpen = settingsVisible && selection?.settingsView === 'support'
-  const guidesOpen = guidesEnabled && settingsVisible && !state.publicDemoDeviceId && selection?.settingsView === 'guides'
+  const guidesOpen = settingsVisible && !state.publicDemoDeviceId && selection?.settingsView === 'guides'
   const noticesOpen = settingsVisible && selection?.settingsView === 'notices'
   const noticeId = noticesOpen ? selection?.noticeId : undefined
   const { items: noticeItems, load: loadNotices, publish: publishNotices, refresh: refreshNotices,

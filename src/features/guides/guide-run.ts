@@ -41,6 +41,9 @@ export function hostObstructed() {
   return !!document.querySelector('#root dialog[open], #root [data-dropdown][data-open=true], #root [role=alert]:not(:empty):not([hidden]):not([hidden] *)')
 }
 
+const prepared: Partial<Record<GuideKind, Example>> = {}
+/** Available at once, so a tab that opens in the same tick as its press can still show its guide. */
+export const preparedGuide = (kind: GuideKind) => prepared[kind]
 export async function prepareGuide(kind: GuideKind): Promise<Example> {
-  return (await modules[kind]()).default
+  return prepared[kind] = (await modules[kind]()).default
 }

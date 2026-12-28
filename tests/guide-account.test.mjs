@@ -70,6 +70,26 @@ test('UNKNOWN is never authority, older UNSEEN cannot demote and prior login can
   assert.equal(session.state('home'), 'UNSEEN')
 })
 
+test('a tab may rely on UNSEEN only after an answer in the current foreground stay', async () => {
+  const { session, requests } = fakeSession()
+  assert.equal(session.unseen('routine'), false)
+  const first = session.refresh()
+  requests[0].resolve({ states: { ...states(), records: 'SKIPPED' } })
+  await first
+  assert.deepEqual([session.unseen('routine'), session.unseen('records')], [true, false])
+  session.wake()
+  assert.equal(session.unseen('routine'), false)
+  session.allowRecovery(true)
+  requests[1].resolve({ states: states() })
+  await turn()
+  assert.equal(session.unseen('routine'), true)
+  const seen = session.read('routine')
+  requests[2].resolve({ states: { ...states(), routine: 'COMPLETED' } })
+  assert.equal(await seen, false)
+  assert.equal(session.unseen('routine'), false)
+  session.close()
+})
+
 test('per-account pending markers are independent across sources and outcomes, including lost PATCH', async t => {
   const storage = new Map()
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {

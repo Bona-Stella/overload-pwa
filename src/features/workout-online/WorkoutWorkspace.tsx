@@ -89,7 +89,7 @@ import { useDeloadRecords } from '../deload/useDeloadRecords.ts'
 import { deloadBands, deloadRecordRow } from '../deload/presentation.ts'
 import type { SavedPlan } from '../deload/api.ts'
 import type { DeloadStartPlan } from './controller.ts'
-import { guidesEnabled, useGuides } from '../guides/entry.ts'
+import { useGuides } from '../guides/useGuides.tsx'
 import type { GuideControls } from '../guides/useGuides.tsx'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
 import { activeWorkoutProgress } from '../home/active-workout.ts'
@@ -580,7 +580,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : routinesRecovery.toast ? routinesRecovery.dismiss : scheduleRecovery.toast ? scheduleRecovery.dismiss : editorRecovery.toast ? editorRecovery.dismiss : routineRecovery.toast ? routineRecovery.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
   </section>
 }
-export type WorkspaceActions = { prepareGuideTab?: GuideControls['prepare']; resumeWorkout: () => Promise<void>; switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>, mode?: 'reload' | 'update') => Promise<boolean>; prepareRequiredUpdate: (stage: 'prepare' | 'verify') => Promise<boolean>; updateRecovery: () => Promise<UpdateRecovery | null>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
+export type WorkspaceActions = { prepareGuideTab?: GuideControls['prepare']; settleGuideTab?: GuideControls['settle']; resumeWorkout: () => Promise<void>; switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>, mode?: 'reload' | 'update') => Promise<boolean>; prepareRequiredUpdate: (stage: 'prepare' | 'verify') => Promise<boolean>; updateRecovery: () => Promise<UpdateRecovery | null>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
 function blocksHistory(state: OnlineState, demoDeviceId?: string | null) {
   const active = state.active ?? (state.detail?.status === 'ACTIVE' ? state.detail : null)
@@ -612,7 +612,7 @@ export function WorkoutWorkspace({ onExitGuard, guideBlocked, tab = 'home', onNa
   const [guideGuard, setGuideGuard] = useState(false)
   const registerExit = useCallback<ExitGuardRegistration>(guard => {
     exitGuard.current = guard
-    if (guidesEnabled) setGuideGuard(!!guard)
+    setGuideGuard(!!guard)
     onExitGuard?.(guard)
   }, [onExitGuard])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
@@ -1374,7 +1374,7 @@ export function WorkoutWorkspace({ onExitGuard, guideBlocked, tab = 'home', onNa
       !!homeSetupPending || focused || recordFocused || workoutLoading || !!opening || hasPendingWorkoutSave(homeWorkout),
     guarded: guideGuard, pending: guidePending, exitGuard: guideExitGuard,
   })
-  useImperativeHandle(actionsRef, () => ({ prepareGuideTab: guides.prepare, refreshTab, retryDeloadHome, canReload, prepareRequiredUpdate, updateRecovery, hasPendingLogout, protectLogout,
+  useImperativeHandle(actionsRef, () => ({ prepareGuideTab: guides.prepare, settleGuideTab: guides.settle, refreshTab, retryDeloadHome, canReload, prepareRequiredUpdate, updateRecovery, hasPendingLogout, protectLogout,
     resumeWorkout: () => runHomeAction('resume', resume),
     switchWorkoutGeneration: async scope => {
       const cleaned = await controller.switchGeneration(scope)
@@ -1696,8 +1696,7 @@ export function WorkoutWorkspace({ onExitGuard, guideBlocked, tab = 'home', onNa
           if (!canStartFromHome.current || latest.routineRefreshes.has(routine.id)) return
           await startWorkout(undefined, settings)
         })
-        if (guides.start) guides.start(routine, proceed)
-        else await proceed()
+        guides.start(routine, proceed)
       }} /> : state.issue ? <ReadError layout="page" title="홈을 불러오지 못했어요" details={state.issueDetails}
         action={<RefreshButton appearance="retry" loading={state.status === 'loading'} retryAt={state.retryAt} failure={state.issue} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh())} />}>
         {state.issueCode === 'WORKOUT_GENERATION_UNVERIFIED' && <RestoredServer busy={state.busy} onAdopt={adoptServer} />}

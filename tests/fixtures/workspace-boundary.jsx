@@ -3,6 +3,7 @@ import { emptyOverviewGroups } from './review/overview-groups.ts'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthContext } from '../../src/features/auth/context.ts'
+import { emptyAccount } from '../../src/features/auth/account.ts'
 import { WorkoutWorkspace } from '../../src/features/workout-online/WorkoutWorkspace.tsx'
 import { navigateTabRoot, useScreenHistory } from '../../src/app/navigation.ts'
 import { AppShell } from '../../src/app/AppShell.tsx'
@@ -101,7 +102,7 @@ function FinishRouteHarness() {
 }
 window.renderBoundary = (owner = 'A', generation = '0', active = false, finishFlow = false, tab = 'history', refreshing = false) => {
   const userId = owner === 'A' ? USER : OTHER, scope = { userId, dataGeneration: generation }
-  window.boundaryAuth = { status: owner === 'logout' ? 'anonymous' : owner === 'expired' ? 'unavailable' : 'authenticated', pending: null, userId, accountOpen: false, localWorkoutUserId: null }
+  window.boundaryAuth = { status: owner === 'logout' ? 'anonymous' : owner === 'expired' ? 'unavailable' : 'authenticated', pending: null, userId, account: emptyAccount(), accountOpen: false, localWorkoutUserId: null }
   const detail = active ? session({ ...scope, editorDeviceId: DEVICE, ...(active === 'finished'
     ? { status: 'FINISHED', endedAt: '2026-10-31T12:30:00Z', closedAt: '2026-10-31T12:30:01Z' } : {}) }) : null
   if (finishFlow && active === 'finished' && window.boundaryState?.detail?.status === 'ACTIVE') {
@@ -137,7 +138,7 @@ window.startBoundary = () => {
   navigateTabRoot('boundary-tab','home')
   const scope = {userId:USER,dataGeneration:'0'}
   const selected = {...routine,...scope}
-  window.boundaryAuth = {status:'authenticated',pending:null,userId:USER,accountOpen:false,localWorkoutUserId:null}
+  window.boundaryAuth = {status:'authenticated',pending:null,userId:USER,account:emptyAccount(),accountOpen:false,localWorkoutUserId:null}
   window.boundaryState = {userId:USER,scope,data:{...bootstrap,scope},selected,active:null,detail:null,
     deviceId:DEVICE,attempt:null,status:'ready',busy:false,localReady:true,copySaved:false,issue:null,notice:'',routineRefreshes:new Map()}
   window.startScenario = {listeners:new Set(),routine:selected,session:session({...scope,editorDeviceId:DEVICE}),posts:0}

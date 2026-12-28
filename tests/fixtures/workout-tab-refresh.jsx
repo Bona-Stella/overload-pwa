@@ -45,6 +45,27 @@ const routineMotion = location.pathname === '/routine-motion'
 const deloadMotion = location.pathname === '/deload-motion'
 if (location.pathname === '/phase-d-standalone') Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
 const workoutArrival = location.pathname === '/workout-arrival'
+const guideTab = location.pathname === '/guide-tab'
+const guideRequests = []
+if (guideTab) {
+  const states = { home: 'COMPLETED', routine: 'UNSEEN', workout: 'COMPLETED', records: 'UNSEEN' }
+  const send = window.fetch.bind(window)
+  window.fetch = async (input, options) => {
+    const path = new URL(input, location.origin).pathname
+    if (path === '/api/v1/auth/csrf') return response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
+    if (path !== '/api/v1/guide-states') return send(input, options)
+    const end = options.method === 'PATCH' ? JSON.parse(options.body) : null
+    guideRequests.push(end ? end.guide + ' ' + end.state + ' ' + end.source : 'GET')
+    if (end) states[end.guide] = end.state
+    // The read for the routine tab never returns. The one for records says another device has closed it.
+    else if (guideRequests.length === 2) return new Promise(() => {})
+    else if (guideRequests.length > 2) {
+      states.records = 'COMPLETED'
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    return response({ userId: scope.userId, states: { ...states }, ...(end && { showReplayHint: false }) })
+  }
+}
 const homeWeekReview = location.pathname === '/home-week'
 if (homeWeekReview) {
   // This review reads Monday as today and Tuesday as a coming day, whatever day it runs on.
@@ -1404,6 +1425,32 @@ function observeWorkoutStart() {
   return { starts, summaries, restore: () => { Element.prototype.animate = animate } }
 }
 
+async function routineTabGuide() {
+  const guide = () => document.querySelector('[data-guide-step]')
+  await until(startButton, 'home before the routine guide')
+  await until(() => guideRequests.length === 1, 'guide states read at sign-in')
+  // The app has started this same download. Press the tab once it has arrived.
+  await Promise.all([import('../../src/features/guides/RoutineExample.tsx'), import('../../src/features/guides/RecordsExample.tsx')])
+  await flush()
+  await tap('routines')
+  check('the routine guide opens while its own read is still waiting', (await until(guide, 'routine guide')).dataset.guideStep, '1')
+  check('the routine list stays under the guide', selectedTab(), 'routines')
+  ;(await until(() => document.querySelector('[data-guide-skip]'), 'skip button')).click()
+  await until(() => !guide(), 'routine guide closed')
+  await until(() => guideRequests.length === 3, 'closed guide saved')
+  check('closing it is saved once', [...guideRequests], ['GET', 'GET', 'routine SKIPPED AUTO'])
+  await tap('home')
+  await until(() => selectedTab() === 'home', 'home after the guide')
+  await tap('routines')
+  await until(() => selectedTab() === 'routines', 'routines again')
+  await flush()
+  check('it does not open again', guide(), null)
+  await tap('history')
+  await until(() => selectedTab() === 'history', 'records tab')
+  await flush()
+  check('a guide just closed on another device stays closed', [guideRequests.at(-1), !!guide()], ['GET', false])
+}
+
 async function generalWorkoutArrival() {
   const { starts, restore } = observeWorkoutStart()
   try {
@@ -1824,7 +1871,7 @@ try {
   if (g01) { hasGoogle = true; maskedEmail = 'n•••@e•••.test' }
   if (homeWeekReview) routineSummaries = homeWeekRoutines.map(({ id, name, tag }) => ({ ...bootstrap.routines[0], id, name, tag }))
   await auth.start()
-  const scenarios = workoutArrival ? [generalWorkoutArrival] : homeWeekReview ? [homeWeekDetails] : routineMotion ? [routineCreationMotion] : deloadMotion ? [deloadRoutineMotion] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
+  const scenarios = guideTab ? [routineTabGuide] : workoutArrival ? [generalWorkoutArrival] : homeWeekReview ? [homeWeekDetails] : routineMotion ? [routineCreationMotion] : deloadMotion ? [deloadRoutineMotion] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
     startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, unlink, auth,
     removeGoogle: () => { hasGoogle = false }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },

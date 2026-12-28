@@ -11,12 +11,10 @@ import { dateInZone } from '../home/model.ts'
 import { GuideRun } from './GuideRun.tsx'
 import { ReplayHint } from './ReplayHint.tsx'
 import { GuideAccountSession } from './guide-account.ts'
-import { hostObstructed, prepareGuide } from './guide-run.ts'
+import { hostObstructed, preparedGuide, prepareGuide } from './guide-run.ts'
 import type { Example, GuideKind, GuideResult } from './guide-run.ts'
 import { guideAccess } from './manual-guide.ts'
 import { decideWorkout } from './workout-decision.ts'
-
-export const guidesEnabled = true
 
 type Inputs = {
   tab: AppTab
@@ -35,17 +33,18 @@ type Plan = { routine: Routine; key: string; day: string; zone: string }
 type Run = { session: GuideAccountSession; guide: GuideKind; screen: Example; tab: AppTab
   generation: string; abort: AbortController; plan?: Plan; caller?: HTMLElement }
 type Entry = { guide: GuideKind; session: GuideAccountSession; origin: unknown; tab: AppTab
-  screen?: Example; approved?: boolean; committed?: boolean; generation?: string; caller?: HTMLElement }
+  screen?: Example; approved?: boolean; answer?: Promise<void>; release?: () => void; committed?: boolean; generation?: string; caller?: HTMLElement }
 export type GuideControls = {
   running?: boolean
   row?: ReactNode
   page?: ReactNode
   overlay?: ReactNode
-  prepare?: (tab: AppTab, commit?: boolean) => (() => void) | undefined
-  homeReady?: (healthy: boolean) => void
-  plan?: (plan: Plan | null) => void
+  prepare: (tab: AppTab, commit?: boolean) => (() => void) | undefined
+  settle: (tab: AppTab) => Promise<void> | undefined
+  homeReady: (healthy: boolean) => void
+  plan: (plan: Plan | null) => void
   cue?: string
-  start?: (routine: Routine, start: () => Promise<void>) => void
+  start: (routine: Routine, start: () => Promise<void>) => void
 }
 
 function obstacle() {
@@ -61,6 +60,13 @@ function load(session: GuideAccountSession, kind: GuideKind) {
   })
 }
 
+// A tab opens from memory, faster than any request. Its guide must already be here when it is pressed.
+function preloadTabs(session: GuideAccountSession) {
+  for (const kind of ['routine', 'records'] as const) {
+    if (session.unseen(kind)) void load(session, kind).catch(() => {})
+  }
+}
+
 const currentEntry = () => history.state?.overloadNavigation
 function initialHome() {
   const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
@@ -72,7 +78,7 @@ function initialHome() {
 export function useGuides(input: Inputs): GuideControls {
   const { state: auth, controller } = useAuth()
   const { tab, state, blocked, normal, root, historyBlocked, schedule, snapshot, pending, exitGuard } = input
-  const update = useSyncExternalStore(subscribePwa, pwaSnapshot)
+  const update = useSyncExternalStore(subscribePwa, pwaSnapshot, pwaSnapshot)
   const owner = auth.status === 'authenticated' && !auth.publicDemoDeviceId &&
     auth.pending !== 'logout' && auth.pending !== 'restore' ? auth.userId : null
   const rejectedOwner = useRef<string | null>(null)
@@ -121,6 +127,7 @@ export function useGuides(input: Inputs): GuideControls {
   }
   const cancel = useCallback(() => {
     document.getElementById('root')?.removeAttribute('data-guide-opening')
+    opportunity.current?.release?.()
     opportunity.current = null
     click.current?.()
     click.current = null
@@ -128,17 +135,21 @@ export function useGuides(input: Inputs): GuideControls {
   const begin = useCallback((account: GuideAccountSession, next: AppTab, initial = false, caller?: HTMLElement) => {
     const guide = next === 'history' ? 'records' : next === 'routines' ? 'routine' : 'home'
     if (next === 'settings' || account.suppressed(guide) || document.hidden) return
-    const entry: Entry = { guide, session: account, tab: next, origin: currentEntry(), caller,
+    const entry: Entry = { guide, session: account, tab: next, origin: currentEntry(), caller, screen: preparedGuide(guide),
       generation: initial ? undefined : latest.current.state.scope?.dataGeneration, committed: initial }
     opportunity.current = entry
+    entry.answer = new Promise(resolve => { entry.release = resolve })
+    if (!initial) setTimeout(entry.release!, 250)
     if (initial && document.getElementById('startup-splash')) {
       document.getElementById('root')?.setAttribute('data-guide-opening', '')
     }
     void account.read(guide).then(ok => {
       entry.approved = ok
+      entry.release?.()
       if (!ok && initial && opportunity.current === entry) document.getElementById('root')?.removeAttribute('data-guide-opening')
+      if (initial) preloadTabs(account)
     })
-    void load(account, guide).then(screen => { entry.screen = screen }, () => {})
+    if (!entry.screen) void load(account, guide).then(screen => { entry.screen = screen }, () => {})
   }, [])
   useLayoutEffect(() => {
     if (auth.status === 'anonymous') {
@@ -156,7 +167,7 @@ export function useGuides(input: Inputs): GuideControls {
     eligibleLogin.current = false
     if (home) begin(session, 'home', true)
     // If auth itself is still valid after a rejected guide request, wait for a new opportunity.
-    if (!opportunity.current && rejectedOwner.current !== session.owner) void session.refresh()
+    if (!opportunity.current && rejectedOwner.current !== session.owner) void session.refresh().then(() => preloadTabs(session))
     const marker = (event: StorageEvent) => {
       try {
         if (event.storageArea === localStorage) session.observeMarker(event.key, event.newValue)
@@ -253,6 +264,11 @@ export function useGuides(input: Inputs): GuideControls {
     } else if (entry?.tab === next) entry.committed = commit
     else if (!commit) begin(session, next)
   }
+  // Only a tab whose guide is about to open waits, so a guide just closed on another device stays closed.
+  const settle = (next: AppTab) => {
+    const entry = opportunity.current
+    return entry?.tab === next && entry.screen && entry.session.unseen(entry.guide) ? entry.answer : undefined
+  }
   const reveal = useCallback((healthy: boolean) => {
     const entry = opportunity.current
     if (!entry?.committed || entry.tab !== tab) return
@@ -260,8 +276,8 @@ export function useGuides(input: Inputs): GuideControls {
     opportunity.current = null
     if (entry.generation === undefined && entry.origin !== currentEntry()) return
     if (!healthy || !session || entry.session !== session || !generation || !normal || !safe || !root ||
-      entry.generation && entry.generation !== generation || !entry.screen || !entry.approved ||
-      session.suppressed(entry.guide) || obstacle() || exitGuard()) return
+      entry.generation && entry.generation !== generation || !entry.screen ||
+      !(entry.approved ?? session.unseen(entry.guide)) || session.suppressed(entry.guide) || obstacle() || exitGuard()) return
     setRun({ session, guide: entry.guide, tab, screen: entry.screen, generation, abort: new AbortController(), caller: entry.caller })
   }, [session, tab, generation, normal, safe, root, exitGuard])
   useLayoutEffect(() => {
@@ -313,7 +329,7 @@ export function useGuides(input: Inputs): GuideControls {
     })
   }
   return {
-    ...settings, running: !!active, prepare, homeReady: reveal, plan: select, cue: active ? undefined : cue, start,
+    ...settings, running: !!active, prepare, settle, homeReady: reveal, plan: select, cue: active ? undefined : cue, start,
     overlay: <>{hintValid && <ReplayHint response={hint.response} returned={hint.returned} dismiss={dismiss} />}
     {active && <GuideRun source="AUTO" guide={run.guide} signal={run.abort.signal} prepared={run.screen} caller={run.caller}
       onIntent={record} onExit={result => {

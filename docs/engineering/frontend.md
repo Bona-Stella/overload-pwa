@@ -609,7 +609,7 @@ iPhone의 화면 구조를 고려합니다.
 | 설정·고객지원 | 구현. 휴식, 알림, 편의 기능, 제조사, 공지, 앱 문의, 초기화·탈퇴 | [`features/settings`](../../src/features/settings/) · [`features/support`](../../src/features/support/) · [`features/notices`](../../src/features/notices/) | [설정](../product/ui-ux.md#310-기록-및-설정--history--settings) |
 | 앱 업데이트 | 구현. 자동 적용, 필수 업데이트, 여러 창 협력, 복구 | [`src/pwa`](../../src/pwa/) | [업데이트](pwa-updates.md) |
 | 오류 수집·상세 | 구현. 오류 상세, 문의 연결, 진단 전송 | [`src/diagnostics`](../../src/diagnostics/) · [`ErrorDetails`](../../src/components/common-ui/ErrorDetails.tsx) | [관측성](observability.md) |
-| <a id="work03-guide-status"></a>사용 가이드 | 구현, 일반 앱에서는 꺼 둠. 홈 3·루틴 5·운동 6·기록 4단계와 계정별 상태 동기화. [`entry.ts`](../../src/features/guides/entry.ts)의 빈 연결을 [격리 빌드](../../scripts/review/guide-integration.ts)만 실제 화면으로 바꿉니다. 일반 공개는 별도 승인 대상입니다. | [`features/guides`](../../src/features/guides/) · [`components/spotlight`](../../src/components/spotlight/) | [노출과 종료 정책](../product/spotlight-guides.md) · [상태 API](../../../overload-server/docs/api/guide-states.md) |
+| <a id="work03-guide-status"></a>사용 가이드 | 구현. 홈 3·루틴 5·운동 6·기록 4단계와 계정별 상태 동기화. 공개 DEMO에는 없습니다. 예시 화면은 필요한 종류만 따로 받습니다. | [`features/guides`](../../src/features/guides/) · [`components/spotlight`](../../src/components/spotlight/) | [노출과 종료 정책](../product/spotlight-guides.md) · [상태 API](../../../overload-server/docs/api/guide-states.md) |
 
 **아직 확인하지 않은 것.** 2차 배포 전 변경은 iPhone Safari와 설치형 PWA에서 확인하지 않았습니다. 24시간 자동 종료, 장시간 잠금 뒤 알림음, 실제 메일 재인증과 Google 연결도 실기기에서 확인할 항목입니다.
 
