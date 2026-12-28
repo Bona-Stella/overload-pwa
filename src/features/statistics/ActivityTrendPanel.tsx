@@ -81,7 +81,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
         if (abort.signal.aborted) return
         if (inaccessible(error)) clearPages()
         setSearchFailure({ key: searchKey, message: readFailure(error, '수행 운동을 불러오지 못했어요.') })
-        invalid(error)
+        if (boundaryError(error)) invalid(error)
       }).finally(() => { if (pageFlight.current === abort) pageFlight.current = null })
     return () => { abort.abort(); pageFlight.current?.abort() }
   }, [open, api, scope, fromDate, toDateExclusive, exerciseSearch, term, regionCode, search.scope, tag, searchKey, currentKey,
@@ -107,7 +107,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
       if (abort.signal.aborted) return
       if (inaccessible(error)) clearPages()
       setSearchFailure({ key: searchKey, message: readFailure(error, '운동을 더 불러오지 못했어요.'), cursor: inaccessible(error) ? undefined : cursor })
-      reads?.onInvalid(error)
+      if (boundaryError(error)) reads?.onInvalid(error)
     } finally {
       if (pageFlight.current === abort) pageFlight.current = null
       setPaging(value => value === request ? undefined : value)

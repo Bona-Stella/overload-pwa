@@ -169,7 +169,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, searchOpen
       }).catch((error: unknown) => {
         if (abort.signal.aborted) return
         if (readAccessDenied(error) || boundaryError(error)) clearPages()
-        reportInvalid(error)
+        if (boundaryError(error)) reportInvalid(error)
         setFailure({ key: queryKey, message: readFailure(error, '과거 운동을 불러오지 못했어요.') })
       }).finally(() => {
         if (flight.current === abort) flight.current = null
@@ -196,7 +196,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, searchOpen
       if (abort.signal.aborted) return
       const denied = readAccessDenied(error) || boundaryError(error)
       if (denied) clearPages()
-      onInvalid(error)
+      if (boundaryError(error)) onInvalid(error)
       setFailure({ key: queryKey, message: readFailure(error, '운동을 더 불러오지 못했어요.'), offset: denied ? undefined : offset })
     } finally {
       if (flight.current === abort) flight.current = null
@@ -262,7 +262,7 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
       .catch(error => {
         if (abort.signal.aborted) return
         if (readAccessDenied(error) || boundaryError(error)) setView(null)
-        reportInvalid(error)
+        if (boundaryError(error)) reportInvalid(error)
         setFailure({ period: requestPeriod, message: readFailure(error, '승인 이력을 불러오지 못했어요.') })
       }).finally(() => {
         if (flight.current === abort) flight.current = null
@@ -316,7 +316,7 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
       } else {
         setMoreIssue('이전 승인 이력을 불러오지 못했어요.')
       }
-      onInvalid(error)
+      if (boundaryError(error)) onInvalid(error)
     } finally {
       if (flight.current === abort) flight.current = null
       if (!abort.signal.aborted) setMoreBusy(false)

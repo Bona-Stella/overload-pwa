@@ -50,7 +50,7 @@ export function useActivityTrend(api: StatisticsApi, scope: Scope, zone: string,
         if (abort.signal.aborted) return
         if (readAccessDenied(error) || boundaryError(error)) setSeries([])
         setFailure({ request, key: targetKey, revision, message: readFailure(error, '운동량 추이를 불러오지 못했어요.') })
-        report(error)
+        if (boundaryError(error)) report(error)
       })
     return () => abort.abort()
   }, [active, api, sessionScope, userId, dataGeneration, fromDate, toDateExclusive, selected, selectedName, targetKey, targetPeriod, request, revision, settled])
