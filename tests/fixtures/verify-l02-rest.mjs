@@ -46,7 +46,7 @@ async function login(driver, address) {
   const request = await driver.responseForLast('/api/v1/auth/email-otp/request')
   await driver.input('#auth-code', (await driver.control('otp', { issuanceId: request.challengeId })).code)
   await driver.click('인증하기')
-  await waitFor(() => driver.evaluate('!!document.querySelector(".workout-online")'), 'authenticated workspace')
+  await driver.passGuides()
 }
 
 async function open(driver = browser) {
@@ -175,7 +175,7 @@ try {
     await capture('07-five-' + width)
   }
   await edit()
-  await browser.click('1~10회 구간 삭제', page)
+  await browser.click('1~12회 구간 삭제', page)
   await drafts(intervals([15, 18, 21, null], [120, 90, 90, 90]))
   await capture('05b-deleted-first')
   await browser.click('22회 이상 구간 삭제', page)
@@ -234,10 +234,9 @@ try {
   })
   const policy = intervals([7, null], [0, 3600])
   saved = await patch(saved, { rest: policy })
-  await browser.send('Page.reload')
-  await browser.click('홈')
-  await browser.click('오늘만 다른 루틴 선택', '[aria-label="홈"]')
-  await browser.click('전체', '[aria-label="루틴 일정 필터"]')
+  await browser.evaluate("history.replaceState(null, '', '/'); location.reload()")
+  await browser.click(await waitFor(() => browser.evaluate(`document.querySelector('[aria-label="홈"] [data-dropdown-label$="루틴 선택"]')?.dataset.dropdownLabel`).catch(() => null),
+    'routine chooser'), '[aria-label="홈"]')
   await waitFor(() => browser.evaluate(`(() => {
     const b = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(e => e.querySelector('strong')?.textContent === ${JSON.stringify(routine.name)});
     if (!b || b.disabled) return false; b.click(); return true;

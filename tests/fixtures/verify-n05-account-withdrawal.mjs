@@ -40,8 +40,8 @@ async function call(d, method, path, status, request) {
   assert.equal(response.status, status, `${method} ${path} ${response.body?.code ?? ''}`)
   return response.body
 }
-async function submitCode(d, endpoint, target, label, transform) {
-  await waitFor(() => d.requests.some(request => request.path === endpoint && request.status === 202), 'real OTP issuance')
+async function submitCode(d, endpoint, target, label, transform, since = 0) {
+  await waitFor(() => d.requests.slice(since).some(request => request.path === endpoint && request.status === 202), 'real OTP issuance')
   const { challengeId } = await d.responseForLast(endpoint)
   const { code } = await d.control('otp', { issuanceId: challengeId })
   assert.match(code, /^\d{6}$/)
@@ -59,9 +59,10 @@ async function submitCode(d, endpoint, target, label, transform) {
 async function login(d) {
   await waitFor(() => d.evaluate('!!document.querySelector("#auth-email")'), 'login form')
   await d.input('#auth-email', email)
+  const mark = d.requests.length
   await d.click('이메일로 계속하기')
-  await submitCode(d, auth + '/email-otp/request', '#auth-code', '인증하기')
-  await waitFor(() => d.evaluate('!!document.querySelector(".workout-online")'), 'authenticated workspace')
+  await submitCode(d, auth + '/email-otp/request', '#auth-code', '인증하기', undefined, mark)
+  await d.passGuides()
 }
 async function fit(name, selector) {
   for (const width of [320, 393, 430]) {
@@ -82,7 +83,7 @@ async function local(owner, active, device) {
     const owner = ${JSON.stringify(owner)}, other = ${JSON.stringify(other)}, device = ${JSON.stringify(device)};
     const req = q => new Promise((ok, fail) => { q.onsuccess = () => ok(q.result); q.onerror = () => fail(q.error) });
     const done = tx => new Promise((ok, fail) => { tx.oncomplete = ok; tx.onabort = () => fail(tx.error) });
-    const workouts = await req(indexedDB.open('overload.workout.v1',3));
+    const workouts = await req(indexedDB.open('overload.workout.v1'));
     const memos = await req(indexedDB.open('overload.combination-memos.v1',1));
     const exerciseId = ${JSON.stringify(a.evidence.catalog.weightExerciseId)};
     try {
@@ -117,7 +118,7 @@ async function local(owner, active, device) {
 function browserRows() {
   return a.evaluate(`(async () => {
     const req = q => new Promise((ok, fail) => { q.onsuccess = () => ok(q.result); q.onerror = () => fail(q.error) });
-    const db = await req(indexedDB.open('overload.workout.v1',3)), memos = await req(indexedDB.open('overload.combination-memos.v1',1));
+    const db = await req(indexedDB.open('overload.workout.v1')), memos = await req(indexedDB.open('overload.combination-memos.v1',1));
     try {
       const tx = db.transaction(['meta','startAttempts','localWorkouts','sessionCopies']);
       const [attempts, workouts, copies, keys, device, drafts] = await Promise.all([
@@ -178,7 +179,7 @@ try {
   assert.equal((await call(secondDevice, 'GET', auth + '/session', 200)).userId, userId)
   const firstTab = await a.openSecondTab()
   const otherTab = (await a.send('Target.getTargetInfo')).targetInfo.targetId
-  await waitFor(() => a.evaluate('!!document.querySelector(".workout-online")'), 'same-browser other tab')
+  await waitFor(() => a.evaluate(`!!document.querySelector('[aria-label="홈"]')`), 'same-browser other tab')
   await a.selectTab(firstTab)
   await local(userId, active.id, deviceId)
   const before = await browserRows()
@@ -266,6 +267,10 @@ try {
   assert(!lost.local.includes('overload.workout-generation.v1:' + fresh.userId))
   assert(await a.evaluate('!!document.querySelector("#auth-email")'))
   console.log(JSON.stringify({ width: [320, 393, 430], withdrawalRequests: calls().length, confirmed: 1, lostAfterCommit: 1 }))
+} catch (error) {
+  // Closing the browsers can fail too and would hide this one.
+  console.error(error)
+  throw error
 } finally {
   await secondDevice?.close()
   await a.close()

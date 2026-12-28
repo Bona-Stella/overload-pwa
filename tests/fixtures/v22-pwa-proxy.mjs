@@ -6,7 +6,7 @@ export function pwaWriteProxy(evidence, { onSessionIssued } = {}) {
   const origin = evidence.backendOrigin
   const target = new URL(origin)
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw Error('Verified loopback origin required')
-  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false, beforeSettings: null, beforeRoutineImport: null, dropRoutineImport: false, beforeWorkoutReset: null, dropWorkoutReset: false, blockSettingsRead: false, beforeAccountWithdrawal: null, dropAccountWithdrawal: false, snapshotDelayMs: 0, failRecentPerformance: false }
+  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false, beforeSettings: null, beforeRoutineImport: null, dropRoutineImport: false, beforeWorkoutReset: null, dropWorkoutReset: false, blockScopeRead: false, beforeAccountWithdrawal: null, dropAccountWithdrawal: false, snapshotDelayMs: 0, failRecentPerformance: false }
   const records = [], settingsWrites = [], routineFiles = [], workoutResets = [], accountWithdrawals = []
   let failed = false, pendingAuthentication = 0
   async function middleware(req, res, next) {
@@ -19,7 +19,7 @@ export function pwaWriteProxy(evidence, { onSessionIssued } = {}) {
     const settings = req.method === 'PATCH' && path === '/api/v1/workout-settings'
     const workoutReset = req.method === 'POST' && path === '/api/v1/account/workout-reset'
     const accountWithdrawal = req.method === 'DELETE' && path === '/api/v1/account'
-    const settingsRead = req.method === 'GET' && path === '/api/v1/workout-settings'
+    const scopeRead = req.method === 'GET' && path === '/api/v1/routines'
     const routineImport = req.method === 'POST' && path === '/api/v1/routines/import'
     const routineExport = req.method === 'POST' && path === '/api/v1/routines/export'
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
@@ -49,7 +49,7 @@ export function pwaWriteProxy(evidence, { onSessionIssued } = {}) {
         res.end(JSON.stringify({ code: 'INVALID_REQUEST' }))
         return
       }
-      if (settingsRead && fault.blockSettingsRead || workoutReset && await fault.beforeWorkoutReset?.() === 'reject') {
+      if (scopeRead && fault.blockScopeRead || workoutReset && await fault.beforeWorkoutReset?.() === 'reject') {
         row.status = 500
         res.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
         res.end(JSON.stringify({ code: 'WORKOUT_DATA_WRITE_FAILED' }))

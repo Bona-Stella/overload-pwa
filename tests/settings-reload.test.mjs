@@ -217,6 +217,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const diagnosticTest = mode === 'diagnostics'
   const supportMode = mode === 'support' || mode === 'support-email'
   const supportConfigured = mode === 'support-email'
+  const environments = []
   const localSupport = supportConfigured && process.env.OVERLOAD_TEST_LOCAL_SUPPORT_EMAIL === '1'
   const expectedSupportAddress = localSupport
     ? supportRecipient(loadEnv('ui-review', process.cwd(), 'VITE_SUPPORT_EMAIL').VITE_SUPPORT_EMAIL)
@@ -315,6 +316,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
           startupSessionFailures--
           return res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"TEMPORARILY_UNAVAILABLE"}')
         }
+      }
+      if (supportMode && req.method === 'PATCH' && path === devicesPath + '/current') {
+        environments.push(JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8')).executionEnvironment)
+        return res.writeHead(204).end()
       }
       if (mode === 'auto-guide' && path === api + 'guide-states') {
         const end = req.method === 'PATCH' ? JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8')) : null
@@ -989,7 +994,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         ['세트 사이 휴식', '휴식 타이머 알림', '편의 기능', '운동 종목 보기', '사용 제조사 설정', '디로딩 설정'],
         ['앱 새로고침', '앱 설치', '앱 버전'],
         ['루틴 가져오기', '루틴 내보내기'],
-        ['공지사항', '고객지원'],
+        ['공지사항', '사용 가이드', '고객지원'],
         ['이용약관', '개인정보 처리방침'],
         ['전체 운동 데이터 초기화', '회원 탈퇴'],
       ])
@@ -1029,13 +1034,20 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.ok(await evaluate(`Object.keys(localStorage).some(key => key.startsWith('overload.cardio-estimate.v1:') && localStorage.getItem(key) === 'on')`))
       await evaluate(`document.querySelector('${estimateSwitch}').click()`)
       assert.equal(await evaluate(`document.querySelector('${estimateSwitch}').ariaChecked`), 'false')
+      const reported = (...values) => until(() => environments.join() === values.join(), 'reported environment ' + values.at(-1))
+      const returnToApp = () => evaluate(`document.dispatchEvent(new Event('visibilitychange'))`)
+      await reported('BROWSER')
       await evaluate(`Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })`)
+      await returnToApp()
+      await reported('BROWSER', 'STANDALONE')
       await closeConvenience()
       assert.deepEqual(await evaluate(`(() => {
         const card = document.querySelector('[aria-label="앱 관리"]');
         return [...card.children].filter(row => row.querySelector('strong')).map(row => [row.querySelector('strong').textContent, getComputedStyle(row).borderTopWidth]);
       })()`), [['앱 새로고침', '0px'], ['앱 버전', '1px']])
       await evaluate('delete navigator.standalone')
+      await returnToApp()
+      await reported('BROWSER', 'STANDALONE', 'BROWSER')
       await openConvenience()
       await closeConvenience()
       assert.equal(await appActionsAligned(), true)
@@ -1219,6 +1231,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.doesNotMatch(suspended, /자세히|문의하기/)
         assert.deepEqual(await evaluate(`[location.pathname + location.search, document.documentElement.scrollWidth <= innerWidth]`), ['/', true])
       } else {
+        const member = timeZoneReviewSession
         timeZoneReviewSession = { userId: scope.userId, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(),
           idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + 7200000).toISOString() }
         await nav()
@@ -1228,6 +1241,17 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await until(() => evaluate("document.body.innerText.includes('로그인한 회원만 앱에서 문의할 수 있어요.')"), 'demo explanation')
         assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`), false)
         assert.equal(inquiries.length, 3)
+        // A browser page opened by a Google return must not replace what the installed app reported.
+        timeZoneReviewSession = member
+        environments.length = 0
+        await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/auth/failed' })
+        await until(() => evaluate(`location.pathname === '/' && !!document.querySelector('nav[aria-label="기본 탐색"]')?.checkVisibility()`), 'signed-in app after a Google return')
+        await returnToApp()
+        await delay(300)
+        assert.deepEqual(environments, [])
+        await evaluate(`Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })`)
+        await returnToApp()
+        await reported('STANDALONE')
       }
       return
     }

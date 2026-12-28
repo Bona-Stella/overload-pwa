@@ -227,7 +227,7 @@ function ApprovalSummaryFixture({ empty }) {
  return <ClosedWorkoutView state={{...recordState,server}} controller={recordController} summary
   reviewContent={<SavedWeightReview api={fixture.api} session={server} readOnly={false} disabled={false} authorized={()=>true} onChanged={refresh} onRoutineApproved={onRoutineApproved}/>}/>
 }
-const growthRequests={ fail: false, hold: false, release: null, count: 0, searchWaits: {} }
+const growthRequests={ fail: false, hold: false, overlap: false, release: null, count: 0, searchWaits: {} }
 window.feedback.growthRequests=growthRequests
 const growthApi={
  search:async (_scope, _period, _zone, query)=>{
@@ -235,10 +235,12 @@ const growthApi={
   return {exercises:[{standardExerciseId:bootstrap.exercises[0].id,name,aliases:[],regionCode:'CHEST',primaryMuscleName:'대흉근 중부',lastApprovalAt:recordServer.endedAt}],nextOffset:null}
  },
  history:async()=>{
+  const {overlap}=growthRequests
   growthRequests.count++
   if(growthRequests.fail)throw new Error('검수용 조회 실패')
   if(growthRequests.hold)await new Promise(resolve=>{growthRequests.release=resolve})
   return {points:[
+    ...(overlap?[{id:'other',placementId:'other',routineName:'다른 루틴',previousWeightKg:'50',approvedWeightKg:'52.500001',occurredAt:'2026-11-11T10:00:00Z',recordedAt:'2026-11-11T10:00:01Z',source:'ROUTINE_EDITOR',sessionId:null}]:[]),
     {id:'second',placementId:'placement',routineName:'검토 루틴',previousWeightKg:'55.000001',approvedWeightKg:'52.500001',occurredAt:'2026-11-11T10:00:00Z',recordedAt:'2026-11-11T10:00:01Z',source:'ROUTINE_EDITOR',sessionId:null},
     {id:'first',placementId:'placement',routineName:'검토 루틴',previousWeightKg:'50.000001',approvedWeightKg:'55.000001',occurredAt:'2026-11-01T10:00:00Z',recordedAt:'2026-11-01T10:00:01Z',source:'ROUTINE_EDITOR',sessionId:null},
   ],nextCursor:null}
@@ -324,6 +326,10 @@ function RestSafetyFixture({ finalFooter = false, validation = false }) {
 }
 function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" displayTheme={workC && equipmentMode === 'deload' ? 'deload' : 'normal'} onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences key={record} owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" workoutMs={0} timerLabel="준비 중" deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} settings={cachedWorkoutSettings(bootstrap.settings) ?? bootstrap.settings} controller={c} definitions={bootstrap.exercises} manufacturers={manufacturers} history={history} equipmentApi={equipmentApi}/>} </AppShell>}
 
+const failedDeviceRead=async()=>{
+ window.feedback.deviceReads=(window.feedback.deviceReads??0)+1
+ throw new Error('검수용 기기 조회 실패')
+}
 function HandoffFixture() {
  const [fixture]=useState(()=>{
   const transport=handoffTransport({post:['timeout'],detail:['timeout']})
@@ -344,7 +350,7 @@ function HandoffFixture() {
  window.feedback.handoff={transport,state:controller.getSnapshot,editor:editor.getSnapshot}
  if(!state.detail||!state.deviceId) return null
  if(state.copySaved&&authorized()) return <LocalWorkoutScreen server={state.detail} settings={bootstrap.settings} definitions={bootstrap.exercises} editor={editor} authorized={authorized} authenticated/>
- return <WorkoutHandoff session={state.detail} saved={state.copySaved} busy={state.busy} onRefresh={()=>void controller.showDetail(state.detail.id)} onTakeover={controller.takeover}/>
+ return <WorkoutHandoff session={state.detail} saved={state.copySaved} busy={state.busy} readDevices={failedDeviceRead} onRefresh={()=>void controller.showDetail(state.detail.id)} onTakeover={controller.takeover}/>
 }
 const authInput = new URLSearchParams(location.search).get('input')
 const now = Date.now()

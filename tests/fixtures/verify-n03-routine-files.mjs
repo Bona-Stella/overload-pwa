@@ -41,7 +41,7 @@ async function login(d, address) {
   const { challengeId } = await d.responseForLast(auth + '/email-otp/request')
   await d.input('#auth-code', (await d.control('otp', { issuanceId: challengeId })).code)
   await d.click('인증하기')
-  await waitFor(() => d.evaluate('!!document.querySelector(".workout-online") && !document.querySelector("#root")?.inert'), 'authenticated workspace')
+  await d.passGuides()
 }
 async function file(d, path) {
   const { root: doc } = await d.send('DOM.getDocument')
@@ -74,7 +74,7 @@ try {
     setCount: 3, minReps: 6, maxReps: 10, initialWeightKg: '60' }
   const plan = { kind: 'TREADMILL', name: 'V22 PWA treadmill', targetSeconds: 603, targetDistanceKm: '1.000001',
     intensity: { mode: 'SPEED', value: '6.5' }, inclinePercent: '3.123456', resistance: null,
-    standardExerciseId: treadmillExerciseId, activityId: treadmillActivityId, heartRateBpm: { min: 100, max: 150 }, cadence: { min: 65, max: null } }
+    standardExerciseId: treadmillExerciseId, activityId: treadmillActivityId, cadence: { min: 65, max: null } }
   const cardio = { id: crypto.randomUUID(), plan }
   const mixed = await api(a, 'POST', root, 201, { id: crypto.randomUUID(), dataGeneration: generation, name: 'N03 웨이트·러닝', tag: 'MIXED', weightPlacements: [weight], cardioPlacements: [cardio] })
   await api(a, 'POST', root, 201, { id: crypto.randomUUID(), dataGeneration: generation, name: 'N03 보조 루틴',
@@ -123,7 +123,7 @@ try {
   assert.deepEqual(mixedFile.cardioPlacements[0].plan, plan)
   assert.equal(exported.equipmentMemos[0].text, 'N03 원본 메모')
   assert.match(exported.memoProof, /^[A-Za-z0-9_-]{43}$/)
-  await readyText(a, '다운로드를 요청했어요', exp)
+  await readyText(a, '다운로드 요청 완료', exp)
   assert.equal(a.proxy.routineFiles.filter(row => row.path.endsWith('/export') && row.status === 200).length, 1)
 
   const otherFile = join(fileDir, 'other.json')

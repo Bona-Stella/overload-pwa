@@ -2021,7 +2021,8 @@ async function openPreview() {
       assert.deepEqual(await snapshot(), month)
       assert.equal(await evaluate("historyReads.length"), 0)
       await waitFor(() => evaluate(`!!document.querySelector('${candidates} strong')`), 'search candidates')
-      const term = await evaluate(`document.querySelector('${candidates} strong').textContent`)
+      const allNames = await evaluate(`[...document.querySelectorAll('${candidates} strong')].map(node => node.textContent)`)
+      const term = allNames[0]
       await evaluate(`(() => {
         window.candidateNode = document.querySelector('${search} ul')
         window.candidateNames = candidateNode.innerText
@@ -2040,6 +2041,21 @@ async function openPreview() {
       await evaluate('candidateReads[0].resolve(); delete window.__reviewCandidateRead')
       await evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
       assert.ok(await evaluate(`!!document.querySelector('${search} [data-content-state="empty"]')`), 'late response is discarded')
+      const names = () => evaluate(`[...document.querySelectorAll('${candidates} strong')].map(node => node.textContent)`)
+      const more = `[...document.querySelectorAll('${search} button:enabled')].find(node => node.innerText.trim() === '후보 더 불러오기')`
+      const shared = [...new Set(allNames.join(''))].find(letter => letter.trim() && allNames.filter(name => name.includes(letter)).length > 1)
+      assert.ok(shared, 'the sample has a term with several candidates')
+      await evaluate(`window.__reviewCandidateRead = async query => { query.set('limit', '1') }`)
+      await typeText(shared)
+      await waitFor(() => evaluate('!!' + more), 'first candidate page')
+      const firstPage = await names()
+      assert.equal(firstPage.length, 1)
+      await evaluate(more + '.click()')
+      await waitFor(async () => (await names()).length > 1, 'next candidate page')
+      const twoPages = await names()
+      assert.deepEqual(twoPages.slice(0, 1), firstPage, 'the next page is added after the first')
+      assert.deepEqual(twoPages, allNames.filter(name => name.includes(shared)).slice(0, twoPages.length))
+      await evaluate('delete window.__reviewCandidateRead')
       await typeText(term)
       await waitFor(() => evaluate(`document.querySelector('${candidates}:enabled strong')?.textContent === ${JSON.stringify(term)}`), 'filtered candidate')
       await key('Tab', 'Tab', 9)

@@ -38,7 +38,7 @@ async function login(d, address) {
   const { code } = await d.control('otp', { issuanceId: challengeId })
   await d.input('#auth-code', code)
   await d.click('인증하기')
-  await waitFor(() => d.evaluate('!!document.querySelector(".workout-online") && !document.querySelector("#root")?.inert'), 'authenticated workspace')
+  await d.passGuides()
 }
 async function open(d = a) {
   if (!await d.evaluate('!!document.querySelector(\'section[aria-label="설정"]:not([hidden])\')')) await d.click('설정', 'nav')
@@ -81,7 +81,7 @@ async function fit(label, scope) {
 }
 const readLocal = () => a.evaluate(`(async () => {
   const req = request => new Promise((ok, fail) => { request.onsuccess = () => ok(request.result); request.onerror = () => fail(request.error) })
-  const db = await req(indexedDB.open('overload.workout.v1', 3)), memos = await req(indexedDB.open('overload.combination-memos.v1', 1))
+  const db = await req(indexedDB.open('overload.workout.v1')), memos = await req(indexedDB.open('overload.combination-memos.v1', 1))
   try {
     const tx = db.transaction(['meta', 'startAttempts', 'sessionCopies', 'localWorkouts'])
     const from = name => req(tx.objectStore(name).getAll())
@@ -96,7 +96,7 @@ async function seedLocal(scope, active, exerciseId) {
     const scope = ${JSON.stringify(scope)}, active = ${JSON.stringify(active)}, other = ${JSON.stringify(otherOwner)}, exerciseId = ${JSON.stringify(exerciseId)};
     const req = request => new Promise((ok, fail) => { request.onsuccess = () => ok(request.result); request.onerror = () => fail(request.error) })
     const finish = tx => new Promise((ok,fail) => { tx.oncomplete=ok; tx.onabort=()=>fail(tx.error) })
-    const db = await req(indexedDB.open('overload.workout.v1', 3))
+    const db = await req(indexedDB.open('overload.workout.v1'))
     const tx = db.transaction(['meta', 'startAttempts', 'sessionCopies', 'localWorkouts'], 'readwrite');
     const settled = finish(tx)
     const meta = tx.objectStore('meta');
@@ -176,6 +176,7 @@ try {
   const gate = Promise.withResolvers()
   a.proxy.fault.beforeWorkoutReset = () => gate.promise
   await a.click('전체 운동 데이터 초기화', resetPage)
+  await text(a, '전체 운동 데이터를 초기화할까요?', dialog)
   const geometry = () => a.evaluate(`[...document.querySelectorAll('dialog[open] button')].map(b => {
     const { x, y, width, height } = b.getBoundingClientRect(); return [x, y, width, height]
   })`)
@@ -184,7 +185,7 @@ try {
   await waitFor(()=>a.proxy.workoutResets.length===2,'held reset')
   try {
     await waitFor(() => a.evaluate('!!document.querySelector("dialog[open] [data-button-spinner]")'), 'only the pending confirmation shows progress')
-    assert(await a.evaluate(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='초기화').disabled`))
+    assert(await a.evaluate(`document.querySelector('dialog[open] [data-button-spinner]').closest('button').disabled`))
     assert.deepEqual(await geometry(), beforePending)
     assert.deepEqual(await readLocal(), before)
     await a.evaluate(`(() => {
@@ -234,7 +235,7 @@ try {
 
   const pageStarted = await a.evaluate('performance.timeOrigin')
   await a.send('Page.reload')
-  await waitFor(() => a.evaluate(`performance.timeOrigin !== ${pageStarted} && !!document.querySelector(".workout-online")`), 'reload with an active new-generation workout')
+  await waitFor(() => a.evaluate(`performance.timeOrigin !== ${pageStarted} && !!document.querySelector('[aria-label="홈"]')`), 'reload with an active new-generation workout')
   if (await a.evaluate(`!!document.querySelector('section[aria-label="설정"]:not([hidden])')`)) await a.click('홈','nav')
   await waitFor(() => a.evaluate(`(() => {
     if ([...document.querySelectorAll('[data-workout-frame]')].some(frame => frame.getClientRects().length)) return true;
@@ -243,12 +244,12 @@ try {
     return false;
   })()`), 'editor in the original tab').catch(async failure => { throw Error(failure.message + '\n' + await a.text()) })
   const originalTab = await a.openSecondTab()
-  await waitFor(() => a.evaluate('!!document.querySelector(".workout-online")'), 'same-profile tab ready')
+  await waitFor(() => a.evaluate(`!!document.querySelector('[aria-label="홈"]')`), 'same-profile tab ready')
   await open()
   await a.click('전체 운동 데이터 초기화',resetPage)
   await text(a,'전체 운동 데이터를 초기화할까요?',dialog)
   a.proxy.fault.beforeWorkoutReset = () => {
-    a.proxy.fault.blockSettingsRead = true
+    a.proxy.fault.blockScopeRead = true
     return undefined
   }
   a.proxy.fault.dropWorkoutReset = true
@@ -257,9 +258,9 @@ try {
   const attempts = a.proxy.workoutResets.length
   assert(a.proxy.workoutResets.at(-1).failure==='AFTER_BACKEND_200')
   assert((await readLocal()).settings.includes('overload.workout-settings.v1:'+userId+':1'))
-  a.proxy.fault.blockSettingsRead = false
+  a.proxy.fault.blockScopeRead = false
   await a.click('현재 운동 데이터 다시 확인',resetPage)
-  await text(a,'이번 요청의 응답은 확인하지 못했어요.',resetPage)
+  await text(a,'이번 요청의 응답은 받지 못했지만',resetPage)
   assert.equal(a.proxy.workoutResets.length,attempts)
   assert.equal((await call(a,'GET',workoutSettings,200)).dataGeneration,'2')
   await a.closeTabAndSelect(originalTab)
@@ -276,16 +277,23 @@ try {
   await login(b, 'n04-other-' + crypto.randomUUID() + '@example.invalid')
   const foreign = await call(b, 'GET', workoutSettings, 200)
   assert.notEqual(foreign.userId, userId)
-  const cookies = await b.send('Network.getCookies', { urls: ['http://127.0.0.1:' + (Number(port) + 1)] })
-  for (const cookie of cookies.cookies) {
-    await a.send('Network.setCookie', { name: cookie.name, value: cookie.value, url: 'http://127.0.0.1:' + port,
-      path: cookie.path, httpOnly: cookie.httpOnly, secure: cookie.secure, sameSite: cookie.sameSite })
+  const origins = [Number(port), Number(port) + 1].map(value => 'http://127.0.0.1:' + value)
+  const readCookies = async (driver, url) => (await driver.send('Network.getCookies', { urls: [url] })).cookies
+  const useCookies = async cookies => {
+    for (const { name, value, path, httpOnly, secure, sameSite } of cookies)
+      await a.send('Network.setCookie', { name, value, url: origins[0], path, httpOnly, secure, sameSite })
   }
+  const ownCookies = await readCookies(a, origins[0])
+  await useCookies(await readCookies(b, origins[1]))
   const markers = a.requests.length, sends = a.proxy.workoutResets.length
   await a.click('초기화', dialog)
   await waitFor(() => a.requests.slice(markers).some(r=>r.path===auth+'/session' && r.status===200), 'different account checked before POST')
   assert.equal(a.proxy.workoutResets.length,sends)
   assert.equal((await call(b,'GET',workoutSettings,200)).dataGeneration,'0')
+  // The first browser gets its own session back, so it can sign out normally at the end.
+  await useCookies(ownCookies)
+  await a.evaluate("history.replaceState(null, '', '/'); location.reload()")
+  await waitFor(() => a.evaluate(`!!document.querySelector('[aria-label="홈"]')`).catch(() => false), 'original account restored')
 
   await b.control('expire-email-proof', {})
   await open(b)
@@ -296,12 +304,16 @@ try {
   const { code } = await b.control('otp', { issuanceId: challengeId })
   await b.input('#account-code', code === '000000' ? '000001' : '000000')
   await b.click('확인')
-  await waitFor(() => b.evaluate('!!document.querySelector("#auth-feedback[role=alert]")'), 'invalid code is reported')
+  await text(b, '코드가 맞지 않거나 만료됐어요', 'section[aria-label="계정 설정"]')
   assert.equal((await b.responseForLast(auth+'/reauth/email/verify')).code, 'OTP_INVALID')
   assert.equal(b.proxy.workoutResets.length,0)
   await b.click('초기화 화면으로')
   await text(b, '삭제되는 데이터', resetPage)
   console.log('N-04B mobile UI, proof, rollback boundary, cleanup, new state, and lost response passed')
+} catch (error) {
+  // Closing the browsers can fail too and would hide this one.
+  console.error(error)
+  throw error
 } finally {
   if (b) await b.close()
   await a.close()
