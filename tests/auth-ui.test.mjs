@@ -208,11 +208,11 @@ test('login device labels require the local UUID while workout ownership follows
   assert.match(afterHandoff, /현재 기기를 확인할 수 없어요.*이 기기에서 운동 중이에요/s)
   assert.doesNotMatch(afterHandoff, /aria-label="현재 로그인한 기기"|보기만 할 수 있어요|다른 기기 모두 로그아웃/)
 })
-test('review documents show v1.0, the planned date and the current processing policies', async () => {
+test('review documents show v1.0, when they take effect and the current processing policies', async () => {
   const { LegalScreen } = await import('../src/features/auth/LegalScreen.tsx')
   for (const document of ['terms', 'privacy']) {
     const html = renderToStaticMarkup(React.createElement(LegalScreen, { document, onBack: () => {} }))
-    assert.match(html, /버전 1\.0 · 시행 예정일 2026\.12\.20/)
+    assert.match(html, /버전 1\.0 · 서비스 공개일부터 시행/)
     assert.match(html, /김상규/)
     assert.match(html, /bona\.stella\.91@gmail\.com/)
     assert.match(html, /공개 전 검수용/)
@@ -223,7 +223,7 @@ test('review documents show v1.0, the planned date and the current processing po
       assert.doesNotMatch(html, /<code>profile<\/code>|WORK 20 확인 예정/)
     }
   }
-  assert.match(login(initial), /만 14세 이상.*무료 공개 테스트베드.*데이터가 초기화/s)
+  assert.match(login(initial), /만 14세 이상.*무료 공개 테스트베드.*데이터가 초기화되거나 서비스가 종료될 수/s)
   assert.match(login(initial), /계속하기를 선택하면.*동의하게 돼요/s)
 })
 

@@ -89,7 +89,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
           : '로그인에 사용할 이메일을 입력해 주세요. 이미 가입한 주소라면 인증 후 그 계정에 Google을 연결해요.'}</p>
         {signup.link && <p className={styles.address}>{signup.maskedEmail}</p>}
       </div> : <>
-        <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드예요. 운영 중 데이터가 초기화될 수 있어요.</p>
+        <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드예요. 운영 중 데이터가 초기화되거나 서비스가 종료될 수 있어요.</p>
         <Button className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
           <img src={googleG} width="18" height="18" alt="" />
           {state.pending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}

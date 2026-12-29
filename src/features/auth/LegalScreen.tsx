@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { DotList } from '../../components/common-ui/DotList.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
-import { legalEffectiveDate, signupDocuments, type LegalDocument } from './legal-document.ts'
+import { legalEffective, signupDocuments, type LegalDocument } from './legal-document.ts'
 import terms from '../../../docs/product/legal/OVERLOAD-TERMS-v1.0.md?raw'
 import privacy from '../../../docs/product/legal/OVERLOAD-PRIVACY-v1.0.md?raw'
 import styles from './LegalScreen.module.css'
@@ -27,7 +27,7 @@ export function LegalScreen({ document, onBack, example, backLabel = "로그인�
         <p>{section.text}</p>
       </section>)}
     </> : <>
-      <p className={styles.meta}>버전 {document === "terms" ? signupDocuments.termsVersion : signupDocuments.privacyNoticeVersion} · 시행 예정일 {legalEffectiveDate}</p>
+      <p className={styles.meta}>버전 {document === "terms" ? signupDocuments.termsVersion : signupDocuments.privacyNoticeVersion} · {legalEffective}</p>
       <LegalBody source={document === "terms" ? terms : privacy} />
     </>}
   </article>
