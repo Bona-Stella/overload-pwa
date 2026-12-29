@@ -108,13 +108,14 @@ async function openPresetReview(entry) {
         const transform = rotation && getComputedStyle(rotation.querySelector('svg')).transform
         const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : null
         const edit = [...document.querySelectorAll('button')].find(node=>node.getClientRects().length&&node.textContent.trim()==='주간 일정 편집')
+        const create = [...document.querySelectorAll('button')].find(node=>node.getClientRects().length&&node.textContent.includes('새 루틴'))
         const fixed = [visible('[data-general-list] > header'),visible('[aria-label="루틴 주간 일정"]'), edit, visible('[aria-label="주간 일정 프리셋"]'), visible('[data-dropdown-label="저장된 루틴 필터"]')]
           .map(node=>node && [node.getBoundingClientRect().x,node.getBoundingClientRect().y,node.getBoundingClientRect().width])
         const animations = document.getAnimations().filter(a=>a.id.startsWith('preset-') || a.id==='screen-arrival' || a.animationName?.includes('preset-'))
           .map(a=>({name:a.id || a.animationName,time:a.currentTime,duration:a.effect.getTiming().duration,easing:a.effect.getTiming().easing,
             keyframes:a.effect.getKeyframes().map(k=>({offset:k.computedOffset,transform:k.transform,opacity:k.opacity})),
             opacity:getComputedStyle(a.effect.target).opacity,transform:getComputedStyle(a.effect.target).transform}))
-        window.motionFrames.push({time,selected:selected?.textContent,numberTransition:selected&&getComputedStyle(selected).transitionDuration,status:status?.textContent,rotation:rotation?.getAttribute('aria-pressed'),
+        window.motionFrames.push({time,create:create&&[create.disabled,getComputedStyle(create).opacity],selected:selected?.textContent,numberTransition:selected&&getComputedStyle(selected).transitionDuration,status:status?.textContent,rotation:rotation?.getAttribute('aria-pressed'),
           angle:matrix ? (Math.atan2(matrix.b,matrix.a)*180/Math.PI+360)%360 : 0,fixed,animations,
           dialog:!!dialog,assign:css && {disabled:assign.disabled,background:css.backgroundColor,color:css.color,opacity:css.opacity,filter:css.filter},
           scene:visible('form[aria-label="주간 일정 편집"]')?'assignment':visible('form[aria-label="루틴 생성"]')?'creation':visible('[aria-label="루틴 주간 일정"]')?'list':'other'})
@@ -340,6 +341,11 @@ async function openPresetReview(entry) {
       const added = await motionTrace('preset-add', () => click('빈 프리셋 추가','ariaLabel'), () => selected(4))
       assert.ok(motion(added,'preset-view-exit').length>0 && motion(added,'preset-view-enter').length>0)
       assert.equal(added.at(-1).selected, '4')
+      // Blocked management keeps "새 루틴" dimmed on every frame of the slide.
+      await set(scenario, 'active'); await preset(1); await evaluate(pageSettled)
+      const blocked = await motionTrace('preset-blocked', () => number(2), () => selected(2))
+      assert.ok(motion(blocked,'preset-view-exit').length>0)
+      assert.deepEqual([...new Set(blocked.map(f=>JSON.stringify(f.create)))], [JSON.stringify([true,'0.42'])])
       assert.deepEqual(errors,[])
       return
     }

@@ -182,7 +182,7 @@ function ProcessSession({ editor, data, reset, screen, setScreen }: {
         authorized={() => true} onChanged={async () => {}} />}
     />}
     {!finished && (state.workout ? <LocalWorkoutView settings={{ ...reviewSettings, userId: editor.server.userId, dataGeneration: editor.server.dataGeneration, rest }} state={state} controller={editor.controller} definitions={exercises}
-      visible={focused} createSetId={newId} onHome={back} /> : <p role="status">{state.issue ?? '운동 검토 준비 중…'}</p>)}
+      visible={focused} createSetId={newId} onHome={back} onSettings={() => {}} /> : <p role="status">{state.issue ?? '운동 검토 준비 중…'}</p>)}
   </AppShell>
 }
 function WorkoutProcessPreview({ plan, withRecommendation }: { plan: ProcessPlan; withRecommendation: boolean }) {

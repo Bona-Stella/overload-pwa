@@ -184,6 +184,20 @@ export async function verifyWorkoutClockDisplay({ origin, send, evaluate, wait, 
     const { data } = await send('Page.captureScreenshot', { format: 'png' })
     await writeFile(resolve(directory, 'e01-' + name + '.png'), Buffer.from(data, 'base64'))
   }
+  // Two links meet at the middle of the screen; the second of three sits there.
+  const exitLinks = async (width, labels) => {
+    await resize(width)
+    const read = () => evaluate(`(() => {
+      const links = [...[...document.querySelectorAll('${frame} button')].find(button => button.textContent === '운동 취소').parentElement.children];
+      const boxes = links.map(link => link.getBoundingClientRect());
+      return { labels: links.map(link => link.textContent), middle: boxes.length === 2 ? boxes[1].left : boxes[1].left + boxes[1].width / 2, screen: innerWidth / 2,
+        fits: boxes[0].left >= 0 && boxes.at(-1).right <= innerWidth, heights: boxes.every(box => box.height >= 44) };
+    })()`)
+    // The screen may still be sliding in, so read until it rests.
+    await wait(async () => { const row = await read(); return Math.abs(row.middle - row.screen) < 0.1 }, `centred links ${labels.join(' | ')} at ${width}`)
+    const row = await read()
+    assert.deepEqual([row.labels, row.fits, row.heights], [labels, true, true])
+  }
   const start = async sample => {
     const url = origin + '/rest-audio-preview?process=1&clock=' + sample
     await send('Page.navigate', { url })
@@ -205,8 +219,10 @@ export async function verifyWorkoutClockDisplay({ origin, send, evaluate, wait, 
   await expectTime(0, 0, false, 0, '운동 상태', '준비 중')
   await step(6)
   await expectTime(6, 0, false, 0, '운동 상태', '준비 중')
+  for (const width of [...widths, 393]) await exitLinks(width, ['설정', '운동 취소'])
   await action('준비운동 완료')
   await expectTime(6, 0, false, 1, '이동 시간', 0)
+  for (const width of [...widths, 393]) await exitLinks(width, ['설정', '운동 취소', '운동 종료'])
   await step(4)
   await expectTime(10, 0, false, 1, '이동 시간', 4)
   const before = new Map()

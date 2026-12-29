@@ -416,7 +416,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     {protection === 'ACTIVE' && !focused && !planPreset && <DeloadReadOnlyNotice />}
     {protection === 'COMPLETED' && <StatusNotice>디로딩 완료 당일에는 일반 운동을 시작할 수 없어요.</StatusNotice>}
       <div ref={routineListRoot} hidden={focused || !!planPreset}>
-        <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy || presetMotion.selecting} managementBlocked={managementBlocked} managementPending={managementPending || presetMotion.selecting} openingRoutineId={openingRoutineId} presetSelecting={presetMotion.selecting}
+        <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy || presetMotion.selecting} managementBlocked={managementBlocked} managementPending={managementPending} openingRoutineId={openingRoutineId} presetSelecting={presetMotion.selecting}
           bulkDelete={bulkMode && scope && !publicDemo ? {
             ...bulkMode, available: !managementReadOnly, pending: managementPending || !!deletingRoutine,
             revision: JSON.stringify([viewed?.id, viewed?.version, swapDates[0]]),

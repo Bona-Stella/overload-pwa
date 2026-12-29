@@ -88,6 +88,8 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     .map(r => ({ id: r.id, expectedVersion: r.version }))
   const live = useRef<{ revision: string; submit: NonNullable<typeof bulkDelete>['submit'] } | null>(null)
   const [confirm, dialog] = useConfirmation()
+  // Sliding to another schedule keeps the button as it is: normal when usable, dimmed when blocked.
+  const newPending = managementPending || !!presetSelecting && !managementBlocked
   const bulkPending = !!bulkDelete?.available && (busy || !!openingRoutineId || !!bulkDelete.pending)
   const bulkReady = !!bulkDelete?.available && !bulkPending
   useLayoutEffect(() => {
@@ -132,7 +134,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
       <div className={styles.eyebrow}>YOUR TRAINING PLAN</div>
       <div className={styles.title}>
         <div><h2>{temporary ? '디로딩 루틴' : '나의 루틴'}</h2>{!temporary && <p className="muted small">다음 운동을 위한 준비. 나에게 맞는 순서로.</p>}</div>
-        {onNew && <Button type="button" disabled={(busy || managementBlocked) && !managementPending} pending={managementPending} onClick={event => onNew(event.currentTarget)}><AddLabel>새 루틴</AddLabel></Button>}
+        {onNew && <Button type="button" disabled={(busy || managementBlocked) && !newPending} pending={newPending} onClick={event => onNew(event.currentTarget)}><AddLabel>새 루틴</AddLabel></Button>}
       </div>
     </header>)}
     <Card className={styles.weekSection} aria-label="루틴 주간 일정" aria-busy={scheduleLoading || undefined}>

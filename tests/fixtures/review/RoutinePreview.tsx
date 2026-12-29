@@ -269,7 +269,7 @@ function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour
     tour.explore()
   }
   const routineList = <div ref={listRoot} hidden={!!editor}>
-        <RoutineCards summaries={routines.map(routineSummary)} busy={busy || presetMotion.selecting} managementBlocked={protectedView} managementPending={presetMotion.selecting} presetSelecting={presetMotion.selecting}
+        <RoutineCards summaries={routines.map(routineSummary)} busy={busy || presetMotion.selecting} managementBlocked={protectedView} presetSelecting={presetMotion.selecting}
           week={{ assignments: viewed.assignments, version: viewed.version }}
           presetHeader={viewToggle => <PresetHeader schedule={schedule} viewed={viewed} busy={busy || presetMotion.selecting} visible={!editor} readOnly={protectedView} viewToggle={viewToggle}
             onPlan={() => { navigateTabRoot('review-tab','history',{'routine-plan:review':viewed.id}); window.scrollTo(0,0) }}
