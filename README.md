@@ -52,7 +52,7 @@ React와 TypeScript를 기반으로 개발하며, **PWA(Progressive Web App)** �
 
 `npm run build`가 `dist/manifest.webmanifest`, 아이콘, 빌드 파일 목록·SHA-256을 포함한 `dist/sw.js`를 생성합니다. 개발 서버에는 Service Worker를 등록하지 않습니다. 루트 경로(`/`)의 HTTPS 정적 배포가 필요합니다(검증용 loopback HTTP는 브라우저가 secure context로 취급). `/`, `/account`, `/terms`, `/privacy`를 앱 진입 HTML로 연결하고 `/api`·OAuth/인증 복귀 경로는 실제 Backend/인증 라우팅을 유지하세요. Service Worker의 오프라인 탐색 지원은 `/`와 `/account`에 적용됩니다. `/sw.js`는 JavaScript MIME·재검증 가능한 캐시 정책으로 제공해야 합니다. 해시가 있는 자산과 index를 같은 릴리스로 배포하고, 열려 있는 이전 앱을 위해 이전 자산도 유지하세요. 사용자별 HTML 주입이나 파일 변환으로 원래 빌드 바이트가 바뀌면 오프라인 준비가 실패하도록 설계했습니다.
 
-앱 버전을 표시하는 배포 빌드는 `VITE_OVERLOAD_RELEASE_VERSION`에 확정된 출시 번호를 지정하고 산출물의 `/release.json`을 앱 파일과 함께 제공합니다. [버전 확인과 업데이트](docs/engineering/frontend.md#115-pwa-업데이트)
+앱 버전은 `package.json`의 `version`입니다. 빌드가 이 번호를 앱과 `dist/release.json`에 넣으므로 두 파일을 같은 빌드에서 함께 배포합니다. [버전 확인과 업데이트](docs/engineering/frontend.md#115-pwa-업데이트)
 
 새 버전은 운동·입력·저장을 확인한 뒤 적용합니다. API·인증 응답과 외부 MP4 시연은 Service Worker 캐시에서 제외합니다. [업데이트 동작](docs/engineering/pwa-updates.md)
 
@@ -188,6 +188,7 @@ Overload는 **모바일 퍼스트(Mobile First)** 방식을 기반으로 설계�
 |:---|:---|
 | `overload-pwa` | React PWA 프론트엔드 저장소 (npm 패키지명: `overload-app`) |
 | `overload-server` | Spring Boot 기반 REST API 서버 |
+| `overload-admin` | 관리자 화면. 서버의 관리자 API만 쓰며 버전과 배포가 따로다 |
 
 ---
 
@@ -274,7 +275,7 @@ cd overload-pwa
 npm ci
 ```
 
-위 설치 명령은 새로 Clone한 환경을 위한 것입니다. 구조 이동 시에는 기존 `node_modules/`를 재사용하며 재설치하지 않습니다.
+처음 받았거나 `package-lock.json`이 바뀌었을 때 실행합니다.
 
 ### Run Development Server
 
@@ -289,8 +290,6 @@ http://localhost:3000
 ```
 
 개발 서버는 `host: true`로 LAN 접속을 허용하며, 같은 네트워크의 iPhone에서는 `http://<PC의 LAN IP>:3000`으로 접속합니다. 네트워크·방화벽에서 해당 접속을 허용해야 합니다. `port: 3000`, `strictPort: true`이므로 3000번 포트가 사용 중이면 실행에 실패합니다. iPhone에서도 API 요청은 같은 Origin의 `/api`를 사용하며, 기존 Vite 프록시가 PC의 `http://127.0.0.1:8080`으로 전달합니다.
-
-<a id="로컬-4173-pwa-검수"></a>
 
 ### 공통 4175 PWA 검수
 
