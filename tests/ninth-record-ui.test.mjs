@@ -10,6 +10,7 @@ import ts from 'typescript'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {session,SESSION_EXERCISE as E,OTHER,missingTiming} from './fixtures/workout-online-data.mjs'
+import {replacedDefinitions,replacedIds,replacedRecord} from './fixtures/review/replaced-record.ts'
 import {recordSummary,recordKg} from '../src/features/workout-online/record-summary.ts'
 import {achievementReasons,achievementDisplay} from '../src/features/statistics/display-achievement.ts'
 import {summaryData} from '../src/features/workout-online/summary-data.ts'
@@ -124,6 +125,41 @@ test('detail uses three columns, actual six values and frozen approvals without 
  assert.match(reduced,/>24kg</);assert.match(reduced,/data-approval-direction="decrease"><strong>20kg/);assert.match(reduced,/감량 완료/)
  const pending=render(WeightReview,{weights:[{id:E,name:'운동',results:[],review:{...review,approval:undefined}}],readOnly:true})
  assert.match(pending,/30kg/);assert.match(pending,/미승인/);assert.doesNotMatch(pending,/증량 완료|감량 완료/)
+})
+test('a record lists replaced exercises once, in the order they were performed',()=>{
+ const s=replacedRecord(mixedRecord()),ids=replacedIds,definitions=replacedDefinitions,before=structuredClone(s),data=summaryData(s,definitions)
+ assert.deepEqual(data.weights.map(w=>w.name),['사이드 레터럴 레이즈','트라이셉스 오버헤드 익스텐션','딥스','머신 숄더 프레스'])
+ assert.deepEqual(data.weights.map(w=>w.replacement),[{from:'머신 레터럴 레이즈',credited:true},undefined,{from:'펙 덱 플라이',credited:false},undefined])
+ const html=render(WorkoutSummary,{...data,manufacturers:[],onBack(){}}),rows=html.split('class="recordItem"').slice(1)
+ const [side,triceps,dips,press]=rows
+ assert.match(side,/3\/4세트 · 총 360kg.*data-kind="replacement">대체 운동<\/span>.*머신 레터럴 레이즈에서 변경.*>12–20회 × 4세트<.*계획 세트 미수행/)
+ assert.match(triceps,/기준 [\d.]+kg · 12–20회 × 2세트/);assert.doesNotMatch(triceps,/대체|변경|미수행/)
+ assert.match(dips,/펙 덱 플라이에서 변경.*대체 인정 안 됨/);assert.doesNotMatch(dips,/대체 운동|미수행/)
+ assert.match(press,/<b>0\/2세트<\/b>.*오늘 제외/);assert.doesNotMatch(press.split('</section>')[0],/완료한 세트 없음|미수행|총 0kg/)
+ assert.match(side,/<small>덤벨<\/small>/);assert.doesNotMatch(html,/제조사 미지정|기준 미지정|세트 목표 미달/)
+ assert.deepEqual(s,before)
+
+ // Before the first set the server still names the planned exercise.
+ s.snapshot.state.performedSets=s.snapshot.state.performedSets.filter(set=>set.sessionExerciseId!==ids.side)
+ s.achievementDetails[0]={...s.achievementDetails[0],sessionExerciseId:ids.raise,reasonCodes:['SETS_NOT_PERFORMED']}
+ const none=summaryData(s,definitions),last=none.weights.find(w=>w.id===ids.side)
+ assert.deepEqual([last.replacement.credited,none.achievementReasons[ids.side]],[false,['계획 세트 미수행']])
+ assert.deepEqual(none.weights.map(w=>w.name).slice(0,2),['트라이셉스 오버헤드 익스텐션','딥스'])
+
+ // A deload is not judged, so the change stays visible without a tag or a warning mark.
+ const deload=render(WorkoutSummary,{...data,deload:true,manufacturers:[],onBack(){}})
+ assert.match(deload,/머신 레터럴 레이즈에서 변경/);assert.match(deload,/오늘 제외/);assert.doesNotMatch(deload,/대체 운동|대체 인정|계획 세트 미수행/)
+})
+test('cardio follows the order of completion and an excluded cardio is named once',()=>{
+ const s=mixedRecord(),state=s.snapshot.state,[planned]=s.initialPlan.cardioActivities,[record]=state.cardioResults
+ const activity=(sessionActivityId,name)=>({...planned,sessionActivityId,plan:{...planned.plan,name}})
+ s.initialPlan.cardioActivities=[activity('a','걷기'),activity('b','러닝'),activity('c','사이클')]
+ state.appliedPlan.cardioActivities=s.initialPlan.cardioActivities.slice(0,2).map(({sessionActivityId,plan})=>({sessionActivityId,plan}))
+ state.cardioResults=[{...record,id:'ra',sessionActivityId:'a',occurredAt:'2026-10-31T13:10:00Z'},{...record,id:'rb',sessionActivityId:'b',occurredAt:'2026-10-31T12:55:00Z'}]
+ s.achievementDetails=[{sessionExerciseId:'c',initialSlotId:'c',kind:'CARDIO',status:'BELOW',reasonCodes:['CARDIO_NOT_PERFORMED']}]
+ const data=summaryData(s),html=render(WorkoutSummary,{...data,manufacturers:[],onBack(){}})
+ assert.deepEqual(data.cardio.map(c=>c.plan.name),['러닝','걷기','사이클'])
+ assert.match(html,/사이클.*오늘 제외/);assert.doesNotMatch(html,/계획 종목 미수행|수행 기록 없음/)
 })
 test('immediate summary uses the original set count and shows only saved cardio measurements',()=>{
  const s=mixedRecord(),state=s.snapshot.state

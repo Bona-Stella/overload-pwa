@@ -143,7 +143,7 @@ export function WorkoutReview({ session, onChange, onHome, onSettings, onEnd, hi
     if (items.length < 2 || weight && doneCount(weight) || activity && (activity.phase === 'running' || activity.result)) return
     const nextWeights = weights.filter(w => w.id !== currentId)
     const nextCardio = cardio.filter(c => c.id !== currentId)
-    const fallback = items[index - 1] ?? items[index + 1]
+    const fallback = items[index + 1] ?? items[index - 1]
     onChange({ ...session, weights: nextWeights, cardio: nextCardio, currentId: fallback.id })
     setEditing(false); setIssue(''); close(); window.scrollTo(0, 0)
   }
@@ -316,7 +316,8 @@ export function WorkoutReview({ session, onChange, onHome, onSettings, onEnd, hi
       weights={weights.map(w => ({ ...w, status: `${doneCount(w)}/${w.sets.length}세트 완료` }))}
       cardio={cardio.map(c => ({ id: c.id, name: c.plan.name, status: c.phase === 'completed' ? '완료' : '미완료' }))}
       current={currentId} onClose={close} onSelect={go} onApply={order => {
-        onChange({ ...session,
+        const follows = weight ? doneCount(weight) > 0 : activity!.phase !== 'ready'
+        onChange({ ...session, currentId: follows ? currentId : [...order.weights, ...order.cardio][index],
           weights: order.weights.map(id => weights.find(w => w.id === id)!),
           cardio: order.cardio.map(id => cardio.find(c => c.id === id)!),
         })

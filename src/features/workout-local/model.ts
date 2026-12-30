@@ -325,14 +325,27 @@ export function replaceCardio(workout: LocalWorkout, id: string, plan: CardioPla
 }
 export function removeExercise(workout: LocalWorkout, id: string) {
   if (workout.snapshot.performedSets.some(x => x.sessionExerciseId === id) || workout.snapshot.cardioResults.some(x => x.sessionActivityId === id)) throw new WorkoutActionError('완료 기록을 먼저 취소해 주세요.')
-  const p = workout.snapshot.appliedPlan
+  const p = workout.snapshot.appliedPlan, position = exerciseOrder(workout.snapshot).indexOf(id)
   if (p.weightExercises.length + p.cardioActivities.length <= 1) throw new WorkoutActionError('현재 계획에는 한 종목 이상이 필요해요.')
   if (workout.timers[id]?.runningSince) throw new WorkoutActionError('유산소 타이머를 먼저 정지해 주세요.')
   p.weightExercises = p.weightExercises.filter(x => x.sessionExerciseId !== id); p.cardioActivities = p.cardioActivities.filter(x => x.sessionActivityId !== id)
   delete workout.rests[id]
   if (workout.startedWeights) delete workout.startedWeights[id]
   if (workout.preparationFrom) delete workout.preparationFrom[id]
-  workout.currentExerciseId = p.weightExercises[0]?.sessionExerciseId ?? p.cardioActivities[0]?.sessionActivityId ?? ''
+  // The next exercise takes over the number. Without one, the exercise before it is shown.
+  if (workout.currentExerciseId === id) {
+    const order = exerciseOrder(workout.snapshot)
+    workout.currentExerciseId = order[Math.min(position, order.length - 1)]
+  }
+}
+/** Stays on the open number, but never leaves an exercise that has a completed set or a cardio measurement. */
+export function reorderExercises(workout: LocalWorkout, order: { weights: string[]; cardio: string[] }) {
+  const { snapshot, currentExerciseId: current } = workout, plan = snapshot.appliedPlan
+  const position = exerciseOrder(snapshot).indexOf(current)
+  plan.weightExercises = order.weights.map(id => plan.weightExercises.find(e => e.sessionExerciseId === id)!)
+  plan.cardioActivities = order.cardio.map(id => plan.cardioActivities.find(e => e.sessionActivityId === id)!)
+  if (workout.timers[current]?.startedAt || snapshot.performedSets.some(set => set.sessionExerciseId === current)) return
+  workout.currentExerciseId = exerciseOrder(snapshot)[position]
 }
 export function elapsed(timer: CardioTimer, now: number) {
   const delta = timer.runningSince ? now - Date.parse(timer.runningSince) : 0

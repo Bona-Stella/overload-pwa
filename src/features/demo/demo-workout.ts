@@ -83,9 +83,11 @@ export function trialSummary(result: Session, definitions: StandardExercise[]) {
   const plan = result.snapshot.state.appliedPlan
   const plannedSets = plan.weightExercises.reduce((count, { setCount }) => count + setCount, 0)
   return { ...data, plannedSets, recordFacts: { ...data.recordFacts, plannedSets },
-    weights: plan.weightExercises.map(target => ({ ...data.weights.find(({ id }) => id === target.sessionExerciseId)!,
-      planned: target.setCount, goal: weightGoal(target) })),
-    cardio: plan.cardioActivities.map(({ sessionActivityId }) => data.cardio.find(({ id }) => id === sessionActivityId)!) }
+    weights: data.weights.flatMap(weight => {
+      const target = plan.weightExercises.find(({ sessionExerciseId }) => sessionExerciseId === weight.id)
+      return target ? [{ ...weight, planned: target.setCount, goal: weightGoal(target) }] : []
+    }),
+    cardio: data.cardio.filter(item => !item.excluded) }
 }
 
 /** Exercises that were added during the trial are not part of the sample routine. */

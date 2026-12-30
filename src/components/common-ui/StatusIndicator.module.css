@@ -19,7 +19,7 @@
   color: color-mix(in srgb, var(--status-done) 82%, var(--text-primary));
   background: transparent;
 }
-.tag[data-kind='activity'] {
+.tag:is([data-kind='activity'], [data-kind='replacement']) {
   background: color-mix(in srgb, var(--accent) 22%, var(--surface-card));
   color: color-mix(in srgb, var(--accent) 65%, var(--text-primary));
 }
@@ -31,18 +31,16 @@
   background: var(--surface-danger);
   color: var(--status-danger-text);
 }
-.tag[data-kind='warning'] {
+.tag:is([data-kind='warning'], [data-kind='corrected']) {
   background: var(--surface-warning);
   color: var(--status-warning);
 }
-.tag[data-kind='corrected'] {
+.tag:is([data-kind='corrected'], [data-kind='replacement']) {
   flex: none;
   min-height: 0;
   padding: 0 4px;
   border: 0;
   border-radius: 4px;
-  color: var(--status-warning);
-  background: var(--surface-warning);
   font-size: inherit;
   line-height: inherit;
   white-space: nowrap;

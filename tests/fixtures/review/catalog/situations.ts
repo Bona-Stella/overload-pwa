@@ -199,6 +199,7 @@ export const categories: Category[] = [
     ] },
     { title: '기록 상세·정정·삭제', situations: [
       at('record-detail', '기록 상세', page('correction'), '운동 기록'),
+      at('record-replaced', '교체·제외한 종목', page('replaced'), '대체 운동'),
       at('record-menu', '기록 메뉴', page('correction'), '기록 전체 삭제', tap('button[aria-haspopup="menu"]')),
       at('record-history-failed', '변경 이력 조회 실패', page('history-error'), '못했어요'),
       at('record-delete', '삭제 확인', page('delete'), '취소', tap('button[aria-haspopup="menu"]'), press('기록 전체 삭제', 'body')),

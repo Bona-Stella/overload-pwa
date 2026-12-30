@@ -155,7 +155,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
       {plateWeight !== null && <div className={`${styles.workingValues} ${styles.plateSide}`}>
         <strong><span style={weightWidth(plateWeight)}>{plateWeight}</span><small>kg</small></strong>
       </div>}
-      <div className={styles.equipment} aria-label="현재 장비"><span>{manufacturer?.name ?? '제조사 미지정'}</span><span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
+      <div className={styles.equipment} aria-label="현재 장비">{manufacturer && <span>{manufacturer.name}</span>}<span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
     </Card>
     {preparing ? [memo, training] : [training, memo]}
     <WorkoutExit {...exit} onEnd={onEnd} preview={preview} data-workout-start-layout />

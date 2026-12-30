@@ -119,7 +119,7 @@ test('a trial result counts by the plan at the finish', async t => {
   const added = await trialOf(t, [oneSet])
   await added.act(w => { addWeight(w, OTHER, '덤벨프레스'); updateTargets(w, w.currentExerciseId, 2, 6, 10) })
   await added.act(lift, 10)
-  assert.deepEqual(summary(await added.finish()), { weights: [['벤치프레스', 0, 1], ['덤벨프레스', 1, 2]], cardio: [], sets: [1, 3, 3] })
+  assert.deepEqual(summary(await added.finish()), { weights: [['덤벨프레스', 1, 2], ['벤치프레스', 0, 1]], cardio: [], sets: [1, 3, 3] })
   t.mock.timers.reset()
 
   const excluded = await trialOf(t, [oneSet, second])

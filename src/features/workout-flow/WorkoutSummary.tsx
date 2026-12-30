@@ -24,9 +24,9 @@ import type { CardioFocusData, SetResult } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import detailStyles from './WorkoutRecordDetail.module.css'
 
-export type CardioSummary = Omit<CardioFocusData, 'plan'> & { plan?: CardioFocusData['plan']; appliedPlan?: CardioFocusData['plan']; added: boolean; recordId?: string }
+export type CardioSummary = Omit<CardioFocusData, 'plan'> & { plan?: CardioFocusData['plan']; appliedPlan?: CardioFocusData['plan']; added: boolean; excluded?: boolean; recordId?: string }
 export type WeightSummary = {
-  id: string; name: string; loadSemantics?: import('../workout-online/types.ts').LoadSemantics; loadType?: LoadType | null; planned?: number; goal?: string; referenceKg?: string | null
+  id: string; name: string; excluded?: boolean; replacement?: { from: string; credited: boolean }; loadSemantics?: import('../workout-online/types.ts').LoadSemantics; loadType?: LoadType | null; planned?: number; goal?: string; referenceKg?: string | null
   results: { id: number; recordId?: string; result: SetResult; volume: number | string | null }[]
   review?: { direction: 'increase' | 'decrease'; referenceKg: string; planned: number; completed: number; incomplete: boolean; recommendedKg?:string; previewApproval?:{nextWeightKg:string;occurredAt:string}; approval?:{previousWeightKg:string;nextWeightKg:string;occurredAt:string;source:string};
     sets: { id: string; reps: number; contributes: boolean }[] }
@@ -75,8 +75,8 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, tri
   const mark = (id: string | undefined, field: RecordField) => !!id && recordChanges?.corrected.get(id)?.has(field) === true
   const displayValue = (id: string | undefined, field: RecordField, value: string) => mark(id, field) ? <span className={detailStyles.changedValue}>{value}</span> : value
   const count = (value?: AchievementCounts) => value?.planned ? achievementCount(value) : '—'
-  const warnings = (id: string) => {
-    if (unjudged) return null
+  const warnings = (id: string, excluded = false) => {
+    if (unjudged) return excluded && <div className={styles.achievementReasons}>오늘 제외</div>
     const reasons = groupedAchievementReasons(achievementReasons[id] ?? [])
     return reasons.length > 0 && <div className={styles.achievementReasons}>
       {reasons.map(reason => <span key={reason}><span aria-hidden="true"><StatusMark mark={recordFacts?.status.mark} /></span> {reason}</span>)}
@@ -139,12 +139,16 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, tri
           const active = weight.results.filter(set => !isDeleted(set.recordId))
           const known = active.filter(set => set.volume !== null)
           return <section className={styles.recordItem} data-achievement={!unjudged && achievementReasons[weight.id]?.length?recordFacts?.status.kind:undefined} key={weight.id}>
-            <div className={styles.recordHead}><h4><span className={detailStyles.number}>{String(index+1).padStart(2,'0')}</span>{weight.name}</h4>
+            <div className={styles.recordHead}><h4 title={weight.name}><span className={detailStyles.number}>{String(index+1).padStart(2,'0')}</span>{weight.name}</h4>
               <b>{weight.planned === undefined ? `${active.length}세트` : `${active.length}/${weight.planned}세트`}
-                {' · '}{known.length || !active.length ? '총 ' + formatKg(sumVolume(known)) : '볼륨 미확인'}</b></div>
+                {!weight.excluded && ' · ' + (known.length || !active.length ? '총 ' + formatKg(sumVolume(known)) : '볼륨 미확인')}</b></div>
+            {!trial && weight.replacement && <div className={styles.replacement}>
+              {!unjudged && weight.replacement.credited && <StatusTag kind="replacement" label="대체 운동" />}
+              <p className={styles.recordGoal}>{weight.replacement.from}에서 변경</p>
+            </div>}
             <div className={styles.recordGoalRow}>
-              <p className={styles.recordGoal}>{weight.referenceKg == null ? '기준 미지정' : '기준 ' + weight.referenceKg + 'kg'} · {weight.goal ?? '세션에서 추가'}</p>
-              {warnings(weight.id)}
+              <p className={styles.recordGoal}>{!weight.replacement && (weight.referenceKg == null ? '기준 미지정 · ' : '기준 ' + weight.referenceKg + 'kg · ')}{weight.goal ?? '세션에서 추가'}</p>
+              {warnings(weight.id, weight.excluded)}
             </div>
             {weight.results.map(({ id, recordId, result, volume }) => {
               const controls = recordId && recordChanges?.controls(recordId, weight.name + ' ' + id + '세트')
@@ -160,7 +164,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, tri
                 {controls && controls.editor}
               </Fragment>
             })}
-            {!weight.results.length && <p className="muted small">완료한 세트 없음</p>}
+            {!weight.results.length && !weight.excluded && <p className="muted small">완료한 세트 없음</p>}
           </section>
         })}
       </section>}
@@ -173,7 +177,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, tri
           return <section className={styles.recordItem} data-achievement={!unjudged && achievementReasons[item.id]?.length?recordFacts?.status.kind:undefined} key={item.id}>
           <div className={`${styles.recordHead} ${styles.cardioRecordHead}`} data-deletion={isDeleted(item.recordId) || undefined}>
             <h4><span className={detailStyles.number}>{String(index+1).padStart(2,'0')}</span>{item.plan?.name ?? '운동 정보 확인 필요'}{item.added && <small className="muted"> · 세션에서 추가</small>}</h4>
-            {warnings(item.id)}
+            {warnings(item.id, item.excluded)}
             {isDeleted(item.recordId) && <small className={detailStyles.deletionLabel}>삭제 예정</small>}
             {controls && controls.trigger}
           </div>
@@ -182,7 +186,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, tri
             : item.plan && <CardioRecordGoals plan={item.plan} />}
           {item.result
             ? <CardioRecordDetails result={item.result} kind={(item.appliedPlan ?? item.plan)?.kind} corrected={correctedFields} deleted={isDeleted(item.recordId)} />
-            : <p className={styles.recordGoal}>{!unjudged && (item.phase === 'ready' ? '미수행 · ' : '미완료 · 건너뜀 · ')}{trial ? '완료한 기록 없음' : '수행 기록 없음'}</p>}
+            : !item.excluded && <p className={styles.recordGoal}>{!unjudged && (item.phase === 'ready' ? '미수행 · ' : '미완료 · 건너뜀 · ')}{trial ? '완료한 기록 없음' : '수행 기록 없음'}</p>}
           {controls && controls.editor}
         </section>})}
       </section>}

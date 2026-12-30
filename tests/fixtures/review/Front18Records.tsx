@@ -8,17 +8,19 @@ import type { ClosedWrite } from '../../../src/features/workout-online/closed-mo
 import type { ChangeEvents, RecordEdit, Scope, Session } from '../../../src/features/workout-online/types.ts'
 import { projectCardioCorrection } from '../../../src/features/workout-online/cardio-measurement.ts'
 import { exercises, manufacturers, reviewSample } from './routine-samples.ts'
+import { replacedDefinitions, replacedRecord } from './replaced-record.ts'
 import { processWeightReview } from './process-weight-review.ts'
 import { framed } from './preview-mode.ts'
 import { reviewRead } from './review-read.ts'
 
-export type RecordExample = 'history-error' | 'correction' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
+export type RecordExample = 'history-error' | 'correction' | 'replaced' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 export function Front18Record({ example, session, onBack }: { example?: RecordExample; session?: Session; onBack: () => void }) {
   const [fixture] = useState(() => {
-    const original = structuredClone(session ?? reviewSample('normal').sessions[1])
+    const sample = session ?? reviewSample('normal').sessions[1]
+    const original = example === 'replaced' ? replacedRecord(sample) : structuredClone(sample)
     if (example === 'correction') {
       const cardio = original.snapshot.state.cardioResults.find(record => record.status === 'COMPLETED')
       if (cardio?.status === 'COMPLETED') {
@@ -108,6 +110,6 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
   })
   return <ClosedWorkout api={fixture.api} persistence={fixture.persistence} scope={fixture.initial} recordId={fixture.initial.id}
     session={fixture.initial} cache={fixture.cache} authorized={() => true} accountReady summary={!!session || example === 'summary-failed'}
-    definitions={exercises} manufacturers={manufacturers} onServer={() => {}} onRoutineApproved={() => {}}
+    definitions={[...exercises, ...replacedDefinitions]} manufacturers={manufacturers} onServer={() => {}} onRoutineApproved={() => {}}
     onBack={onBack} backLabel={framed ? '기록으로' : session ? '운동 검수로 돌아가기' : '검수 분류로 돌아가기'} />
 }

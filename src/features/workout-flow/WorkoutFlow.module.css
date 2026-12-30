@@ -310,7 +310,13 @@
 .recordHead { display: grid; grid-template-columns: minmax(64px, 1fr) max-content; gap: 8px; align-items: baseline; overflow-x: auto; overscroll-behavior-x: contain; }
 .recordHead > h4, .recordHead > b { min-width: 0; font-size: 14px; font-weight: 700; color: var(--text-primary); }
 .recordHead > b { white-space: nowrap; text-align: right; }
+.recordHead:not(.cardioRecordHead) > h4, .replacement > p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.replacement { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; font-size: var(--font-metadata); }
+.replacement .recordGoal { min-width: 0; margin: 0; }
+.replacement + .recordGoalRow { margin-top: 4px; }
 .recordGoal { margin: 2px 0 4px; color: var(--text-muted); font-size: 12px; }
+/* A long one-line exercise name is cut instead of widening the card. */
+.performance > section { min-width: 0; }
 .performance > section > .recordItem:first-of-type { padding-top: 4px; }
 .recordSet { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .recordSet { padding: 4px 0; font-size: 12px; }
@@ -394,7 +400,7 @@
   margin-inline-start: auto;
   text-align: right;
   font-size: var(--font-metadata);
-  color: var(--achievement-color);
+  color: var(--achievement-color, var(--text-muted));
 }
 .achievementReasons > span { display: block; }
 .cardioRecordGoals { margin-block: 6px; }

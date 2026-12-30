@@ -140,6 +140,26 @@ test('new session exercises have no routine approval source; removal protects re
   const initial=structuredClone(w.initialPlan);w=change(w,x=>m.removeExercise(x,added));assert.deepEqual(w.initialPlan,initial)
   assert.throws(()=>change(w,x=>m.removeExercise(x,E)),/먼저/)
 })
+test('reordering stays on the open number and excluding moves to a neighbour',()=>{
+  const names=w=>m.exerciseOrder(w.snapshot).map(x=>w.exerciseNames[x]??'E'),open=w=>[m.exerciseOrder(w.snapshot).indexOf(w.currentExerciseId)+1,w.exerciseNames[w.currentExerciseId]??'E']
+  const select=(w,n)=>change(w,x=>{x.currentExerciseId=m.exerciseOrder(x.snapshot)[n-1]})
+  const order=(w,...numbers)=>change(w,x=>m.reorderExercises(x,{weights:numbers.map(n=>w.snapshot.appliedPlan.weightExercises[n-1].sessionExerciseId),cardio:w.snapshot.appliedPlan.cardioActivities.map(c=>c.sessionActivityId)}))
+  let w=local();for(const name of ['B','C','D'])w=change(w,x=>m.addWeight(x,EXERCISE,name))
+  w=cardio(w);const run=w.currentExerciseId;w=change(w,x=>{x.exerciseNames[run]='러닝'})
+  const first=names(w)[0]
+  assert.deepEqual(open(order(select(w,3),1,2,4,3)),[3,'D'],'the open number shows the exercise that was moved there')
+  assert.deepEqual(open(order(select(w,2),1,2,4,3)),[2,'B'])
+  assert.deepEqual(open(order(set(select(w,1)),2,1,3,4)),[2,first],'an exercise with a completed set is followed')
+  const exclude=(from,n)=>change(select(from,n),x=>m.removeExercise(x,x.currentExerciseId))
+  assert.deepEqual(open(exclude(w,2)),[2,'C'])
+  assert.deepEqual(open(exclude(w,4)),[4,'러닝'],'the first cardio takes over the number of the last weight exercise')
+  assert.deepEqual(open(exclude(w,5)),[4,'D'],'the last exercise falls back to the one before it')
+  const other=select(w,3),removed=change(other,x=>m.removeExercise(x,m.exerciseOrder(x.snapshot)[1]))
+  assert.deepEqual(open(removed),[2,'C'],'removing another exercise keeps the open one')
+  let two=cardio(w);two=change(two,x=>m.timerAction(x,run,'start',at));two=change(two,x=>{x.currentExerciseId=run})
+  const swapped=change(two,x=>m.reorderExercises(x,{weights:x.snapshot.appliedPlan.weightExercises.map(e=>e.sessionExerciseId),cardio:x.snapshot.appliedPlan.cardioActivities.map(c=>c.sessionActivityId).reverse()}))
+  assert.equal(swapped.currentExerciseId,run,'a cardio measurement is followed')
+})
 function cardio(w=local()) {return change(w,x=>m.addCardio(x,{kind:'TREADMILL',name:'러닝',targetSeconds:600,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null}))}
 test('linked cardio survives local storage with both IDs while legacy payloads keep the original fields', () => {
   const activityId = id()

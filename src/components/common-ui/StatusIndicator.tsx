@@ -3,7 +3,7 @@ import styles from './StatusIndicator.module.css'
 
 type StatusTagProps = { label: string; icon?: ReactNode } & (
   | { kind: 'recommendation'; onOpenDetails?: () => void }
-  | { kind: 'activity' | 'quantity' | 'corrected' | 'success' | 'error' | 'neutral' | 'warning' }
+  | { kind: 'activity' | 'quantity' | 'corrected' | 'replacement' | 'success' | 'error' | 'neutral' | 'warning' }
 )
 
 export function StatusTag(props: StatusTagProps) {

@@ -348,6 +348,18 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     }
     return saved
   }
+  /** The change may open another exercise. It then starts at the top, outside the edit view. */
+  const actAndArrive = async (transform: (w: LocalWorkout, now: number) => void, close = false) => {
+    setSwipeDestination(undefined)
+    const saved = await act(transform, close)
+    const destination = controller.getSnapshot().workout?.currentExerciseId
+    if (saved && destination && destination !== id) {
+      setMemoOpen(value => ({ ...value, [destination + ':preparation']: true }))
+      setEditing(false)
+      setExerciseScroll({ exerciseId: destination, top: 0 })
+    }
+    return saved
+  }
   const end = async () => {
     if (action.current || blocked) return
     action.current = true
@@ -396,23 +408,14 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   }
   const requestEnd = () => { if (blocked) return; if (allDone) void end(); else setModal('end') }
   const completeExercise = async (transform: (w: LocalWorkout, now: number) => void, ordinal?: number) => {
-    setSwipeDestination(undefined)
     const request = { exerciseId: id, ordinal, saving: true }
     setCompletion(request)
     try {
-      const saved = await act((w, at) => {
+      return await actAndArrive((w, at) => {
         if (w.currentExerciseId !== id) throw new WorkoutActionError('현재 종목을 다시 확인해 주세요.')
         transform(w, at)
         model.advanceAfterCompletion(w, id)
       })
-      const next = controller.getSnapshot().workout
-      if (saved && next && next.currentExerciseId !== id) {
-        const destination = next.currentExerciseId
-        setMemoOpen(value => ({ ...value, [destination + ':preparation']: true }))
-        setEditing(false)
-        setExerciseScroll({ exerciseId: destination, top: 0 })
-      }
-      return saved
     } finally {
       setCompletion(current => current === request ? { ...request, saving: false } : current)
     }
@@ -710,11 +713,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     {openedError && <ErrorDetailsDialog details={openedError} onClose={() => setOpenedError(undefined)} />}
     {modal === 'list' && <ExerciseList saveIssue={issue} current={id} weights={weights.map(w => ({ id: w.id, name: w.name, status: `${w.sets.filter(s => s.result).length}/${w.plannedCount ?? w.sets.length}세트 완료` }))}
       cardio={cardio.map(c => ({ id: c.id, name: c.plan.name, status: c.phase === 'completed' ? '완료' : c.phase === 'skipped' ? '건너뜀' : '진행/준비' }))}
-      onClose={() => setModal(null)} onSelect={go} onApply={order => void act(w => {
-        const plan = w.snapshot.appliedPlan
-        plan.weightExercises = order.weights.map(next => plan.weightExercises.find(e => e.sessionExerciseId === next)!)
-        plan.cardioActivities = order.cardio.map(next => plan.cardioActivities.find(e => e.sessionActivityId === next)!)
-      }, true)} />}
+      onClose={() => setModal(null)} onSelect={go} onApply={order => void actAndArrive(w => model.reorderExercises(w, order), true)} />}
     {modal === 'weight' && weight && <WeightChange saveIssue={issue} weight={weight} progressionAllowed={workout.initialPlan.routineId !== null && matchesOriginalCombination(workout.initialPlan, workout.snapshot, id)}
       progressionNote="승인을 요청하고, 저장한 뒤 적용 결과를 알려드려요." onClose={() => setModal(null)}
       onSave={async (value, mode) => {
@@ -743,7 +742,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       }, true)} />}
     {modal === 'remove' && <ConfirmWorkoutAction tone="destructive" saveIssue={issue} title="현재 종목을 제외할까요?"
       message={<>이번 운동에서만 제외돼요.<br />루틴과 시작 당시 계획은 유지돼요.</>} action="종목 제외"
-      onClose={() => setModal(null)} onConfirm={() => void act(w => model.removeExercise(w, id), true)} />}
+      onClose={() => setModal(null)} onConfirm={() => void actAndArrive(w => model.removeExercise(w, id), true)} />}
     {typeof modal === 'object' && modal && <ConfirmWorkoutAction saveIssue={issue} title="세트 완료를 취소할까요?" message="세트가 미완료로 돌아가고 입력값은 복원돼요." action="완료 취소"
       onClose={() => setModal(null)} onConfirm={() => void undoSet(modal.undo)} />}
     {modal === 'undo-cardio' && <ConfirmWorkoutAction saveIssue={issue} title="유산소 완료를 취소할까요?" message="타이머가 일시정지 상태로 돌아가요." action="완료 취소"
