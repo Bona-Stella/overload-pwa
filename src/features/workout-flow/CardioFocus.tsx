@@ -3,7 +3,6 @@ import { Icon } from '../../components/icons/Icon.tsx'
 import { cardioReview, cardioStopwatch } from '../../components/icons/workout.tsx'
 
 import type { ReactNode } from 'react'
-import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { SettingsReveal } from '../../components/common-ui/SettingsReveal.tsx'
 import { Button, Card } from '../../components/ui.tsx'
 import { compactDuration, formatDuration, roundedDurationMs } from '../../components/duration.ts'
@@ -29,7 +28,6 @@ function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraf
   const motion = supportsCardioMotion(plan.kind)
   const measuredSeconds = String(roundedDurationMs(activeMs))
   const recordMs = Number(draft.correctedSeconds ?? measuredSeconds) * 1000
-  const modified = draft.correctedSeconds !== null
   const applyTime = (correctedSeconds: string | null, activeMs: number) => {
     onDraft({ correctedSeconds, ...(motion ? estimatedCardioDistance(draft, plan.targetDistanceKm, activeMs, estimate) : {}) })
   }
@@ -50,7 +48,7 @@ function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraf
     <CardioActualFields autoEstimate={estimate} draft={draft} activeMs={recordMs} bpm={draft.bpm} bpmConfirmed={draft.bpmConfirmed} initial={initial}
       motion={motion} incline={plan.kind === 'TREADMILL'} disabled={preview} onChange={onDraft} onBpm={bpm => onDraft({ bpm, bpmConfirmed: true })}
       time={<CardioTimeField label="실제 활동 시간" seconds={draft.correctedSeconds ?? measuredSeconds}
-        modified={modified} disabled={preview} automatic={{ timerMs: activeMs, onRestore: restoreMs => applyTime(null, restoreMs) }} onChange={seconds => {
+        disabled={preview} automatic={{ timerMs: activeMs, adjusted: draft.correctedSeconds !== null, onRestore: restoreMs => applyTime(null, restoreMs) }} onChange={seconds => {
           const correctedMs = Number(seconds) * 1000
           applyTime(correctedMs === automaticCardioMs(activeMs) ? null : seconds, correctedMs)
         }} />} />
@@ -106,7 +104,7 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
       <h2>실제 완료 기록</h2>
       <dl className={cardioStyles.completedMetrics} aria-label="실제 완료 기록">
         {cardioRecordMetrics(projectCardioResult(result), plan.kind).map(metric => <div key={metric.label}>
-          <dt>{metric.label}{metric.modified && <>{' '}<StatusTag kind="corrected" label="(수정됨)" /></>}</dt>
+          <dt>{metric.label}</dt>
           <dd><CardioRecordedValue {...metric} /></dd>
         </div>)}
       </dl>

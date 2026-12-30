@@ -1158,7 +1158,7 @@ export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
   await press('실제 활동 초');await dialogClick('직접 입력');await set('dialog[open] input','35');await dialogClick('확인')
   assert.equal(await evaluate(`!!document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]')`), false)
   await click('시간 적용')
-  assert.equal(await evaluate(`document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]').textContent`),'00:00:35')
+  assert.equal(await evaluate(`document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="confirmed"]').textContent`),'00:00:35')
   await screenshot('cardio-review-393')
   await click('유산소 기록 확정')
   const grid = 'dl[aria-label="실제 완료 기록"]'
@@ -1175,7 +1175,7 @@ export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
       editOnly: !/자동으로 잰 시간|자동 기록으로 복원/.test(grid.parentElement.textContent)
     };
   })()`), { fields: [
-    ['실제 활동 시간 (수정됨)', ['0:35'], '0:35'],
+    ['실제 활동 시간', ['0:35'], null],
     ['실제 거리', ['0.12 km'], null],
     ['평균 속도', ['—'], null],
     ['실제 경사도', ['—'], null],

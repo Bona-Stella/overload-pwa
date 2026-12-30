@@ -215,7 +215,7 @@ test('detail keeps one common title, distinguishes unknown timing from zero, and
  assert.match(html,/중량 변경 승인 이력/);assert.doesNotMatch(html,/기록 보존 안내/);assert.match(html,/기록으로 돌아가기/)
 })
 
-test('detail labels cardio values and shows only the confirmed time with its correction color',()=>{
+test('detail labels cardio values and leaves a time adjusted during the workout unmarked',()=>{
  for(const corrected of [false,true]){
   const s=mixedRecord(),result=s.snapshot.state.cardioResults[0].result
   result.corrected=corrected;result.measurement={actualSpeedKmh:'7.5',distanceSource:'MANUAL'};result.averageBpm=125
@@ -225,7 +225,7 @@ test('detail labels cardio values and shows only the confirmed time with its cor
   assert.doesNotMatch(html,/직접 입력 거리/)
   assert.match(html,/<dt>평균 속도<\/dt><dd><span>7\.5<\/span><small> km\/h<\/small>/)
   assert.doesNotMatch(html,/평균 심박수|125 BPM/)
-  assert.match(html, corrected ? /<dt>실제 활동 시간<\/dt><dd><span data-numeric-value="modified">20:00/ : /<dt>실제 활동 시간<\/dt><dd><span>20:00/)
+  assert.match(html,/<dt>실제 활동 시간<\/dt><dd><span>20:00/)
   assert.doesNotMatch(html,/\(수정\)|자동 기록|자동으로 잰 시간/)
   assert.deepEqual(s,before)
  }
@@ -261,14 +261,14 @@ test('record metrics retain exact distance and display only actual values with g
  assert.doesNotMatch(html,/십자|전체 운동 시간 일부 확인/)
 })
 
-test('record history groups only server transaction versions, retaining distinct simultaneous entries', () => {
+test('record history groups edits made after the end by version and leaves out changes made during the workout', () => {
   const record = createAudit('original', 'SET', 'CORRECTED', {weightKg:'20',reps:8}, {weightKg:'25',reps:10}, '2')
   const deleted = { ...createAudit('deleted', 'SET', 'DELETED', {weightKg:'25',reps:8}, null,'2'), recordId:'another-set' }
   const restored = { ...createAudit('restored', 'CARDIO', 'RECOVERED', null, {result:{activeMs:600000}}, '3'), recordedAt:'2026-11-18T03:03:00.000001Z' }
   const earlier = createAudit('earlier', 'SET', 'CORRECTED', {weightKg:'15',reps:8}, {weightKg:'20',reps:8})
   const simultaneous = createAudit('other', 'SET', 'DELETED', {weightKg:'15',reps:8}, null)
   const groups = recordChangeGroups([record, deleted, restored, earlier, simultaneous])
-  assert.equal(groups.length, 4)
+  assert.deepEqual(groups.map(group => group.id), ['version-3', 'version-2'])
   assert.equal(groups[0].entries[0].id, 'restored')
   assert.equal(groups.find(group => group.id === 'version-2').entries.length, 2)
   assert.deepEqual(changedFields(record).map(change => change.field), ['weight','reps'])
@@ -296,7 +296,11 @@ test('durable audit highlights current changed fields and defers derived distanc
   const manual = {...restored, result:{...restored.result,activeMs:1201000,corrected:true}}
   server.snapshot.state.cardioResults[0] = restored
   const restoreEvent = {...createAudit('restore','CARDIO','CORRECTED',manual,restored,'5'),recordId:cardio.id}
-  assert.equal(correctedRecordFields(server,[restoreEvent]).has(cardio.id),false)
+  assert.deepEqual([...correctedRecordFields(server,[restoreEvent]).get(cardio.id)],['time'])
+  assert.equal(correctedRecordFields(server,[{...restoreEvent,changeContext:null}]).has(cardio.id),false)
+  const back = {...createAudit('back','CARDIO','CORRECTED',restored,manual,'6'),recordId:cardio.id}
+  server.snapshot.state.cardioResults[0] = manual
+  assert.equal(correctedRecordFields(server,[restoreEvent,back]).has(cardio.id),false)
 })
 
 test('correction keeps explicit distance clearing independent of the automatic setting', () => {

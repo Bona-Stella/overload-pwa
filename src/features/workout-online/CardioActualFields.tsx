@@ -26,17 +26,18 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
   const distance = realDistance || distanceCandidate
   const speed = draft.speed || speedCandidate
   const shownBpm = bpm || bpmCandidate
-  const distanceModified = draft.distanceSource === 'manual' && (!original || draft.distance === realDistance && draft.distance !== (original.distanceKm ?? ''))
-  const speedModified = original ? draft.speed !== (original.measurement?.actualSpeedKmh ?? '') : draft.speedSource === 'manual'
-  const bpmModified = bpm !== (original?.averageBpm == null ? '' : String(original.averageBpm))
+  // A value entered while recording is the record itself; only a saved record can be modified.
+  const distanceModified = !!original && draft.distanceSource === 'manual' && draft.distance === realDistance && draft.distance !== (original.distanceKm ?? '')
+  const speedModified = !!original && draft.speed !== (original.measurement?.actualSpeedKmh ?? '')
+  const bpmModified = !!original && bpm !== (original.averageBpm == null ? '' : String(original.averageBpm))
 
   const inclineValue = draft.incline ?? ''
-  const inclineModified = inclineValue !== (original?.measurement?.actualInclinePercent ?? '')
+  const inclineModified = !!original && inclineValue !== (original.measurement?.actualInclinePercent ?? '')
 
   return <div className={`${styles.fields} ${styles.planFields}`}>
     {time}
     {motion && <CardioNumberField field="distance" label="실제 거리" value={distance} actual
-      valueState={distanceCandidate || provisionalDistance && !original ? 'initial' : distanceModified && (distance || original) ? 'modified' : distance ? 'confirmed' : 'empty'}
+      valueState={distanceCandidate || provisionalDistance && !original ? 'initial' : distanceModified ? 'modified' : distance ? 'confirmed' : 'empty'}
       onChange={!disabled && onChange ? next => {
         const canRestoreSource = original?.measurement?.distanceSource !== 'CALCULATED' ||
           displayedCardioDistance({ ...draft, distanceSource: 'derived' }, activeMs, true) === next
@@ -49,7 +50,7 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
       } : undefined} />}
     <div className={styles.tiles}>
       {motion && <CardioNumberField field="speed" label="실제 평균 속도" actual value={speed}
-        valueState={speedCandidate ? 'initial' : speedModified && (speed || original) ? 'modified' : speed ? 'confirmed' : 'empty'}
+        valueState={speedCandidate ? 'initial' : speedModified ? 'modified' : speed ? 'confirmed' : 'empty'}
         onChange={!disabled && onChange ? next => {
           const edit = editCardioSpeed(draft, next)
           onChange(original && next === (original.measurement?.actualSpeedKmh ?? '') ? { ...edit, speedSource: undefined } : edit)

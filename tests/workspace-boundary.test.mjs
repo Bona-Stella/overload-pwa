@@ -946,9 +946,9 @@ async function workspaceBoundary(t, scenario) {
     assert.equal(await evaluate('window.cardioSurface.draft.distance'),'3.34')
     assert.equal(await evaluate(`(() => {
       const row=document.querySelector('button[aria-label="실제 거리 수정"]').parentElement;
-      const number=row.querySelector('strong [data-numeric-value="modified"]');
+      const number=row.querySelector('strong [data-numeric-value="confirmed"]');
       return number.textContent==='3.3' && number.parentElement.textContent==='3.3 km' &&
-        getComputedStyle(number).color!==getComputedStyle(number.parentElement).color && !row.textContent.includes('수정');
+        getComputedStyle(number).color!=='rgb(214, 188, 101)' && !row.textContent.includes('수정');
     })()`),true)
     const speedStyle = () => evaluate(`(() => {const b=document.querySelector('button[aria-label="실제 평균 속도 (km/h)"]');
       return [getComputedStyle(b).color,getComputedStyle(b.querySelector('small')).color,getComputedStyle(b.closest('div').parentElement.querySelector('span')).color];})()`)
@@ -960,17 +960,17 @@ async function workspaceBoundary(t, scenario) {
     assert.equal(await evaluate('window.cardioSurface.draft.speed'),'0')
     assert.deepEqual(await speedStyle(),originalSpeedStyle)
     assert.equal(await evaluate(`(() => {const b=document.querySelector('button[aria-label="실제 평균 속도 (km/h)"]');
-      const speed=b.querySelector('[data-numeric-value="modified"]'),distance=document.querySelector('button[aria-label="실제 거리 수정"]').parentElement.querySelector('[data-numeric-value="modified"]');
+      const speed=b.querySelector('[data-numeric-value="confirmed"]'),distance=document.querySelector('button[aria-label="실제 거리 수정"]').parentElement.querySelector('[data-numeric-value="confirmed"]');
       return b.textContent==='0.0 km/h' && speed.textContent==='0.0' && getComputedStyle(speed).color===getComputedStyle(distance).color &&
         getComputedStyle(speed).color!==getComputedStyle(b.querySelector('small')).color &&
-        !document.querySelector('button[aria-label="평균 심박수 (BPM)"] [data-numeric-value="modified"]') && !document.body.innerText.includes('수정됨');})()`),true)
+        !document.querySelector('[data-numeric-value="modified"]') && !document.body.innerText.includes('수정됨');})()`),true)
     const actualGrid = '[aria-label="실제 완료 기록"]'
     {
       const view = 'completed'
       await evaluate(`window.cardioSurface.setView('${view}')`)
       await wait(() => evaluate(`!!document.querySelector('${actualGrid}')`))
-      assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');const values=grid.querySelectorAll('[data-numeric-value="modified"]');
-        return values.length===1 && values[0].textContent==='20:30' && grid.querySelector('dt [data-kind="corrected"]').textContent==='(수정됨)' && !/자동 기록|자동으로 잰 시간/.test(grid.textContent)})()`),true)
+      assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');
+        return grid.querySelector('dd').textContent==='20:30' && !grid.querySelector('[data-numeric-value="modified"], [data-kind="corrected"]') && !/자동 기록|자동으로 잰 시간/.test(grid.textContent)})()`),true)
       assert.deepEqual(await evaluate(`(() => {const card = document.querySelector('${actualGrid}').parentElement;
         return [getComputedStyle(card).borderRadius, getComputedStyle(card).padding];})()`), ['5px','12px'])
     }

@@ -50,13 +50,19 @@ function byEventTime(a: RecordChange, b: RecordChange) {
   return key(a.recordedAt).localeCompare(key(b.recordedAt)) || a.id.localeCompare(b.id)
 }
 
+/** Only edits made after the workout ended carry a session version. Undoing or adjusting during it is part of recording. */
+function endedVersion(event: RecordChange) {
+  const version = event.changeContext?.sessionVersion
+  return event.recordKind !== 'SESSION' && counter(version) ? version : null
+}
+
 export function recordChangeGroups(events: RecordChange[]) {
   const groups = new Map<string, RecordChange[]>()
   for (const event of [...events].sort((a, b) => byEventTime(b, a))) {
-    if (event.recordKind === 'SESSION') continue
-    const version = event.changeContext?.sessionVersion
+    const version = endedVersion(event)
+    if (version === null) continue
     // Closed-session writes increase the session version once for all their audit rows.
-    const key = counter(version) ? 'version-' + version : event.id
+    const key = 'version-' + version
     const group = groups.get(key)
     if (group) group.push(event)
     else groups.set(key, [event])
@@ -68,7 +74,7 @@ export function correctedRecordFields(server: Session, events: RecordChange[], p
   const saved = new Map([...server.snapshot.state.performedSets, ...server.snapshot.state.cardioResults].map(record => [record.id, record]))
   const byRecord = new Map<string, RecordChange[]>()
   for (const event of events) {
-    if (event.changeKind !== 'CORRECTED' || event.recordKind === 'SESSION') continue
+    if (event.changeKind !== 'CORRECTED' || endedVersion(event) === null) continue
     const list = byRecord.get(event.recordId)
     if (list) list.push(event)
     else byRecord.set(event.recordId, [event])
@@ -77,17 +83,14 @@ export function correctedRecordFields(server: Session, events: RecordChange[], p
   const mark = (kind: 'SET' | 'CARDIO', record: Session['snapshot']['state']['performedSets'][number] | Session['snapshot']['state']['cardioResults'][number]) => {
     const history = byRecord.get(record.id)?.filter(event => event.recordKind === kind)
     history?.sort((a, b) => {
-      const first = a.changeContext?.sessionVersion, second = b.changeContext?.sessionVersion
-      if (counter(first) && counter(second)) return first.length - second.length || first.localeCompare(second) || byEventTime(a, b)
-      // Context-free events come from the active snapshot path before closed corrections.
-      return Number(counter(first)) - Number(counter(second)) || byEventTime(a, b)
+      const first = endedVersion(a)!, second = endedVersion(b)!
+      return first.length - second.length || first.localeCompare(second) || byEventTime(a, b)
     })
     const current = recordValues(kind, record)
     const confirmed = recordValues(kind, saved.get(record.id))
     const original = history?.length ? recordValues(kind, history[0].before) : confirmed
     const latest = history?.length ? recordValues(kind, history[history.length - 1].after) : confirmed
     const corrected = new Set(fields.filter(field => {
-      if (field === 'time' && 'result' in record && !record.result?.corrected) return false
       if (field === 'distance' && 'result' in record && record.result?.measurement?.distanceSource === 'CALCULATED') return false
       return current[field] != null && original[field] !== undefined && original[field] !== current[field] && (latest[field] === confirmed[field] || confirmed[field] !== current[field])
     }))

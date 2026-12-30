@@ -1349,8 +1349,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       if(captureEvidence)await writeFile(resolve(directory,'integrated-record-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
     }
     assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'WEIGHT/CARDIO summary fonts')
-    assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] [data-numeric-value="modified"]').textContent`),'20:30',
-      'summary highlights the corrected activity time and preserves rounded seconds')
+    assert.deepEqual(await evaluate(`(()=>{const record=document.querySelector('[aria-label="실제 완료 기록"]');return [record.querySelector('dd').textContent,!!record.querySelector('[data-numeric-value="modified"]')]})()`),['20:30',false],
+      'summary keeps rounded seconds and leaves a time adjusted during the workout unmarked')
     assert.doesNotMatch(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록|자동으로 잰 시간/)
     await evaluate("window.feedback.record('detail')")
     const recordMenu = 'button[aria-label="운동 기록 메뉴"]'
