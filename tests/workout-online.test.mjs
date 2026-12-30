@@ -1,6 +1,7 @@
 import { rememberWorkoutGeneration } from '../src/features/workout-online/workout-generation.ts'
 import { activeRestPolicy, cacheWorkoutSettings, cachedWorkoutSettings, matchesWorkoutSettings } from '../src/features/workout-online/workout-settings.ts'
 import { restSeconds } from '../src/features/workout-local/model.ts'
+import { restExample } from '../src/features/settings/rest-labels.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AuthApi, AuthError } from '../src/features/auth/api.ts'
@@ -1247,4 +1248,23 @@ test('a settings response from the previous generation cannot return to the curr
   assert.equal(cachedWorkoutSettings(previous), null)
   cacheWorkoutSettings({ ...bootstrap.settings, ...next })
   assert.equal(cachedWorkoutSettings(next).dataGeneration, '1')
+})
+
+test('the rest example shows a target that starts in an earlier band and gets the time it describes', () => {
+  const bands = (...rows) => rows.map(([minReps, maxReps, seconds]) => ({ minReps, maxReps, seconds }))
+  for (const [rest, expected] of [
+    [bands([1, 10, 180], [11, 12, 150], [13, 15, 120], [16, null, 90]), [8, 12, '2분 30초 쉬어요.']],
+    [bands([1, 5, 60], [6, 60, 45], [61, null, 30]), [5, 10, '45초 쉬어요.']],
+    [bands([1, 1, 60], [2, 2, 120], [3, null, 30]), [1, 2, '2분 쉬어요.']],
+    [bands([1, 10, 180], [11, null, 0]), [10, 15, '자동 휴식이 없어요.']],
+    [bands([1, 2147483645, 60], [2147483646, null, 30]), [2147483643, 2147483647, '30초 쉬어요.']],
+    [bands([1, null, 90]), null],
+  ]) {
+    const example = restExample(rest)
+    if (!expected) { assert.equal(example, null); continue }
+    assert.deepEqual(Object.values(example), expected)
+    const used = rest.find(band => example.upper >= band.minReps && (band.maxReps === null || example.upper <= band.maxReps))
+    assert.equal(used, rest[1])
+    assert.ok(example.lower <= rest[0].maxReps)
+  }
 })

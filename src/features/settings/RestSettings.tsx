@@ -16,37 +16,24 @@ import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { usePublicDemo } from '../auth/context.ts'
 import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
-import type { RestInterval, RestPolicy, WorkoutSettingsChanges, WorkoutSettingsPatch, WorkoutSettingsResponse } from '../workout-online/types.ts'
+import type { RestPolicy, WorkoutSettingsChanges, WorkoutSettingsPatch, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import type { WorkoutSettingsIssue } from '../workout-online/controller.ts'
 import { matchesWorkoutSettings, restPolicy, sameRestPolicy } from '../workout-online/workout-settings.ts'
 import { MAX_COUNT, MAX_REST_SECONDS } from '../workout-online/validation.ts'
 import { ToggleSection } from './RestAlertSettings.tsx'
-import { intervalLabel, restClock } from './rest-labels.ts'
+import { intervalLabel, restClock, restExample } from './rest-labels.ts'
 import styles from './RestSettings.module.css'
 import buttonStyles from '../../components/ui.module.css'
 import workoutStyles from '../workout-flow/WorkoutFlow.module.css'
 
 export type RestExitGuard = (duringTraversal?: boolean) => boolean | Promise<boolean>
 
-/** A familiar rep target whose upper end falls in the interval, such as 10~12 for the band ending at 12. */
-function exampleTarget({ minReps, maxReps }: RestInterval) {
-  const upper = maxReps ?? Math.ceil((minReps + 1) / 5) * 5
-  const lower = Math.max(1, upper - (upper >= 20 ? 5 : upper >= 15 ? 3 : 2))
-  return { upper, target: lower === upper ? `${upper}회` : `${lower}~${upper}회` }
-}
-function restLabel(seconds: number) {
-  if (!seconds) return '자동 휴식 없음'
-  const minutes = Math.floor(seconds / 60), rest = seconds % 60
-  return [minutes && `${minutes}분`, rest && `${rest}초`].filter(Boolean).join(' ') + ' 휴식'
-}
-function RestGuide({ rest }: { rest: RestPolicy }) {
-  return <div className={styles.guide}>
-    <p>운동에 설정한 목표 반복의 <strong>최대 횟수</strong>가 속한 구간의 시간만큼 쉬어요. 세트에서 실제로 한 횟수는 영향을 주지 않아요.</p>
-    <ul aria-label="구간별 적용 예시">{rest.map(interval => {
-      const { upper, target } = exampleTarget(interval)
-      return <li key={interval.minReps}><span>목표 {target}</span><span>최대 {upper}회</span><strong>{restLabel(interval.seconds)}</strong></li>
-    })}</ul>
-  </div>
+function RestExample({ rest }: { rest: RestPolicy }) {
+  const example = restExample(rest)
+  return example && <p className={styles.hint}>
+    <Icon icon={restBandInfo} />
+    <span>목표 {example.lower}~{example.upper}회는 <strong>{example.upper}회 기준</strong>으로 {example.result}</span>
+  </p>
 }
 
 export function RestTimeColumns({ rest, label = '반복 구간별 휴식' }: {
@@ -272,7 +259,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
                 <span>구간은 1회부터 이어져요.</span>
               </p>
             </> : <RestTimeColumns rest={settings} />}
-            <RestGuide rest={draft ?? settings} />
+            <RestExample rest={draft ?? settings} />
           </SettingsReveal>
         </ToggleSection>
         <p className={styles.notice}>자동 휴식을 끄려면 0초로 설정해 주세요.</p>
