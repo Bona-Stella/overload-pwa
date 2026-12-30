@@ -44,7 +44,7 @@ test('settings main starts with the account summary and keeps unsupported action
   const buttons = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
   for (const title of ['휴식 타이머 알림', '디로딩 설정', '루틴 가져오기', '루틴 내보내기', '전체 운동 데이터 초기화', '회원 탈퇴']) {
     const button = buttons.find(b => b.includes(title))
-    assert.match(button, /disabled/); assert.match(button, /미구현/)
+    assert.match(button, /disabled/); assert.match(button, title === '루틴 가져오기' ? /이용 불가/ : /미구현/)
   }
   for (const title of ['내 계정', '세트 사이 휴식', '운동 종목 보기', '로그아웃']) assert.doesNotMatch(buttons.find(b => b.includes(title)), /disabled/)
   assert.match(markup, /aria-label="앱 관리".*앱 설치.*설치 안내.*앱 버전.*버전 확인/s)

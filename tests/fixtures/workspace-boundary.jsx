@@ -48,6 +48,7 @@ window.boundaryWeightReview = (scope, id) => new Promise((resolve, reject) => {
 const authentication = {
   getSnapshot: () => window.boundaryAuth,
   invalidateLocalWorkoutAccess() {},
+  setDemoWorkout() {},
   async readDevices(userId, signal) {
     signal.throwIfAborted()
     if (userId !== window.boundaryAuth.userId) throw Error('Device fixture account changed')
