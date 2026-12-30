@@ -1256,7 +1256,6 @@ async function openPresetReview(entry) {
     await verifyWidth(393)
     await click('설정으로', 'ariaLabel')
     assert.equal(await evaluate('document.activeElement.querySelector("strong").textContent'), '내 계정')
-    await navTo('루틴'); await set(fault, 'network'); await navTo('설정')
     await click('세트 사이 휴식', 'textContent', settingsItem + ' strong')
     assert.match(await body(), /검토용 예시 휴식 시간이에요/)
     const restPage = 'section[aria-label="세트 사이 휴식"]'
@@ -1303,10 +1302,15 @@ async function openPresetReview(entry) {
     await click('구간별 적용', 'ariaLabel', restPage + ' [role=switch]')
     await wait(async () => (await restSwitches()).join() === 'false,true', 'the bands return')
     assert.equal((await openRows())[0], '저장된 시간 0초')
+    // The prepared failure is used by the next save, so it is set after the switches have saved.
+    await click('설정으로', 'ariaLabel', restPage + ' button')
+    await navTo('루틴'); await set(fault, 'network'); await navTo('설정')
+    await click('세트 사이 휴식', 'textContent', settingsItem + ' strong')
     const editStyle = await actionStyle()
     await click('편집', 'textContent', cardAction)
     assert.deepEqual(await actionStyle(), editStyle)
     assert.equal(await evaluate(`document.querySelector('${cardAction}').matches(':focus-visible')`), false)
+    await evaluate(`document.querySelector('${restPage} [role=switch]').focus()`)
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
     assert.equal(await evaluate(`document.activeElement === document.querySelector('${cardAction}') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), true)
