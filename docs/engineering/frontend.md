@@ -595,7 +595,7 @@ iPhone의 화면 구조를 고려합니다.
 
 이 절은 **지금 코드가 하는 일**만 적습니다. 언제 무엇을 바꿨는지는 `git log`, 왜 그렇게 정했는지는 [Decision Log](../product/Overload_UI_Decision_Log_v0.9.md), 화면별 조작은 [UI/UX 명세](../product/ui-ux.md), 색과 치수는 [Visual Theme Spec](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)에서 확인합니다.
 
-기준은 2026-12-30 `fix/release-2-feedback`, 앱 버전 v0.16.0이며 서버의 Flyway V91과 짝을 이룹니다. 2차 배포는 아직 하지 않았으며, 1차를 이어받지 않고 [새로 배포합니다](../../../overload-server/deploy/production/CI-HANDOFF.md).
+기준은 2026-12-30 `fix/release-2-feedback`, 앱 버전 v0.16.1이며 서버의 Flyway V91과 짝을 이룹니다. 2차 배포는 아직 하지 않았으며, 1차를 이어받지 않고 [새로 배포합니다](../../../overload-server/deploy/production/CI-HANDOFF.md).
 
 | 영역 | 구현 상태 | 소스 | 계약과 조작 |
 | --- | --- | --- | --- |

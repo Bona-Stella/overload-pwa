@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.16.1', date: '2026-12-30', notes: [
+    { title: '세트 사이 휴식', items: ['모든 운동에 같은 휴식 시간을 한 번에 적용할 수 있어요.', '구간별 적용의 예시를 한 줄로 줄였어요.'] },
+    { title: '운동 기록', items: ['운동을 마친 뒤에 바꾼 기록에만 수정됨을 표시해요.'] },
+    { title: '공개 데모', items: ['저장된 기록은 보기만 할 수 있고, 체험 운동은 저장하지 않아요.'] },
+    { title: '약관과 개인정보 처리방침', items: ['로그인 확인을 기다리지 않고 바로 열려요.'] },
+  ] },
   { version: '0.16.0', date: '2026-12-28', notes: [
     { title: '화면 정리', items: ['불러오지 못했을 때의 안내와 다시 시도 버튼을 앱 전체에서 같은 모양으로 맞췄어요.', '운동 중에도 설정을 열고 바로 운동으로 돌아올 수 있어요.'] },
   ] },
