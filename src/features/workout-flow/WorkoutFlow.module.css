@@ -18,7 +18,7 @@
 @media (prefers-reduced-motion: reduce) {
   .swipeViewport[data-swipe-settling] > .swipeTrack { transition: none; }
 }
-.flow { --radius-card: 5px; --radius-control: 5px; --card-padding-override: var(--space-card); --workout-input-space: var(--editor-keyboard-space, 0px); margin-top: calc(-20px - env(safe-area-inset-top)); padding-top: calc(var(--workout-clock-height, 80px) + 12px); padding-bottom: calc(var(--workout-footer-height, 0px) + var(--workout-input-space) + 8px); }
+.flow { --radius-card: 5px; --radius-control: 5px; --card-padding-override: var(--space-card); --workout-input-space: var(--editor-keyboard-space, 0px); margin-top: calc(-1 * var(--page-top-inset)); padding-top: calc(var(--workout-clock-height, 80px) + 12px); padding-bottom: calc(var(--workout-footer-height, 0px) + var(--workout-input-space) + 8px); }
 :global([data-workout-arriving]) { overflow-x: clip; }
 .flow :is(input, textarea, select) { border-radius: var(--radius-control); }
 .flow:not([data-fixed-actions]) { padding-bottom: calc(var(--workout-input-space) + env(safe-area-inset-bottom) + 8px); }

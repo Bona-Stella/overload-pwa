@@ -136,7 +136,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
       armThemeShift(button)
       if (routineEditor && button) lastRoutineClick.current = { x: event.clientX, y: event.clientY, at: performance.now() }
     }}>
-    <main ref={content} className={`${styles.content} ${welcome ? styles.welcomeContent : ''} ${reserveTabs ? styles.withTabs : ''} ${authenticated && !focused && tab === 'home' ? styles.homeContent : ''} page`}>
+    <main ref={content} className={`${styles.content} ${welcome ? styles.welcomeContent : ''} ${reserveTabs ? styles.withTabs : ''} page`}>
       <EditorViewportOccluded value={occluded}>{children}</EditorViewportOccluded>
     </main>
     {showTabs && <nav ref={navigation} className={styles.tabs} aria-label="기본 탐색" data-collapsed={collapsed}>
