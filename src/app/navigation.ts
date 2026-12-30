@@ -17,7 +17,8 @@ let requestedFromApp = false
 let backRequested = false
 let closeOnly = false
 const deferredNavigation: (() => void)[] = []
-const afterDialogClose = (action: () => void) => { if (closeOnly) deferredNavigation.push(action); else action() }
+/** A closing dialog leaves the screen history first. */
+export const afterDialogClose = (action: () => void) => { if (closeOnly) deferredNavigation.push(action); else action() }
 const layers: { id: string; close: () => void; canClose: () => boolean }[] = []
 let traversalDialog: { close: () => void } | null = null
 function stripRetiredAccount(entry: Entry): Entry {

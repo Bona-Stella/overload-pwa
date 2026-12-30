@@ -1,11 +1,10 @@
-import { supportAddressLink, supportRecipient } from '../support/support-email.ts'
 import styles from './LoginScreens.module.css'
 
-const demoSupport = supportRecipient(import.meta.env?.VITE_SUPPORT_EMAIL)
-
+/** One sentence per line, so a short notice is not cut in the middle of a sentence. */
 export function PublicDemoNotice({ id, compact = false }: { id: string; compact?: boolean }) {
-  return <p id={id} className={compact ? styles.demoNoticeCompact : styles.eligibility}>
-    {compact ? '공동 데모의 입력 내용은 다른 이용자에게 보일 수 있어요. 개인정보와 민감정보를 입력하지 마세요.' : '공동으로 이용하는 데모예요. 입력한 내용은 다른 데모 이용자에게 보일 수 있으니 본인이나 타인의 개인정보와 민감정보를 입력하지 마세요.'}
-    {demoSupport && <> 노출을 발견하면 <a href={supportAddressLink(demoSupport)}>고객지원 이메일</a>로 알려 주세요.</>}
+  return <p id={id} className={`${compact ? styles.demoNoticeCompact : styles.eligibility} ${styles.lines}`}>
+    {!compact && <span>미리 준비된 루틴과 운동 기록으로 OVERLOAD를 체험해 보세요.</span>}
+    <span>{compact ? '예시 데이터는 조회만 되고, 운동은 저장되지 않아요.' : '예시 데이터는 조회만 할 수 있고, 체험한 운동은 저장되지 않아요.'}</span>
+    <span>최대 2시간 이용할 수 있어요.</span>
   </p>
 }

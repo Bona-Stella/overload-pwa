@@ -595,11 +595,12 @@ iPhone의 화면 구조를 고려합니다.
 
 이 절은 **지금 코드가 하는 일**만 적습니다. 언제 무엇을 바꿨는지는 `git log`, 왜 그렇게 정했는지는 [Decision Log](../product/Overload_UI_Decision_Log_v0.9.md), 화면별 조작은 [UI/UX 명세](../product/ui-ux.md), 색과 치수는 [Visual Theme Spec](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)에서 확인합니다.
 
-기준은 2026-12-29 `fix/release-2-feedback`, 앱 버전 v0.16.0이며 서버의 Flyway V90과 짝을 이룹니다. 2차 배포는 아직 하지 않았으며, 1차를 이어받지 않고 [새로 배포합니다](../../../overload-server/deploy/production/CI-HANDOFF.md).
+기준은 2026-12-30 `fix/release-2-feedback`, 앱 버전 v0.16.0이며 서버의 Flyway V90과 짝을 이룹니다. 2차 배포는 아직 하지 않았으며, 1차를 이어받지 않고 [새로 배포합니다](../../../overload-server/deploy/production/CI-HANDOFF.md).
 
 | 영역 | 구현 상태 | 소스 | 계약과 조작 |
 | --- | --- | --- | --- |
 | 시작 화면·인증 | 구현. 이메일 코드, Google, 공개 DEMO, 재인증, 이용 정지 안내 | [`features/auth`](../../src/features/auth/) | [인증 연동](authentication.md) |
+| 공개 데모의 체험 운동 | 구현. 예시 데이터 조회 전용, 메모리에서만 진행하는 체험 운동, 결과 확인 뒤 폐기 | [`features/demo`](../../src/features/demo/) · [`device-values`](../../src/features/settings/device-values.ts) | [화면 동작](../product/ui-ux.md#demo-ux) · [이용 시간과 저장 경계](authentication.md#공개-demo-이용-시간) |
 | 홈 | 구현. 이번 주 일정과 오늘 결과, 오늘의 루틴, 최근 운동, 첫 루틴 안내 | [`features/home`](../../src/features/home/) | [홈](../product/ui-ux.md#31-홈--home) |
 | 루틴·주간 일정 | 구현. 여러 프리셋, 자동 순환, 태그, 장비별 중량과 메모, 파일 가져오기·내보내기 | [`RoutineCards`](../../src/features/workout-online/RoutineCards.tsx) · [`RoutineForm`](../../src/features/workout-online/RoutineForm.tsx) · [`WeeklySchedulePanel`](../../src/features/statistics/WeeklySchedulePanel.tsx) | [주간 일정 API](../../../overload-server/docs/api/weekly-schedule.md) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
 | 운동 진행 | 구현. 웨이트, 유산소, 준비운동, 휴식, 오늘만 변경, 자동 시작, 운동 취소, 운동 중 설정 이동 | [`workout-flow`](../../src/features/workout-flow/) · [`workout-local`](../../src/features/workout-local/) | [운동 진행](../product/ui-ux.md#36-운동-진행--workoutframe--localworkoutflow) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
@@ -618,9 +619,11 @@ iPhone의 화면 구조를 고려합니다.
 | 항목 | 남은 이유 | 끝내는 조건 |
 | --- | --- | --- |
 | iPhone Safari와 설치형 PWA | 2차 배포 전 변경을 실제 iPhone에서 보지 않았습니다 | 소유자의 실기기 검수 |
+| 공개 데모의 실기기와 자정 전환 | 2026-12-30 일회용 서버와 Chrome 393px에서 로그인, 두 창 동시 체험, 조회 화면, 쓰기 거절과 2시간 만료를 확인했습니다. 그 뒤 재검수에서 고친 만료 확인 중 화면은 합성 응답으로만 확인했습니다. iPhone과 자정에 예시 데이터가 바뀌는 순간은 보지 않았습니다 | 실제 서버 연동 검수, 소유자의 실기기 검수, 배포 뒤 첫 자정 확인 |
 | 24시간 자동 종료, 장시간 잠금 뒤 알림음 | 실제 기기에서 긴 시간이 필요합니다 | 실기기 확인 |
 | 실제 메일 재인증, Google 연결 | 격리 검사는 메일과 Google을 대역으로 씁니다 | [배포 뒤 확인](../../../overload-server/deploy/production/CI-HANDOFF.md#after-deploy) |
 | `main` 병합, 정식 이미지, 2차 배포 | 소유자가 앱을 더 검수하는 동안 보류합니다 | 소유자의 지시. DB 변경과 배포는 각각 따로 승인 |
+| 약관·처리방침의 공개 데모 설명 | 원문은 아직 공동 편집과 30분 종료를 설명합니다 | 소유자가 새 문구를 승인. 데모 변경과 함께 배포 |
 | 약관·처리방침의 시행일과 “공개 전에 확인” 문구 | 공개일과 공급자 계약 조건이 정해지지 않았습니다 | 소유자가 날짜와 문구를 확정. 원문을 고치면 앱 번들도 바뀝니다 |
 | 공개 전 개인정보·운영 점검 | 운영 서버와 공급자 계정에서만 확인할 수 있습니다 | [점검 목록](../product/legal/public-release-checklist.md) |
 
@@ -983,7 +986,7 @@ Task 009 5E는 새 의존성 없이 Vite 빌드 플러그인과 네이티브 Ser
 - 한 사용자당 진행 운동 하나이며 한 기기만 편집합니다. 편집 권한 가져오기는 사용자의 최종 승인이고 이전 기기의 응답을 요구하지 않습니다.
 - 새 epoch는 서버 최신 확정 상태와 revision 0을 기준으로 시작합니다. 이전 권한의 로컬 상태는 이전·병합·재사용하지 않습니다. 같은 기기가 권한을 다시 얻어도 서버 확정 상태에서 시작합니다.
 - 서버가 권한 상실이나 FINISHED·AUTO_CLOSED를 확정하면 활성 편집을 중단하고 미확인 원본을 분리합니다. 네트워크 오류·타임아웃·일시적 서버 오류 동안에는 보호를 유지합니다.
-- 일반·내부 개발 계정 24시간, 공개 DEMO 편집 로그인의 최초 로그인 2시간 만료와 기존 경합 보호는 세션 API를 따릅니다. AUTO_CLOSED에는 마지막 서버 확정 수행을 보존합니다. 이 기기에서 편집하던 운동의 AUTO_CLOSED를 확인하면 홈으로 돌아가며 마감 이유를 Toast로 안내합니다.
+- 일반·내부 개발 계정의 24시간 만료와 경합 보호는 세션 API를 따릅니다. 공개 데모의 체험 운동은 이 절의 저장·복원 대상이 아닙니다. AUTO_CLOSED에는 마지막 서버 확정 수행을 보존합니다. 이 기기에서 편집하던 운동의 AUTO_CLOSED를 확인하면 홈으로 돌아가며 마감 이유를 Toast로 안내합니다.
 - 타이머는 기준 시각/누적 시간으로 복원하고 매초 저장·송신하지 않습니다.
 
 <a id="workout-handoff-front-status"></a>

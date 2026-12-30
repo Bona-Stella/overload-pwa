@@ -157,7 +157,7 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
         })}
         onRetryStart={startUnknown ? () => setStartUnknown(false) : undefined} onCancelStart={() => setStartUnknown(false)}
         startIssue={startUnknown ? '운동 시작 상태를 확인하지 못했어요.' : null}
-        controls={controls} writable inheritedLock={false} sharedWorkoutBusy={false} controller={controller}
+        controls={controls} writable inheritedLock={false} controller={controller}
         exercises={exercises} activities={activities} manufacturers={manufacturers}
         generalSource={{ api: general.api, routines: generalRoutines, exercises, activities, manufacturers, memoSession: null }}
         generalSchedule={training.schedule} publishPeriod={training.publishPeriod} refreshPeriod={ignore}

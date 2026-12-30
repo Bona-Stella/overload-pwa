@@ -1,9 +1,9 @@
-import { AuthContext } from '../auth/context.ts'
+import { demoTimePassed, useDemoTimeLimit } from '../demo/useDemoTimeLimit.ts'
 import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { StatusNotice } from '../../components/ui.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
@@ -41,16 +41,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   editor?: LocalWorkoutController
   onController?: (controller: LocalWorkoutController | null) => void
 }) {
-  const demo = useContext(AuthContext)?.state
-  const demoDeadline = demo?.publicDemoDeviceId ? demo.demoAbsoluteDeadline : undefined
-  const [demoNow, setDemoNow] = useState(Date.now)
-  useEffect(() => {
-    if (!demoDeadline) return
-    const update = () => setDemoNow(Date.now())
-    const timer = setTimeout(update, Math.max(0, demoDeadline - 300_000 - Date.now()))
-    document.addEventListener('visibilitychange', update)
-    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update) }
-  }, [demoDeadline])
+  const demoTime = useDemoTimeLimit()
   const [initial] = useState(() => ({ server, onReady }))
   const opened = useRef(false)
   const [checking, setChecking] = useState(false)
@@ -227,8 +218,8 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     // SAVED still describes the previous save until the FINISH request starts.
     authenticated && state.syncStatus === 'SAVED' && (!state.writable || !state.workout.finish.ack))
   const onReopenLocal = retryLocal ? () => void retryOpen() : undefined
-  const statusMessage = demoDeadline && demoNow >= demoDeadline - 300_000
-    ? '데모 이용 시간이 5분 이내에 종료돼요.' : undefined
+  const statusMessage = demoTime === 'passed' ? demoTimePassed
+    : demoTime === 'near' ? '데모 이용 시간이 5분 이내에 종료돼요.' : undefined
   const notices = [
     !state.writable && !state.issue && !state.syncIssue && state.syncStatus !== 'OTHER' && !preparingSummary && !confirmingFinish
       && <SaveNote key="access" title="지금은 보기만 할 수 있어요" reason="운동 정보를 다시 확인해 주세요." />,
@@ -238,11 +229,11 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     !!(sync || editor) && (state.workout.approvalResults.some(r => r.status === 'PENDING') || !!state.workout.pendingResolution)
       && <ApprovalControls key="approval" state={state} controller={controller} />,
   ].filter(Boolean)
-  return <LocalWorkoutView settings={settings} state={state} controller={controller}
+  return <LocalWorkoutView settings={settings} state={demoTime === 'passed' ? { ...state, writable: false } : state} controller={controller}
     definitions={definitions} manufacturers={manufacturers} activities={activities}
     equipmentApi={equipmentApi} onInvalidEquipment={sync?.onInvalid}
     benchmarks={benchmarks} suggestions={suggestions} cardioSuggestions={cardioSuggestions} currentCardioReference={currentReview}
-    visible={visible} timingVisible={timingVisible} onHome={onHome} onSettings={onSettings} openingSettings={openingSettings} backLabel={backLabel} statusMessage={statusMessage} notices={notices} progressAssessment={progress.value}
+    visible={visible} timingVisible={timingVisible} onHome={onHome} onSettings={onSettings} openingSettings={openingSettings} backLabel={backLabel} statusMessage={statusMessage} pausedReason={demoTime === 'passed' ? demoTimePassed : undefined} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending} readRecovery={recovery}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}
     recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했어요. 연결을 확인해 주세요.' : checkFailure === 'changed'

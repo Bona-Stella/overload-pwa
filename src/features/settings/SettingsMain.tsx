@@ -74,7 +74,8 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
     {reviewPwa ?? <PwaStatus review={review} hidden={hidden}
       leadingRow={onReload && <SettingsRow icon="refresh" title="앱 새로고침" description="현재 페이지 다시 열기" onClick={onReload} busy={busy} pending={reloadPending} />} />}
     <Card className={styles.rows} aria-label="루틴 관리">
-      <SettingsRow icon="download" title="루틴 가져오기" description="저장한 파일을 새 루틴으로 추가" onClick={onRoutineImport} busy={busy} />
+      <SettingsRow icon="download" title="루틴 가져오기" description={publicDemo ? '데모에서는 루틴을 가져올 수 없어요.' : '저장한 파일을 새 루틴으로 추가'}
+        unavailableLabel="이용 불가" onClick={publicDemo ? undefined : onRoutineImport} busy={busy} />
       <SettingsRow icon="upload" title="루틴 내보내기" description="선택한 루틴을 파일로 저장" onClick={onRoutineExport} busy={busy} />
     </Card>
     {(onSupport || onNotices || guideRow) && <Card className={styles.rows} aria-label="서비스 정보 메뉴">

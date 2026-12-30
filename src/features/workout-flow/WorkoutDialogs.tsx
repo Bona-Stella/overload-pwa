@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
+import { useEntryPause } from '../../components/entry-pause.ts'
 import { useDragOrder } from '../../components/useDragOrder.ts'
 import { DragOrderHandle } from '../../components/DragOrderHandle.tsx'
 import dragStyles from '../../components/DragOrder.module.css'
@@ -15,6 +16,7 @@ import { weightDraft } from '../workout-online/validation.ts'
 import { approvalStep } from '../workout-online/approval-weight.ts'
 import type { CardioActivity, CardioPlan, StandardExercise } from '../workout-online/types.ts'
 import { KgWheel } from './WeightFocus.tsx'
+import { usePublicDemo } from '../auth/context.ts'
 import { FootNote } from './SaveStatus.tsx'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import type { WeightFocusData } from './types.ts'
@@ -26,11 +28,11 @@ export function ConfirmWorkoutAction({ title, action, message, onClose, onConfir
   title: string; dismiss?: string; action: string; message: ReactNode; saveIssue?: ReactNode; pending?: boolean; onClose: () => void; onConfirm: () => void
   tone?: 'info' | 'warning' | 'destructive'
 }) {
-  const cancel = useRef<HTMLButtonElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null), paused = useEntryPause() !== null
   return <Dialog title={title} tone={tone} onClose={onClose} dismissBlocked={pending} initialFocus={cancel}>
     <div className="stack"><p>{message}</p>{saveIssue}<div className={styles.actions} data-dialog-actions>
       <Button variant="neutral" ref={cancel} pending={pending} onClick={onClose}>{dismiss}</Button>
-      <Button variant={tone === 'info' ? 'primary' : tone} loading={pending} onClick={onConfirm}>{action}</Button>
+      <Button variant={tone === 'info' ? 'primary' : tone} loading={pending} disabled={paused} onClick={onConfirm}>{action}</Button>
     </div></div>
   </Dialog>
 }
@@ -40,6 +42,7 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
   onSave: (value: string, mode: 'today' | 'progression') => void; onClose: () => void
   progressionNote?: string; saveIssue?: ReactNode
 }) {
+  const demo = usePublicDemo(), paused = useEntryPause() !== null
   const [value, setValue] = useState(weight.workingUnavailable ? '' : weight.working || '0'), [mode, setMode] = useState<'today' | 'progression'>('today')
   const [confirmed, setConfirmed] = useState(!weight.workingInitial && !!weight.working)
   const [issue, setIssue] = useState('')
@@ -52,16 +55,16 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
         step={approvalStep(weight.loadType) === '2.5' ? 2.5 : 1} value={value}
         onChange={next => { setValue(next); setConfirmed(true); setIssue('') }} />
       <div className={styles.weightMode}>
-        <div className={segmented.segment} role="group" aria-label="변경 방식">
+        {!demo && <div className={segmented.segment} role="group" aria-label="변경 방식">
           <Button aria-pressed={mode === 'today'} onClick={() => setMode('today')}>오늘만 변경</Button>
           <Button aria-pressed={mode === 'progression'} disabled={!progressionAllowed} onClick={() => setMode('progression')}>진행 {label} 변경</Button>
-        </div>
-        <p role="status">{mode === 'today' ? '이번 운동에만 적용하고 기준 기록에는 넣지 않아요.' : progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연해요.'}</p>
-        {!progressionAllowed && <p>진행 {label} 변경은 원래 루틴에 있던 운동에서만 사용할 수 있어요.</p>}
+        </div>}
+        <p role="status">{demo ? '변경한 중량은 이번 체험 운동에만 적용돼요.' : mode === 'today' ? '이번 운동에만 적용하고 기준 기록에는 넣지 않아요.' : progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연해요.'}</p>
+        {!demo && !progressionAllowed && <p>진행 {label} 변경은 원래 루틴에 있던 운동에서만 사용할 수 있어요.</p>}
       </div>
       <FootNote>완료한 세트는 그대로예요.</FootNote>
       {issue && <StatusNotice error>{issue}</StatusNotice>}
-      <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" onClick={() => {
+      <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" disabled={paused} onClick={() => {
         try { onSave(weightDraft(value), mode) }
         catch (error) { setIssue(error instanceof Error ? error.message : '변경 중량을 확인해 주세요.') }
       }}>확인</Button></div>
@@ -76,6 +79,7 @@ export function ExerciseList({ weights, cardio, current, onClose, onSelect, onAp
 }) {
   const [order, setOrder] = useState(() => ({ weights: weights.map(w => w.id), cardio: cardio.map(c => c.id) }))
   const [moveNotice, setMoveNotice] = useState('')
+  const paused = useEntryPause() !== null
   const helpId = useId()
   const sorting = useDragOrder<'weights' | 'cardio'>(move)
   const changed = order.weights.some((id, i) => weights[i]?.id !== id) || order.cardio.some((id, i) => cardio[i]?.id !== id)
@@ -103,7 +107,7 @@ export function ExerciseList({ weights, cardio, current, onClose, onSelect, onAp
             data-order-row={item.id} data-workout-row={item.id} data-dragging={dragging && sorting.drag?.from === index}
             style={sorting.rowStyle(kind, index)}>
             <span className={orderStyles.number}>{String(index + 1).padStart(2, '0')}</span>
-            <Button shape="control" className={styles.listSelect} aria-label={item.name} aria-current={item.id === current ? 'step' : undefined}
+            <Button shape="control" className={styles.listSelect} aria-label={item.name} aria-current={item.id === current ? 'step' : undefined} disabled={paused}
               aria-disabled={!!sorting.drag} onClick={() => { if (!sorting.drag) onSelect(item.id) }}>
               <span className={orderStyles.orderInfo}><strong title={item.name}>{item.name}</strong><small>{item.status}</small></span>
             </Button>
@@ -116,7 +120,7 @@ export function ExerciseList({ weights, cardio, current, onClose, onSelect, onAp
       })}
       <div className={styles.actions} data-dialog-actions>
         <Button variant="neutral" onClick={onClose}>목록 닫기</Button>
-        <Button variant="primary" disabled={!changed || !!sorting.drag} onClick={() => onApply(order)}>변경하기</Button>
+        <Button variant="primary" disabled={paused || !changed || !!sorting.drag} onClick={() => onApply(order)}>변경하기</Button>
       </div>
     </div>
   </Dialog>
@@ -125,11 +129,12 @@ export function ExerciseList({ weights, cardio, current, onClose, onSelect, onAp
 export function SessionExerciseSearch({ replace, exercises, onSelect, onClose, saveIssue }: {
   saveIssue?: ReactNode; replace: boolean; exercises: StandardExercise[]; onSelect: (exercise: StandardExercise) => void; onClose: () => void
 }) {
+  const paused = useEntryPause() !== null
   return <Dialog title={replace ? '현재 종목 교체' : '이번 운동에 종목 추가'} onClose={onClose}>
     <div className="stack">
       {saveIssue}
       <p className="muted small">이번 운동에만 적용돼요.</p>
-      <ExerciseSearch exercises={exercises} defaultOpen onSelect={onSelect} />
+      <ExerciseSearch exercises={exercises} defaultOpen disabled={paused} onSelect={onSelect} />
       <Button variant="neutral" onClick={onClose}>취소</Button>
     </div>
   </Dialog>
@@ -142,11 +147,12 @@ export function SessionCardioPlan({ activities, index, plan, canReplace = true, 
   const [draft, setDraft] = useState(() => plan ? draftCardio(plan) : emptyCardio())
   const [picking, setPicking] = useState(!plan)
   const [issue, setIssue] = useState('')
+  const paused = useEntryPause() !== null
   const action = plan ? '유산소 변경 적용' : '유산소 추가'
   return <Dialog title={plan ? '유산소 계획 편집' : '이번 운동에 유산소 추가'} onClose={onClose}>
     <form className="stack" onSubmit={event => {
       event.preventDefault()
-      if (picking) return
+      if (picking || paused) return
       try {
         onSave(cardioPlan(draft))
       } catch (error) { setIssue(error instanceof Error ? error.message : '유산소 계획을 확인해 주세요.') }
@@ -161,7 +167,7 @@ export function SessionCardioPlan({ activities, index, plan, canReplace = true, 
         {!canReplace && <small className="muted">종목 교체는 측정을 시작하기 전에 할 수 있어요.</small>}
       </Card>}
       {issue && <StatusNotice error>{issue}</StatusNotice>}
-      <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button>{!picking && <Button variant="primary" type="submit">{action}</Button>}</div>
+      <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button>{!picking && <Button variant="primary" type="submit" disabled={paused}>{action}</Button>}</div>
     </form>
   </Dialog>
 }

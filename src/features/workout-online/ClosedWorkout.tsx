@@ -1,5 +1,6 @@
 import { useCardioEstimate } from '../settings/convenience.ts'
-import { AuthContext, usePublicDemo } from '../auth/context.ts'
+import { usePublicDemo } from '../auth/context.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import type { SavedReview } from './saved-weight-review.ts'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
@@ -49,7 +50,6 @@ const recordName = (server: Session, id: string, definitions: StandardExercise[]
 type ClosedPersistence = { store: ConstructorParameters<typeof ClosedWorkoutController>[1]; acquire: ConstructorParameters<typeof ClosedWorkoutController>[6] }
 
 export function ClosedWorkout({ api, scope, recordId, getListVersion, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence, generalReadOnly = false }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; getListVersion?: (id: string) => string | undefined; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence; generalReadOnly?: boolean }) {
-  const demoDeviceId = useContext(AuthContext)?.state.publicDemoDeviceId
   const latest = useRef({ session, authorized, onServer, onInvalid, accountReady, onSettled })
   useLayoutEffect(() => { latest.current = { session, authorized, onServer, onInvalid, accountReady, onSettled } }, [session, authorized, onServer, onInvalid, accountReady, onSettled])
   const [view, setView] = useState<{ controller: ClosedWorkoutController; state: ClosedState } | null>(null)
@@ -99,7 +99,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
       }, persistence?.acquire, error => {
         cache.delete(recordId)
         latest.current.onInvalid?.(error)
-      }, cached, listVersion, demoDeviceId)
+      }, cached, listVersion)
     const update = () => {
       const state = c.getSnapshot()
       if (!state.busy) setLastIssue(state.issue)
@@ -115,7 +115,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
       void c.open(initial && !olderRecordVersion(initial.version, listVersion) ? initial : undefined)
     })
     return () => { cancelled = true; unsubscribe(); c.stop(); void store?.close() }
-  }, [api, accountReady, cache, scope, recordId, getListVersion, retry, persistence, summary, demoDeviceId])
+  }, [api, accountReady, cache, scope, recordId, getListVersion, retry, persistence, summary])
   const readOnly = useContext(ReadOnlyDetailContext)
   const writable = !!(!readOnly && accountReady && !stale && !view?.state.changesIssue && view?.state.writable
     && (deload || !generalReadOnly && review?.verified && review.version === view.state.server?.version))
@@ -158,7 +158,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   const correcting = baseline !== null
   const pending = state.pending?.status === 'PENDING'
   const writable = !readOnly && state.writable && writesReady
-  const disabled = state.busy || !writable || !!server?.deletedAt || !!state.changesIssue || pending
+  const disabled = publicDemo || state.busy || !writable || !!server?.deletedAt || !!state.changesIssue || pending
   const [autoEstimate] = useCardioEstimate(state.server?.userId ?? null)
   const batch = baseline && batchCorrection(baseline, drafts, deleted)
   const stale = !!baseline && baseline.version !== server?.version
@@ -212,7 +212,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   </>
   const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} vertical actions={[
     { label: '기록 정정', disabled: disabled || correcting, run: () => setBaseline(server) },
-    ...(!summary && !publicDemo ? [{ label: '기록 전체 삭제', danger: true, disabled: disabled || correcting, run: (event: Parameters<typeof deleteCloseGuard.arm>[0]) => { deleteCloseGuard.arm(event); setDialog(true) } }] : []),
+    ...(!summary ? [{ label: '기록 전체 삭제', danger: true, disabled: disabled || correcting, run: (event: Parameters<typeof deleteCloseGuard.arm>[0]) => { deleteCloseGuard.arm(event); setDialog(true) } }] : []),
   ]} />
   const dialogs = <>
     {confirmation}
@@ -278,7 +278,9 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
       if (await canDiscard()) closeMode()
     }}>정정 모드 종료</Button>
   </div>
-  return <><WorkoutSummary reviewContent={renderReview ? renderReview(correcting) : reviewContent} {...data}
+  const review = renderReview ? renderReview(correcting) : reviewContent
+  return <><WorkoutSummary {...data}
+    reviewContent={publicDemo ? <><DemoReadOnlyNotice>데모에서는 운동 기록을 수정할 수 없어요.</DemoReadOnlyNotice>{review}</> : review}
     recordFacts={preview?.recordFacts ?? data.recordFacts} manufacturers={manufacturers}
     onBack={async () => { if (!correcting || await canDiscard()) { closeMode(); onBack() } }} backLabel={backLabel}
     detail={!summary} recordMenu={readOnly ? undefined : menu} recordFooter={footer}

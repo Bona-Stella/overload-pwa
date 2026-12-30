@@ -7,6 +7,7 @@ import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { Button, StatusNotice } from './ui.tsx'
 import { Dialog } from './Dialog.tsx'
+import { useHeldEntryDialog } from './entry-pause.ts'
 import { extendWheelOptions, numericStateDescription, wheelOptions } from './wheel-options.ts'
 import type { NumericValueState, WheelAdjust } from './wheel-options.ts'
 import styles from './NumberWheel.module.css'
@@ -82,8 +83,9 @@ function NumberWheelControls({ label, value, onChange, disabled, pending, unit, 
   </div>
 }
 
-function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelection = validate, onChange, disabled, inputMode, formatOption, directHint, onClose }:
+function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelection = validate, onChange, disabled: unavailable, inputMode, formatOption, directHint, onClose }:
   Pick<Props, 'label' | 'value' | 'unit' | 'adjust' | 'validate' | 'validateSelection' | 'onChange' | 'disabled' | 'inputMode' | 'formatOption' | 'directHint'> & { seed: string; onClose: () => void }) {
+  const paused = useHeldEntryDialog(), disabled = unavailable || paused !== null
   const [direct, setDirect] = useState(false)
   const [draft, setDraft] = useState(value)
   const [selected, setSelected] = useState(seed)
@@ -153,7 +155,7 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
         <input ref={directInput} className={ui.input} inputMode={inputMode ?? (unit === 'kg' ? 'decimal' : 'numeric')} value={draft} onChange={event => setDraft(event.target.value)} />
         {directHint && <small>{directHint}</small>}
       </label>
-      {issue && <StatusNotice error>{issue}</StatusNotice>}
+      {paused ? <StatusNotice>{paused}</StatusNotice> : issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.actions}>
         <Button onClick={onClose}>취소</Button>
         <Button variant="primary" disabled={disabled} onClick={confirmDirect}>확인</Button>
@@ -187,7 +189,7 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
           })}
         </div>
       </div>
-      {issue && <StatusNotice error>{issue}</StatusNotice>}
+      {paused ? <StatusNotice>{paused}</StatusNotice> : issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.footer}>
         <div className={styles.actions}>
           <Button onClick={() => {

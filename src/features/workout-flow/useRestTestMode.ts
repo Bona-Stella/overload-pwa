@@ -1,6 +1,7 @@
 import { useCallback, useContext, useSyncExternalStore } from 'react'
 import { AuthContext } from '../auth/context.ts'
 import type { AuthState } from '../auth/controller.ts'
+import { deviceValues } from '../settings/device-values.ts'
 import type { Scope } from '../workout-online/types.ts'
 
 const changed = 'overload:rest-test-mode'
@@ -12,13 +13,13 @@ function restTestKey(scope: Scope | null | undefined, auth: AuthState | undefine
   return `overload.rest-test-mode.v2:${scope.userId}:${scope.dataGeneration}`
 }
 
-function readSetting(key: string | null) {
+function readSetting(key: string | null, auth: AuthState | undefined) {
   if (!key) return false
-  try { return localStorage.getItem(key) === 'true' } catch { return false }
+  try { return deviceValues(auth?.publicDemoDeviceId).getItem(key) === 'true' } catch { return false }
 }
 
 export function readRestTestMode(scope: Scope, auth: AuthState | undefined) {
-  return readSetting(restTestKey(scope, auth))
+  return readSetting(restTestKey(scope, auth), auth)
 }
 
 export function useRestTestMode(scope: Scope | null | undefined) {
@@ -34,13 +35,13 @@ export function useRestTestMode(scope: Scope | null | undefined) {
       window.removeEventListener(changed, notify)
     }
   }, [key])
-  const snapshot = useCallback(() => readSetting(key), [key])
+  const snapshot = useCallback(() => readSetting(key, auth?.state), [auth?.state, key])
   const value = useSyncExternalStore(subscribe, snapshot, serverSnapshot)
-  const save = useCallback((next: boolean) => {
+  function save(next: boolean) {
     if (!key || key !== restTestKey(scope, auth?.controller.getSnapshot())) return false
-    try { localStorage.setItem(key, String(next)) } catch { return false }
+    try { deviceValues(auth?.state.publicDemoDeviceId).setItem(key, String(next)) } catch { return false }
     window.dispatchEvent(new Event(changed))
     return true
-  }, [auth?.controller, key, scope])
+  }
   return [value, save, key !== null] as const
 }

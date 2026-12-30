@@ -13,15 +13,15 @@ import type { SuspensionReason } from './suspension.ts'
 import type { InquiryRequest } from '../support/inquiry.ts'
 
 export type AccountTier = 'TEST' | 'FREE' | 'PLUS'
-export type DemoWindow = { publicDemoDeviceId: string; demoIdleDeadline: number; demoAbsoluteDeadline: number }
+export type DemoWindow = { publicDemoDeviceId: string; demoDeadline: number }
 export type ServerSession = { userId: string; tier: AccountTier } & Partial<DemoWindow>
 
-function demoWindow(data: Record<string, unknown>): DemoWindow {
+/** The remaining time counts from the request, so an answer that was long on its way never moves the limit back. */
+function demoWindow(data: Record<string, unknown>, sentAt: number): DemoWindow {
   const instant = (value: unknown) => typeof value === 'string' ? Date.parse(value) : NaN
-  const checked = instant(data.checkedAt), idle = instant(data.idleExpiresAt), absolute = instant(data.absoluteExpiresAt)
-  if (!uuid(data.deviceId) || !Number.isFinite(checked) || !(idle > checked) || !(absolute > checked)) throw new AuthError('RESPONSE_INVALID')
-  const now = Date.now()
-  return { publicDemoDeviceId: data.deviceId, demoIdleDeadline: now + idle - checked, demoAbsoluteDeadline: now + absolute - checked }
+  const checked = instant(data.checkedAt), expires = instant(data.expiresAt)
+  if (!uuid(data.deviceId) || !Number.isFinite(checked) || !(expires > checked)) throw new AuthError('RESPONSE_INVALID')
+  return { publicDemoDeviceId: data.deviceId, demoDeadline: sentAt + expires - checked }
 }
 export type Identity = { id: string; provider: 'email' | 'google' }
 export type Contact = { status: 'VERIFIED'; maskedEmail: string; emailProof: { verifiedAt: string; validUntil: number | null } | null }
@@ -364,26 +364,20 @@ export class AuthApi {
     return this.call(path, 'POST', body, csrf)
   }
   async session(signal?: AbortSignal): Promise<ServerSession | null> {
+    const sentAt = Date.now()
     try {
       const { status, data, evidence } = await this.call('/api/v1/auth/session', 'GET', undefined, undefined, signal)
       if (status !== 200 || !object(data) || !uuid(data.userId)
         || (data.tier !== 'TEST' && data.tier !== 'FREE' && data.tier !== 'PLUS')) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
       if (data.publicDemo === true) {
         if (data.tier !== 'TEST' || !uuid(data.deviceId)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
-        return { userId: data.userId, tier: data.tier, ...demoWindow(data) }
+        return { userId: data.userId, tier: data.tier, ...demoWindow(data, sentAt) }
       }
       return { userId: data.userId, tier: data.tier }
     } catch (error) {
       if (error instanceof AuthError && error.status === 401 && error.code !== 'PUBLIC_DEMO_UNAVAILABLE') return null
       throw error
     }
-  }
-  async demoActivity(deviceId: string): Promise<DemoWindow> {
-    const csrf = this.csrf
-    if (!csrf) throw new AuthError('CSRF_INVALID', 403)
-    const { data, status } = await this.call('/api/v1/auth/public-demo/activity', 'POST', { deviceId }, csrf)
-    if (status !== 200 || !object(data) || data.deviceId !== deviceId) throw new AuthError('RESPONSE_INVALID')
-    return demoWindow(data)
   }
   async loginPublicDemo(email: string) {
     const { status, evidence } = await this.post('/api/v1/auth/public-demo/login', { email })

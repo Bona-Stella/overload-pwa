@@ -80,7 +80,7 @@ const r02 = location.pathname === '/r02'
 const deload = location.pathname.startsWith('/deload-') || homeWeekReview
 const deloadPerform = location.pathname.startsWith('/deload-perform-')
 const deloadTransitions = location.pathname === '/deload-transitions'
-const publicDeload = location.pathname.startsWith('/deload-') && location.pathname.endsWith('-mobile')
+const overdueDeload = location.pathname === '/deload-perform-mobile'
 const deloadRoot = '/api/v1/deload-periods'
 const alternatePreset = '81000000-1111-4222-8333-000000000010'
 const checks = [], measurements = {}, requests = [], holds = new Map()
@@ -114,13 +114,8 @@ const finishedDeloadSessions = new Map()
 let terminalDeload = null, fixedEnd = null, lostEnd = true
 let completionNoticeId = null
 if (deloadPerform) {
-  deloadPeriod = periodFixture(publicDeload ? addDays(deloadToday(), -7) : deloadToday())
-  if (publicDeload) {
-    const plan = deloadPeriod.plans[0]
-    plan.plannedDate = deloadToday()
-    active = exerciseFixture(deloadPeriod, { id: '81000000-1111-4222-8333-000000000049', planId: plan.id, expectedPlanVersion: plan.version,
-      startedAt: new Date().toISOString(), workoutDate: deloadToday(), startedTimeZone: deloadPeriod.timeZone, editorDeviceId: EXERCISE })
-  }
+  deloadPeriod = periodFixture(overdueDeload ? addDays(deloadToday(), -7) : deloadToday())
+  if (overdueDeload) deloadPeriod.plans[0].plannedDate = deloadToday()
 }
 if (deloadMotion) deloadPeriod = periodFixture(deloadToday())
 let benchmarkAvailable = true, verifiedAt
@@ -146,7 +141,7 @@ async function fetcher(input, options) {
   } else if (path === settings) reply = response(serverSettings)
   else if (path === settings + '/manufacturers') reply = response({ ...scope, version: '0', useAll: true,
     selectedIds: [], lockedIds: [], routineCounts: {} })
-  else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId, tier: publicDeload ? 'TEST' : 'FREE', ...(publicDeload ? { publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(), idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + (deloadPerform ? 240000 : 7200000)).toISOString() } : {}) })
+  else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId, tier: 'FREE' })
   else if (path === '/api/v1/auth/csrf') reply = response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
   else if (path === '/api/v1/auth/identities') reply = response({
     identities: [{ id: EXERCISE, provider: 'email' },
@@ -377,8 +372,7 @@ async function fetcher(input, options) {
     reply = response({ ...scope, sessionId: fadeRecord.id, version: fadeRecord.version, frozen: null, current: [], approvals: [], routineVersion: null })
   else if (path === activePath) reply = response({ ...scope, session: active })
   else if (deloadPerform && path === startPath + '/deload' && method === 'POST') {
-    if (!deloadPeriod?.plans.some(plan => plan.id === body.planId && plan.version === body.expectedPlanVersion && plan.plannedDate === body.workoutDate)
-      || publicDeload && body.editorDeviceId !== DEVICE) return response({ code: 'DELOAD_PLAN_VERSION_CONFLICT' }, 409)
+    if (!deloadPeriod?.plans.some(plan => plan.id === body.planId && plan.version === body.expectedPlanVersion && plan.plannedDate === body.workoutDate)) return response({ code: 'DELOAD_PLAN_VERSION_CONFLICT' }, 409)
     if (active) return response(active, 200)
     active = exerciseFixture(deloadPeriod, body)
     reply = response(active, 201)
@@ -1403,7 +1397,7 @@ async function deloadScreens() {
   check('rest conversion uses period version and submits no invented plans',
     [deloadPeriod.currentMethod, deloadPeriod.plans.length, restWrite.body.dates], ['REST', 0, []])
   check('deload surfaces fit the selected Chromium viewport', document.documentElement.scrollWidth <= innerWidth, true)
-  measurements.deloadViewport = [innerWidth, publicDeload ? 'public' : 'normal']
+  measurements.deloadViewport = innerWidth
 }
 
 const workoutEntrance = { from: '32px 0px', to: '0px 0px', duration: 250, easing: 'cubic-bezier(.2, .7, .3, 1)' }
@@ -1486,13 +1480,7 @@ async function deloadPerformances() {
     all.click()
     await until(() => visible('section.record-feed[aria-label="전체 운동 이력"]'), 'common history feed')
   }
-  if (publicDeload) {
-    await until(() => auth.getSnapshot().publicDemoDeviceId === DEVICE, 'verified public login')
-    await until(() => has('다른 사용자가 운동 체험 중'), 'shared active editor')
-    check('public login cannot resume, take over or force-end another login', [!!button('운동 이어가기'), !!button('편집권 가져오기'), !!button('무수행 회차 정리')], [false, false, false])
-    active = null
-    const refresh = await until(() => button('새로고침'), 'shared editor refresh')
-    refresh.click()
+  if (overdueDeload) {
     await choose('계속하기')
     await until(() => !document.querySelector('dialog[open]'), 'advice closed')
     check('the eighth-day prompt keeps the active period and only appears once', has('권장 디로딩 기간이 지났어요'), false)
@@ -1503,12 +1491,10 @@ async function deloadPerformances() {
   check('home START enters from the right like the next exercise', starts, reduced ? [] : [workoutEntrance, workoutEntrance])
   check('workout entrance does not introduce horizontal scrolling', document.documentElement.scrollWidth <= innerWidth, true)
   const started = requests.find(row => row.path === startPath + '/deload')
-  const minimum = publicDeload ? DEVICE : active.editorDeviceId
   check('exercise START preserves the plan version, zoned date and the current editor',
     [started.body.planId, started.body.expectedPlanVersion, started.body.startedTimeZone, started.body.editorDeviceId, Object.hasOwn(started.body, 'routineId')],
-    [deloadPeriod.plans[0].id, '0', 'Asia/Seoul', minimum, false])
+    [deloadPeriod.plans[0].id, '0', 'Asia/Seoul', active.editorDeviceId, false])
   check('the shared warmup uses the sealed deload weight', has('50kg'), true)
-  if (publicDeload) await until(() => has('데모 이용 시간이 5분 이내에 종료돼요.'), 'non-modal DEMO expiry warning')
   await goHome()
   await choose('운동 이어가기')
   await until(() => has('DELOAD') && button('준비운동 완료'), 'same session reopened')
@@ -1528,11 +1514,11 @@ async function deloadPerformances() {
   }
   restore()
   if (location.pathname === '/deload-perform-arrival') return
-  if (publicDeload) {
+  if (overdueDeload) {
     await goHome()
     await openDetail()
     await until(() => has('진행 중인 운동을 먼저 종료해 주세요'), 'active session protection')
-    check('public login cannot cancel a period with its own active workout', !!button('디로딩 취소'), false)
+    check('a period cannot be cancelled during its workout', !!button('디로딩 취소'), false)
     await choose('홈으로')
     await choose('운동 이어가기')
     await choose('종료')
@@ -1541,9 +1527,9 @@ async function deloadPerformances() {
     await choose('운동 종료')
     await until(() => requests.some(row => row.path.endsWith('/finish')), 'empty workout finished by its editor')
     const emptyFinish = requests.find(row => row.path.endsWith('/finish'))
-    check('public empty finish preserves its editor and has no performed sets',
+    check('an empty finish keeps its editor and has no performed sets',
       [emptyFinish.body.editorDeviceId, emptyFinish.body.snapshot.performedSets.length, count(startPath + '/deload', 'POST'),
-        requests.some(row => row.path.endsWith('/takeover'))], [DEVICE, 0, 1, false])
+        requests.some(row => row.path.endsWith('/takeover'))], [started.body.editorDeviceId, 0, 1, false])
     await choose('홈으로 돌아가기')
     await openDetail()
     await until(() => button('디로딩 취소'), 'idle period can be cancelled')
@@ -1657,7 +1643,7 @@ async function deloadPerformances() {
     const restEnd = await until(() => visible('.record-calendar button[aria-label="' + overdue.maximumEndDate + '"] [aria-label="디로딩"]'), 'automatic rest end boundary')
     check('automatic full rest remains visible without creating performed records', !!restEnd && !requests.some(row => row.path.includes(overdue.id) && row.method === 'POST'), true)
   }
-  measurements.deloadPerform = [innerWidth, publicDeload ? 'public' : 'normal']
+  measurements.deloadPerform = innerWidth
   check('workout and period surfaces fit the selected viewport', document.documentElement.scrollWidth <= innerWidth, true)
 }
 

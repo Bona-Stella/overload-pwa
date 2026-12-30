@@ -16,6 +16,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import type { MouseEvent, ReactNode } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { draftSaveFailure } from '../../components/common-ui/message-copy.ts'
+import { EntryPause } from '../../components/entry-pause.ts'
 import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import { WorkoutFrame, Warmup, RestActions, StartActions, ExerciseNavigation, WeightRecommendation } from '../workout-flow/WorkoutFrame.tsx'
 import type { ExerciseScrollPosition } from '../workout-flow/WorkoutFrame.tsx'
@@ -46,7 +47,7 @@ import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
 import { cardioCompletionInput, setCompletionInput } from './completion-input.ts'
 import { useRestAudio, useRestTimerAudio } from '../workout-flow/useRestAudio.ts'
-import { AuthContext } from '../auth/context.ts'
+import { AuthContext, usePublicDemo } from '../auth/context.ts'
 import { readRestTestMode } from '../workout-flow/useRestTestMode.ts'
 import { useStartCountdown } from '../workout-flow/useStartCountdown.ts'
 import { useAutoStart, useCardioEstimate } from '../settings/convenience.ts'
@@ -62,13 +63,15 @@ const cancelIssues: Record<Exclude<CancelResult, 'cancelled'>, string> = {
   failed: '취소 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
 }
 const FINAL_SET_REVIEW_WINDOW_MS = 750
-export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, equipmentApi, onInvalidEquipment, visible = true, timingVisible = visible, currentCardioReference, onHome = () => {}, onSettings, openingSettings, backLabel, statusMessage, notices, progressAssessment, progressAssessmentPending = false, readRecovery, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, accountIssue, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
+export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, equipmentApi, onInvalidEquipment, visible = true, timingVisible = visible, currentCardioReference, onHome = () => {}, onSettings, openingSettings, backLabel, statusMessage, pausedReason, notices, progressAssessment, progressAssessmentPending = false, readRecovery, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, accountIssue, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
   settings?: WorkoutSettingsResponse; state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
   timingVisible?: boolean
   currentCardioReference?: { id: string; reference?: RecentCardio['previous'] }
   activities?: CardioActivity[]; suggestions?: Suggestions<RecentPerformance>; cardioSuggestions?: Suggestions<RecentCardio>
   equipmentApi?: Pick<WorkoutApi, 'recentPerformance'>; onInvalidEquipment?: (error: unknown) => void
   visible?: boolean; onHome?: () => void; onSettings?: () => void; openingSettings?: boolean; backLabel?: string; statusMessage?: string; notices?: ReactNode
+  /** Why every entry waits for now, although the workout itself is fine. */
+  pausedReason?: string
   progressAssessment?: ProgressAssessment; progressAssessmentPending?: boolean; benchmarks?: SessionBenchmarks
   readRecovery?: { toast: ToastMessage | null; dismiss: (id: ToastMessage['id']) => void }
   createSetId?: () => string; preparingSummary?: boolean; confirmingFinish?: boolean; navigationIssue?: string; recheckIssue?: string
@@ -76,6 +79,12 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   retryFinish?: () => Promise<string | undefined>
 }) {
   const [now, setNow] = useState(Date.now), [modal, setModal] = useState<Modal | null>(null), [editing, setEditing] = useState(false)
+  const demo = usePublicDemo()
+  const [openPickers, setOpenPickers] = useState(0)
+  const entryPause = useMemo(() => ({ reason: pausedReason ?? null, hold: () => {
+    setOpenPickers(count => count + 1)
+    return () => setOpenPickers(count => count - 1)
+  } }), [pausedReason])
   const [saveDetailsOpen, setSaveDetailsOpen] = useState(false)
   const [openedError, setOpenedError] = useState<ErrorDetailsData>()
   const syncCoolingDown = useRetryDelay(state.syncRetryAt)
@@ -211,7 +220,8 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     id: alertsActive ? restKey(audioRest) : null, ends: restEnd, now: restNow,
     remaining: restEnd === undefined ? 0 : Math.max(0, Math.ceil((restEnd - restNow) / 1000)),
     countdown: audioAlerts.sound, middleAt: audioAlerts.middle ? audioRest?.middleAt ?? defaultRestAlerts.middleAt : undefined,
-    userId: workout?.userId, dataGeneration: workout?.dataGeneration, workoutId: workout ? `${workout.dataGeneration}:${workout.sessionId}` : undefined,
+    // The alert history of a trial stays in this page.
+    userId: demo ? undefined : workout?.userId, dataGeneration: workout?.dataGeneration, workoutId: workout ? `${workout.dataGeneration}:${workout.sessionId}` : undefined,
   })
   useEffect(() => {
     const tick = () => setNow(Date.now())
@@ -492,6 +502,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   let actions: ReactNode
   if (keepFinalActions) actions = finalActions
   else if (finishRecovery) actions = finishAction
+  else if (pausedReason) actions = weight && !warmup && <Button onClick={onHome}>{(backLabel ?? '홈') + '으로 돌아가기'}</Button>
   else if (blocked && !finishInFlight) {
     const recheck = localOnly ? onReconnect : onReopenLocal ?? onRecheckSession
     actions = recheck && <Button loading={reopeningLocal} onClick={recheck}>{localOnly ? '로그인 상태 확인'
@@ -550,7 +561,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const timer = allDone ? undefined : showingRest ? remaining * 1000 : performingWeight ? clocks.currentWeightMs
     : moving ? clocks.phaseMs : preparedFrom ? Math.max(0, now - Date.parse(preparedFrom))
     : activity && activity.phase !== 'skipped' ? activity.activeMs : undefined
-  const issue = modal && modal === modalFailure?.target ? <StatusNotice error>{modalFailure.message}</StatusNotice> : null
+  const issue = pausedReason ? <StatusNotice>{pausedReason}</StatusNotice> : modal && modal === modalFailure?.target ? <StatusNotice error>{modalFailure.message}</StatusNotice> : null
   const dataStatus = workoutSaveStatus(state, finishInFlight)
   const draftRecovery = draftSaveFailed(state)
   const localIssue = (state.unsavedDrafts ? navigationIssue : undefined) ?? recheckIssue ?? state.issue
@@ -586,7 +597,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         completionProtected={id === workout.currentExerciseId && restProtected} editing={!preview && editing}
         memoOpen={open} onMemoToggle={() => setMemoOpen(value => ({ ...value, [memoKey]: !open }))}
         memoContent={<CombinationMemo preview={preview} hiddenLabel compact exerciseId={weight.standardId} equipment={weight} active={visible && open && !preview} />}
-        progressNote={workout.snapshot.sessionExercises.some(e => e.id === id && e.replacesInitialExerciseId) ? '바꾼 운동 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트 · 원래 계획을 달성했는지는 운동을 저장한 뒤 알 수 있어요.' : changedCombination ? '오늘만 바꾼 구성 · 승인 중량 검토에서 제외' : undefined}
+        progressNote={workout.snapshot.sessionExercises.some(e => e.id === id && e.replacesInitialExerciseId) ? '바꾼 운동 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트' + (demo ? '' : ' · 원래 계획을 달성했는지는 운동을 저장한 뒤 알 수 있어요.') : changedCombination ? demo ? '오늘만 바꾼 구성' : '오늘만 바꾼 구성 · 승인 중량 검토에서 제외' : undefined}
         approvalNote={workout.approvalResults.some(r => r.sessionExerciseId === id && r.status === 'PENDING') ? '승인 확인 필요' : '승인 요청 상태 확인'}
         onReps={(ordinal, reps) => {
           feedback.clearError()
@@ -647,7 +658,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       {activity && <WorkoutExit {...exit} preview={preview} />}
     </>
   }
-  return <>
+  return <EntryPause value={entryPause}>
     <WorkoutFrame hidden={!visible} routine={workout.initialPlan.routineName} deload={workout.initialPlan.routineId === null} exerciseScroll={exerciseScroll}
       feedback={<Toast toast={feedback.toast ?? readRecovery?.toast ?? null} onDismiss={feedback.toast ? feedback.dismiss : readRecovery?.dismiss ?? feedback.dismiss} passThrough
         bottomClearance="max(0px, calc(var(--workout-footer-height, 0px) - env(safe-area-inset-bottom)))" />}
@@ -661,7 +672,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         renderPreview: next => renderExercise(exercises.findIndex(exercise => exercise.id === next), true),
         disabled: !visible || blocked || !!modal || editing, canMove: () => !action.current, onGo: next => go(next, true) } : undefined}
       cardioFocus={!!activity && !warmup}
-      onHome={onHome} backLabel={backLabel} onEnd={requestEnd}
+      onHome={onHome} backLabel={backLabel} onEnd={requestEnd} paused={!!pausedReason}
       actions={actions || footerRecommendation ? <>{footerRecommendation}{actions}</> : undefined}
       actionsBlocked={finishInFlight} footerGuard={footerRepeatGuard}
       onRestInteraction={alertsActive && audioRest ? unlock : undefined}
@@ -689,7 +700,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         {state.lastSyncFailure && <ErrorDetailsLine details={state.lastSyncFailure} title="최근 재시도 오류" onOpen={setOpenedError} />}
         <FootNote>{draftRecovery ? draftSaveFailure.next : hasApprovalForm ? '완료한 세트와 이전 기록은 그대로예요.' : '미완료 입력은 이 기기에만 남아요.'}</FootNote>
       </section>}>
-      <fieldset inert={finishInFlight} disabled={blocked && !finishInFlight} className={styles.controls}>
+      <fieldset inert={finishInFlight} disabled={blocked && !finishInFlight && !(pausedReason && openPickers)} className={styles.controls}>
         {warmup ? <Warmup next={weight ? { name: weight.name, target: `${weight.working || '중량 미지정'}kg · ${weight.min}–${weight.max}회 × ${weight.plannedCount ?? weight.sets.length}세트`,
           equipment: equipmentLabel(weight, manufacturers) } : { name: activity!.plan.name, target: '목표 ' + formatDuration(activity!.plan.targetSeconds * 1000) }} /> : renderExercise(index)}
         {warmup && <WorkoutExit {...exit} />}
@@ -741,10 +752,11 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         if (w.timers[id]) w.timers[id].reviewing = false
       }, true)} />}
     {modal === 'cancel' && <ConfirmWorkoutAction tone="destructive" saveIssue={issue} title="운동을 취소할까요?" dismiss="계속 운동"
-      message={<>이번 기록은 모두 지워지고 되돌릴 수 없어요.<br />기록을 남기려면 운동 종료를 이용해 주세요.</>}
+      message={demo ? <>지금까지 체험한 내용이 모두 사라져요.<br />결과를 보려면 운동 종료를 이용해 주세요.</>
+        : <>이번 기록은 모두 지워지고 되돌릴 수 없어요.<br />기록을 남기려면 운동 종료를 이용해 주세요.</>}
       action="운동 취소" pending={cancelling} onClose={() => { if (!cancelling) setModal(null) }} onConfirm={() => void cancelWorkout()} />}
     {modal === 'end' && <ConfirmWorkoutAction tone="warning" saveIssue={issue} title="운동을 종료할까요?"
-      message={<>미완료 종목이 있어요.<br />완료한 기록만 요약에 표시돼요.</>}
+      message={<>미완료 종목이 있어요.<br />{demo ? '완료한 내용만 결과에 표시돼요.' : '완료한 기록만 요약에 표시돼요.'}</>}
       action="운동 종료" pending={finishing} onClose={() => { if (!finishing) setModal(null) }} onConfirm={() => void end()} />}
-  </>
+  </EntryPause>
 }

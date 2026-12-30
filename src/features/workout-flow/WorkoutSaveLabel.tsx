@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { useDelayedPending } from '../../components/useDelayedPending.ts'
+import { usePublicDemo } from '../auth/context.ts'
 import type { WorkoutSaveStatus } from '../workout-local/save-status.ts'
 import styles from './WorkoutFlow.module.css'
 
@@ -15,10 +16,14 @@ const labels = {
 } as const
 
 export function WorkoutSaveLabel({ status, syncing = false, expanded = false, onDetails }: { status: WorkoutSaveStatus; syncing?: boolean; expanded?: boolean; onDetails?: () => void }) {
+  const demo = usePublicDemo()
   const [showSaving, setShowSaving] = useState(false)
   const settled = useDelayedPending(status === 'saved' && showSaving)
   if (status !== 'saved' && showSaving !== (status === 'saving')) setShowSaving(status === 'saving')
   if (settled && showSaving) setShowSaving(false)
+
+  // A trial workout is never stored, so there is no save state to explain.
+  if (demo) return <small className={styles.saveLabel} data-workout-save-status="demo">체험 중</small>
 
   const displayed = status === 'saved' && showSaving ? 'saving' : status
   const label = labels[displayed]

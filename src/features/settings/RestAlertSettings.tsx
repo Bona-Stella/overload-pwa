@@ -9,6 +9,8 @@ import { ContinuousSettingsRange } from '../../components/common-ui/ContinuousSe
 import { Dialog } from '../../components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { usePublicDemo } from '../auth/context.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import { RestCountdown } from '../workout-flow/WorkoutFrame.tsx'
 import { REST_MIDDLE_OPTIONS, REST_PREVIEW_SECONDS, restAlertVisual } from '../workout-flow/rest-alerts.ts'
 import type { RestAlerts } from '../workout-flow/rest-alerts.ts'
@@ -104,6 +106,8 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
   const [playingSample, setPlayingSample] = useState<1 | 3 | null>(null)
   const sampleRequest = useRef<{ count: 1 | 3 } | null>(null)
   const running = run !== null
+  // The rest test only shortens this device's own rest, so it stays available in the public demo.
+  const fixed = usePublicDemo() || running
   const displayedVolume = volumeDraft ?? alerts.volume
   const dim = alerts.visual === 'dim'
   const flash = alerts.visual === 'flash'
@@ -179,40 +183,41 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
 
   return <section className={styles.page} aria-label="휴식 타이머 알림">
     <RecordSubpageHeader title="휴식 타이머 알림" onBack={onBack} backLabel="설정으로" headingRef={title} />
+    <DemoReadOnlyNotice>데모에서는 설정을 확인할 수만 있어요.</DemoReadOnlyNotice>
     <Card className={styles.card}>
-      <ToggleSection title="화면 어둡게" icon={alertIcon('dim', dim)} checked={dim} locked={running} pending={locked} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
+      <ToggleSection title="화면 어둡게" icon={alertIcon('dim', dim)} checked={dim} locked={fixed} pending={locked} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
         <SettingsReveal open={flash}><p>{visualChoiceNote}</p></SettingsReveal>
         <SettingsReveal open={dim}><p>휴식이 시작되면 바로 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p></SettingsReveal>
       </ToggleSection>
-      <ToggleSection title="화면 깜빡임" icon={alertIcon('flash', flash)} checked={flash} locked={running} pending={locked} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
+      <ToggleSection title="화면 깜빡임" icon={alertIcon('flash', flash)} checked={flash} locked={fixed} pending={locked} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
         <SettingsReveal open={dim}><p>{visualChoiceNote}</p></SettingsReveal>
         <SettingsReveal open={flash}>
           <p>휴식 종료 전, 선택한 운동 화면 영역을 깜빡여 알려줘요.</p>
           <div className={styles.field}>
             <span>알림 표시 위치</span>
             <div className={styles.locationPair} role="group" aria-label="알림 표시 위치">
-              <LocationChoice location="top" selected={alerts.top} disabled={running} pending={locked} onToggle={() => update({ top: !alerts.top })} />
-              <LocationChoice location="bottom" selected={alerts.bottom} disabled={running} pending={locked} onToggle={() => update({ bottom: !alerts.bottom })} />
+              <LocationChoice location="top" selected={alerts.top} disabled={fixed} pending={locked} onToggle={() => update({ top: !alerts.top })} />
+              <LocationChoice location="bottom" selected={alerts.bottom} disabled={fixed} pending={locked} onToggle={() => update({ bottom: !alerts.bottom })} />
             </div>
           </div>
-          <Times label="깜빡임 시작 시점" options={[3, 5, 10] as const} selected={alerts.threshold} disabled={running} pending={locked} onSelect={threshold => update({ threshold })} />
+          <Times label="깜빡임 시작 시점" options={[3, 5, 10] as const} selected={alerts.threshold} disabled={fixed} pending={locked} onSelect={threshold => update({ threshold })} />
         </SettingsReveal>
       </ToggleSection>
-      <ToggleSection title="효과음" icon={alertIcon('sound', alerts.sound)} checked={alerts.sound} locked={running} pending={locked} onToggle={() => update({ sound: !alerts.sound })}
+      <ToggleSection title="효과음" icon={alertIcon('sound', alerts.sound)} checked={alerts.sound} locked={fixed} pending={locked} onToggle={() => update({ sound: !alerts.sound })}
         onPlay={() => void playSample(1)} playing={playingSample === 1} playDisabled={!alerts.sound || !alerts.volume}>
         <SettingsReveal open={alerts.sound || alerts.middle}>
           <label className={styles.volume}>
             <span>효과음 볼륨 <strong aria-hidden="true">{displayedVolume}%</strong></span>
             <span><RestAlertIcon name="quiet" /><ContinuousSettingsRange label="효과음 볼륨" valueText={displayedVolume + '%'} min={0} max={100} step={5}
-              value={displayedVolume} disabled={running || locked || !(alerts.sound || alerts.middle)}
+              value={displayedVolume} disabled={fixed || locked || !(alerts.sound || alerts.middle)}
               onChange={value => { stopSample(); setVolumeDraft(value) }} onCommit={commitVolume}
               onCancel={() => setVolumeDraft(null)} /><RestAlertIcon name="sound" /></span>
           </label></SettingsReveal>
         <SettingsReveal open={alerts.sound}><p>휴식 종료 전 마지막 5초에 효과음이 재생돼요.</p></SettingsReveal>
       </ToggleSection>
-      <ToggleSection title="중간 알림음" icon={alertIcon('middle', alerts.middle)} checked={alerts.middle} locked={running} pending={locked} onToggle={() => update({ middle: !alerts.middle })}
+      <ToggleSection title="중간 알림음" icon={alertIcon('middle', alerts.middle)} checked={alerts.middle} locked={fixed} pending={locked} onToggle={() => update({ middle: !alerts.middle })}
         onPlay={() => void playSample(3)} playing={playingSample === 3} playDisabled={!(alerts.sound || alerts.middle) || !alerts.volume}>
-        <SettingsReveal open={alerts.middle}><Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={running} pending={locked}
+        <SettingsReveal open={alerts.middle}><Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={fixed} pending={locked}
           onSelect={middleAt => update({ middleAt })} /></SettingsReveal>
       </ToggleSection>
       {canTestRest && <ToggleSection title="휴식 테스트" checked={alerts.testMode} locked={running} pending={locked} onToggle={() => update({ testMode: !alerts.testMode })}>

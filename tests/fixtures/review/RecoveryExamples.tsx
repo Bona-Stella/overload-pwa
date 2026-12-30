@@ -8,7 +8,7 @@ import { Toast } from '../../../src/components/common-ui/Toast.tsx'
 import type { ToastMessage } from '../../../src/components/common-ui/Toast.tsx'
 import { AuthError } from '../../../src/features/auth/api.ts'
 import { AuthFeedback } from '../../../src/features/auth/AuthFeedback.tsx'
-import { authIssue, demoExpiredNotice, demoLoginIssue } from '../../../src/features/auth/controller.ts'
+import { demoExpiredNotice, demoLoginIssue, demoRenewedNotice } from '../../../src/features/auth/controller.ts'
 import { PublicDemoNotice } from '../../../src/features/auth/PublicDemoNotice.tsx'
 import { WelcomeScreen } from '../../../src/features/auth/WelcomeScreen.tsx'
 import { activeWorkoutProgress } from '../../../src/features/home/active-workout.ts'
@@ -112,8 +112,7 @@ export function RestoredExample({ failed }: { failed: boolean }) {
 /** The start screen after the server ended or refused a public demo login. */
 export function DemoEndExample({ scenario }: { scenario: 'demo-closed' | 'demo-expired' | 'demo-limited' }) {
   const [issue] = useState(() => scenario === 'demo-limited' ? demoLoginIssue(new AuthError('OTP_RATE_LIMITED', 429, 600)) : null)
-  const notice = scenario === 'demo-closed' ? authIssue(new AuthError('PUBLIC_DEMO_UNAVAILABLE', 401)).message
-    : scenario === 'demo-expired' ? demoExpiredNotice : ''
+  const notice = scenario === 'demo-closed' ? demoRenewedNotice : scenario === 'demo-expired' ? demoExpiredNotice : ''
   return <AppShell tab="home" authenticated={false} welcome anonymousEntry onNavigate={noop}>
     <WelcomeScreen embedded onStart={noop} onDemo={noop} onTerms={noop} onPrivacy={noop}
       demoNotice={<PublicDemoNotice id="welcome-demo-notice" compact />} feedback={<AuthFeedback state={{ issue, notice, challenge: null }} />} />

@@ -25,6 +25,7 @@ import { boundaryError } from '../home/load.ts'
 import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import type { DeloadRoutineSource } from './DeloadRoutineBrowse.tsx'
 import { DeloadRoutineImport } from './DeloadRoutineImport.tsx'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import styles from './Deload.module.css'
 import type { ReactNode } from 'react'
 
@@ -35,7 +36,7 @@ type PaneProps = {
   generalSource: DeloadRoutineSource; generalSchedule?: LiveSchedule; recordsRevision: number
   onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; onCancelStart?: () => void; cancellingStart?: boolean; action?: 'start' | 'retry' | 'resume' | null
   startIssue?: string | null; recentRecords?: ClosedSummary[]; onOpen: (id: string) => void; onHistory: () => void
-  progress?: ActiveWorkoutProgress; sharedWorkoutBusy: boolean; onResume: () => void; onRefresh: () => void
+  progress?: ActiveWorkoutProgress; onResume: () => void; onRefresh: () => void
   route: DeloadPlanRoute; setRoute: (route: DeloadPlanRoute, replace?: boolean) => void; navigationKey: string
   swapVisible?: boolean
   bulkMode?: { active: boolean; enter: () => void; exit: () => void }
@@ -47,7 +48,7 @@ export type DeloadPlanRoute = { page: 'detail'; routine: string } | { page: 'edi
 
 export function DeloadPeriodPane({ period, today, tab, header, notice, serverActive, records, writable, writePending = false, inheritedLock,
   controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, recordsRevision, onRoutines, onStart, onRetryStart, onCancelStart, cancellingStart, action, startIssue, recentRecords,
-  onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible, bulkMode }: PaneProps) {
+  onOpen, onHistory, progress, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible, bulkMode }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
   const [savedForm, setSavedForm] = useState<{ route: DeloadPlanRoute; version: string }>()
   const [openingImport, setOpeningImport] = useState(false)
@@ -129,6 +130,7 @@ export function DeloadPeriodPane({ period, today, tab, header, notice, serverAct
       onConfirm: async () => { if (await controls.remove(period, id)) root() } })
   }
   const message = <>
+    {tab === 'routines' && !route && <DemoReadOnlyNotice>데모에서는 루틴을 변경할 수 없어요.</DemoReadOnlyNotice>}
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     {stale && controls.issue?.code !== 'DELOAD_PERIOD_VERSION_CONFLICT' && <StatusNotice error>기간이 변경됐어요. 이전 화면으로 돌아가 최신 계획을 다시 열어 주세요.</StatusNotice>}
     {controls.changeUncertain && !['complete', 'cancel'].includes(controls.changeUncertain) && <StatusNotice><span>계획 저장을 확인하지 못했어요</span>
@@ -259,7 +261,7 @@ export function DeloadPeriodPane({ period, today, tab, header, notice, serverAct
     headerActions={<>{notice}{message}{!serverActive && today >= addDays(period.recommendedEndDate, 2) &&
       <StatusNotice>권장 7일이 지났어요. 최대 기간이 끝나면 자동으로 완료돼요.</StatusNotice>}</>}
     active={serverActive} progress={progress}
-    sharedWorkoutBusy={sharedWorkoutBusy} onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
+    onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
     onNavigate={onRoutines} onOpenRoutine={open}
     onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()} onCancelStart={onCancelStart} cancellingStart={cancellingStart}
     recentRows={recentRecords} recentFailed={records.sessionFailed}

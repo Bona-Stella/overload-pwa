@@ -37,12 +37,14 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, statusMessage, dataStatus, syncing, saveDetails, onDataStatusDetails, phase, swipeDestination }: {
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, paused = false, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, statusMessage, dataStatus, syncing, saveDetails, onDataStatusDetails, phase, swipeDestination }: {
   routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; restScreen?: RestScreen; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
   feedback?: ReactNode
   onHome: () => void; backLabel?: string; onEnd: () => void; onRestInteraction?: () => void
+  /** Moving on and finishing wait. The way back stays open. */
+  paused?: boolean
   clockRef?: RefObject<HTMLDivElement | null>
   navigation?: Navigation; swipe?: ExerciseSwipeOptions; reviewNote?: ReactNode; hidden?: boolean; cardioFocus?: boolean
   statusMessage?: string; dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveDetails?: ReactNode; onDataStatusDetails?: () => void
@@ -147,13 +149,13 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
       {saveDetails && <div className={styles.savePanel} data-workout-save-details>{saveDetails}</div>}
     </div>
     <header className={styles.topNav} data-exercise-navigation={!!navigation || undefined} aria-label={navigation ? '운동 종목 이동' : undefined} inert={restInputBlocked}>
-      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={!navigation.previous} pending={navigation.pending} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>
+      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={paused || !navigation.previous} pending={navigation.pending} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>
         <Glyph name="previous" /> 이전<small title={navigation.previous?.name}>{navigation.previous?.name ?? '첫 종목'}</small>
       </Button> : <Button shape="control" variant="quiet" onClick={onHome}><Glyph name="previous" /> {backLabel}</Button>}
       <strong title={routine} aria-label={routine}>{deload && <small className={styles.eyebrow}>DELOAD</small>}<span>{routine}</span></strong>
-      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.next ? '다음 운동 · ' + navigation.next.name : '다음 운동'} disabled={!navigation.next} pending={navigation.pending} onClick={() => navigation.next && navigation.onGo(navigation.next.id)}>
+      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.next ? '다음 운동 · ' + navigation.next.name : '다음 운동'} disabled={paused || !navigation.next} pending={navigation.pending} onClick={() => navigation.next && navigation.onGo(navigation.next.id)}>
         다음 <Glyph name="next" /><small title={navigation.next?.name}>{navigation.next?.name ?? '마지막 종목'}</small>
-      </Button> : <Button shape="control" variant="quiet" className={styles.endNavigation} onClick={onEnd}>종료</Button>}
+      </Button> : <Button shape="control" variant="quiet" className={styles.endNavigation} disabled={paused} onClick={onEnd}>종료</Button>}
     </header>
     <div className={styles.controls} inert={restInputBlocked}>
       {reviewNote}

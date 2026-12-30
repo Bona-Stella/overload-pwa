@@ -20,6 +20,7 @@ import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { newId } from '../../id.ts'
+import { usePublicDemo } from '../auth/context.ts'
 import { boundaryError } from '../home/load.ts'
 import { activeCardio } from '../home/model.ts'
 import type { CombinationMemoSession } from '../workout-online/combination-memo-session.ts'
@@ -156,6 +157,7 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
   exportFile: (ids: string[], include: boolean, signal: AbortSignal) => Promise<RoutineFileExport>
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const demo = usePublicDemo()
   const [include, setInclude] = useState(false)
   const [issue, setIssue] = useState<string>()
   const [exported, setExported] = useState<{ filename: string; url: string; shareFile: File | null; downloadRequested: boolean }>()
@@ -262,14 +264,14 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
 
   return <>
     <FileScreen active={listVisible} title="루틴 내보내기" pending={action.pending || sharing || screen.busy} onBack={screen.onBack} fixedFooter>
-      <Card>
+      {!demo && <Card>
         <div className={styles.memoHeading}>
           <h2 id="routine-export-memos" className={styles.iconTitle}><Icon icon={equipmentMemoEdit} />기구 세팅 메모 포함</h2>
           <Switch className={styles.memoToggle} checked={include} aria-labelledby="routine-export-memos" aria-describedby="routine-export-memo-hint"
             disabled={!screen.ready} pending={locked} onClick={() => setInclude(value => !value)} />
         </div>
         <p id="routine-export-memo-hint" className={styles.hint}>파일에 메모 내용이 담겨요.<br />메모는 같은 계정에서만 가져올 수 있어요.</p>
-      </Card>
+      </Card>}
       <div className={styles.exportList}>
         <div className={styles.selectionHeading}>
           <h2 id="routine-export-selection">루틴 선택</h2>

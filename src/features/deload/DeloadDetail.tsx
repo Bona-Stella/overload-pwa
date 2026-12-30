@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { useAccountTier } from '../auth/context.ts'
+import { useAccountTier, usePublicDemo } from '../auth/context.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import { usePageRead } from '../../app/usePageRead.ts'
 import { navigateBack, useNavigationGuard, useScreenHistory } from '../../app/navigation.ts'
 import { newId } from '../../id.ts'
@@ -51,6 +52,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   startHomeReady?: boolean
 }) {
   const testAccount = useAccountTier() === 'TEST'
+  const demo = usePublicDemo()
   const planningKey = `deload-planning:${scope.userId}:${scope.dataGeneration}`
   const [planningRoute, setPlanningRoute] = useScreenHistory<PlanningRoute | null>(planningKey, null)
   const [draft, setDraft] = useState<Flow | null>(null)
@@ -214,10 +216,11 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
       onBack={preview ? backToChoice : flow ? backToDetail : controls.close}
       backLabel={preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
       backDisabled={!!request || !!write || controls.startUncertain || controls.preparingStartHome || controls.changeUncertain === 'method'} />
+    <DemoReadOnlyNotice>데모에서는 디로딩 분석과 추천을 확인할 수만 있어요.</DemoReadOnlyNotice>
     {issue && !controls.startUncertain && !previewStartIssue && <StatusNotice error>{issue}</StatusNotice>}
     {!preview && startRetry}
     {!period && <DeloadEndRetry controls={controls} />}
-    {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
+    {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!demo && !training.loading && training.protection === 'ACTIVE'}
       controls={controls} periodDay={periodDay} opening={request === 'options'} onMethod={openMethod}
       returnAction={<ReturnToGeneral training={training} controls={controls} onAutomatic={controls.returnHome} />} /> : <>
         <DeloadAnalysisCard training={training} controls={controls} entry />
@@ -238,7 +241,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
           timeZonePending={awaitingTimeZone && !activePeriod ? training.analysisPending || timeZoneJustAvailable : undefined}
           recheckTimeZone={training.recheckTimeZone} />
         <div className={styles.startPlan}>
-          <Button variant="primary" disabled={!canPlan} pending={!!write} loading={request === 'options'}
+          <Button variant="primary" disabled={demo || !canPlan} pending={!!write} loading={request === 'options'}
             keepLabelDuringLoading onClick={() => openOptions()}>디로딩 시작 계획</Button>
           <p className="muted small">방식·요일 선택 → 일정 미리보기 → 바로 시작</p>
         </div>
@@ -349,12 +352,13 @@ function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedTo
 function DeloadAnalysisCard({ training, controls, entry = false }: {
   training: TrainingSchedule; controls: DeloadControls; entry?: boolean
 }) {
+  const demo = usePublicDemo()
   const analysis = training.analysis
   const gauge = analysis?.enabled ? deloadProgress(analysis) : null
   const [accumulatedWeeks, targetWeeks] = gauge?.label?.split('/') ?? []
   return <Card hero={!entry} className={entry ? styles.entryAnalysis : 'stack'}>
     <div className={styles.analysisHeading}>{!entry && <DeloadMoon />}<h2>디로딩 분석</h2>
-      {analysis && <Switch className={styles.analysisToggle} checked={analysis.enabled} aria-label="디로딩 분석" pending={!!controls.busy}
+      {analysis && <Switch className={styles.analysisToggle} checked={analysis.enabled} aria-label="디로딩 분석" disabled={demo} pending={!!controls.busy}
         onClick={() => void controls.setting(analysis, !analysis.enabled)} />}
     </div>
     {entry && analysis && !analysis.enabled && <div className={styles.analysisOff}>
@@ -381,6 +385,7 @@ function DeloadAnalysisCard({ training, controls, entry = false }: {
 }
 
 export function ReturnToGeneral({ training, controls, onAutomatic }: { training: TrainingSchedule; controls: DeloadControls; onAutomatic?: () => void }) {
+  const demo = usePublicDemo()
   const period = training.period
   if (period?.status !== 'COMPLETED' || period.returnedToGeneral) return null
   if (period.endReason === 'AUTOMATIC_COMPLETION' && onAutomatic) {
@@ -390,6 +395,6 @@ export function ReturnToGeneral({ training, controls, onAutomatic }: { training:
   return <>
     {controls.issue?.action === 'return' && <StatusNotice error>{controls.issue.text}</StatusNotice>}
     <Button variant="primary" loading={controls.busy === 'return'} pending={training.loading || !!controls.busy && controls.busy !== 'return'}
-      disabled={!!controls.changeUncertain} onClick={() => void controls.returnToGeneral(period)}>일반 모드로 복귀</Button>
+      disabled={demo || !!controls.changeUncertain} onClick={() => void controls.returnToGeneral(period)}>일반 모드로 복귀</Button>
   </>
 }

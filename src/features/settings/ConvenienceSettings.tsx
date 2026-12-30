@@ -4,6 +4,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { SettingsReveal } from '../../components/common-ui/SettingsReveal.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
+import { usePublicDemo } from '../auth/context.ts'
 import { AUTO_START_MINUTES, useAutoStart, useCardioEstimate, useWeightGuide } from './convenience.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { settingsIcons } from '../../components/icons/settings.tsx'
@@ -36,7 +37,7 @@ export function ConvenienceSettings({ userId, onBack }: { userId: string; onBack
         <p>실제 평균 속도와 활동 시간으로 거리를 계산해요.</p>
       </ToggleSection>
     </Card>
-    <p className={styles.note}>설정은 이 기기에만 저장돼요.</p>
+    <p className={styles.note}>{usePublicDemo() ? '변경한 설정은 이번 데모에서만 적용돼요.' : '설정은 이 기기에만 저장돼요.'}</p>
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
   </section>
 }

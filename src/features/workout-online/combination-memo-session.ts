@@ -9,9 +9,10 @@ import type { MemoDocument } from './combination-memo-storage.ts'
 import type { Routine, Scope } from './types.ts'
 
 type MemoApi = Pick<WorkoutApi, 'combinationMemo' | 'saveCombinationMemo'>
+export type MemoStore = Pick<CombinationMemoStore, 'list' | 'document'>
 type Issue = 'input' | 'storage' | 'read' | 'write'
-type Snapshot = { text: string; loaded: boolean; pending: boolean; saved: boolean; issue?: Issue }
-export const emptyMemo: Snapshot = { text: '', loaded: false, pending: false, saved: false }
+type Snapshot = { text: string; loaded: boolean; pending: boolean; saved: boolean; edited: boolean; issue?: Issue }
+export const emptyMemo: Snapshot = { text: '', loaded: false, pending: false, saved: false, edited: false }
 
 type Entry = {
   combination: MemoCombination
@@ -38,7 +39,7 @@ export class CombinationMemoSession {
   private readonly entries = new Map<string, Entry>()
   private channel?: BroadcastChannel
   private network = new AbortController()
-  private readonly store: CombinationMemoStore
+  private readonly store: MemoStore
   private readonly scope: Scope
   private readonly api: MemoApi
   private readonly allowed: () => boolean
@@ -46,7 +47,7 @@ export class CombinationMemoSession {
   private readonly onInvalid: (error: unknown) => void
 
   constructor(scope: Scope, api: MemoApi, allowed: () => boolean, online: () => boolean, onInvalid: (error: unknown) => void,
-    store = new CombinationMemoStore()) {
+    store: MemoStore = new CombinationMemoStore()) {
     this.scope = scope
     this.api = api
     this.allowed = allowed
@@ -174,7 +175,8 @@ export class CombinationMemoSession {
     const doc = entry.document
     const text = entry.optimistic?.text ?? doc?.draft?.text ?? doc?.queued
       ?? (doc?.frozen ? doc.frozen.text ?? '' : doc?.confirmed?.text ?? '')
-    entry.snapshot = { text, loaded: entry.loaded, pending: !!entry.optimistic || !!doc && hasPending(doc),
+    const pending = !!entry.optimistic || !!doc && hasPending(doc)
+    entry.snapshot = { text, loaded: entry.loaded, pending, edited: pending || !!doc && doc.revision !== '0',
       saved: !!doc?.confirmed && doc.confirmed.version !== '0',
       issue: entry.inputFailed ? 'input' : entry.storageFailed ? 'storage' : entry.writeFailed && doc && hasPending(doc) ? 'write' : entry.readFailed ? 'read' : undefined }
     entry.listeners.forEach(listener => listener())

@@ -162,7 +162,7 @@ test('the last routine can be replaced with an applied schedule, subject to work
   assert.match(render(), /12\.23 수요일 - 휴식/)
   for (const extra of [
     { active: session }, { attempt: true }, { action: 'start' }, { protectedView: true }, { deloadBlocked: true },
-    { sharedWorkoutBusy: true }, { completionRestDay: true }, { todayCompleted: true }, { setupChecking: true },
+    { completionRestDay: true }, { todayCompleted: true }, { setupChecking: true },
     { startReadIssue: '최신 목록 확인 실패' }, { setupWeekFailed: true }, { regularSetup: undefined },
   ]) assert.doesNotMatch(render(extra), />루틴 가져오기<|>첫 루틴을 준비해 보세요</)
   assert.match(render({ startReadIssue: '최신 목록 확인 실패' }), /TODAY.*data-content-state="error".*불러오지 못했어요.*다시 시도.*이번 주 일정/)

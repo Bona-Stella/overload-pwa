@@ -1,7 +1,10 @@
-import { useSyncExternalStore } from 'react'
+import { useContext, useSyncExternalStore } from 'react'
+import { AuthContext } from '../auth/context.ts'
+import { deviceValues } from './device-values.ts'
 
 /** An account's choice that stays on this device. */
 function useDeviceValue(name: string, userId: string | null) {
+  const demoDeviceId = useContext(AuthContext)?.state.publicDemoDeviceId
   const changed = 'overload:' + name
   const key = userId ? `overload.${name}.v1:${userId}` : null
   const value = useSyncExternalStore(notify => {
@@ -12,11 +15,11 @@ function useDeviceValue(name: string, userId: string | null) {
       window.removeEventListener(changed, notify)
     }
   }, () => {
-    try { return key && localStorage.getItem(key) } catch { return null }
+    try { return key && deviceValues(demoDeviceId).getItem(key) } catch { return null }
   }, () => null)
   function save(next: string) {
     if (!key) return false
-    try { localStorage.setItem(key, next) } catch { return false }
+    try { deviceValues(demoDeviceId).setItem(key, next) } catch { return false }
     window.dispatchEvent(new Event(changed))
     return true
   }

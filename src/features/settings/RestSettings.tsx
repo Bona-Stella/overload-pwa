@@ -13,6 +13,8 @@ import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
+import { usePublicDemo } from '../auth/context.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import type { RestInterval, RestPolicy, WorkoutSettingsPatch, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import type { WorkoutSettingsIssue } from '../workout-online/controller.ts'
 import { matchesWorkoutSettings, restPolicy, sameRestPolicy } from '../workout-online/workout-settings.ts'
@@ -90,6 +92,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
   onRetry?: () => void
 }) {
   const settings = saved?.rest
+  const demo = usePublicDemo()
   const heading = useRef<HTMLHeadingElement>(null)
   const pending = useRef(false)
   const hint = useId()
@@ -181,6 +184,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
   return <section className={styles.page} hidden={hidden} aria-label="세트 사이 휴식">
     <RecordSubpageHeader title="세트 사이 휴식" backLabel="설정으로" headingRef={heading} backDisabled={saving}
       onBack={async () => { if (onExitGuard) onBack(canLeave); else if (await canLeave()) onBack() }} />
+    <DemoReadOnlyNotice>데모에서는 설정을 확인할 수만 있어요.</DemoReadOnlyNotice>
     {settings ? <form className={styles.form} onSubmit={event => void submit(event)} aria-busy={saving}>
       <Card className={styles.card}>
         <div className={styles.cardHeading}>
@@ -188,7 +192,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
             <h2>반복 구간별 휴식 시간</h2>
             <p>{draft ? '구간별 휴식 시간을 수정할 수 있어요.' : '목표의 최대 반복 횟수로 정해지는 휴식'}</p>
           </div>
-          <Button compact className={buttonStyles.cardAction} disabled={busy && !saving} pending={saving} onClick={toggleEdit}>{draft ? '취소' : '편집'}</Button>
+          <Button compact className={buttonStyles.cardAction} disabled={demo || busy && !saving} pending={saving} onClick={toggleEdit}>{draft ? '취소' : '편집'}</Button>
         </div>
         {draft ? <>
           {refreshed && <div className={styles.latest}>

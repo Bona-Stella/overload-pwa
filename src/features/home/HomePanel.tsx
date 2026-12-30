@@ -3,7 +3,7 @@ import { cardioRecordedValue } from '../workout-online/cardio-measurement.ts'
 import { compactDuration, formatDuration } from '../../components/duration.ts'
 import type { ReactNode } from 'react'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { Button, Card } from '../../components/ui.tsx'
 import { ErrorDetailsLine } from '../../components/common-ui/ErrorDetails.tsx'
 import { useRetryDelay } from '../../components/useRetryDelay.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
@@ -114,12 +114,14 @@ type Props = {
   recordsRevision?: number
   homeVisit?: number
   scope: Scope; routines: RoutineList['routines']; api: WorkoutApi; training: TrainingSchedule; statistics: StatisticsApi; visit: number;
-  refreshKey: string; active: Session | null; sharedWorkoutBusy?: boolean; attempt: boolean; busy: boolean; localReady: boolean; localIssue?: string; issue: string | null;
+  refreshKey: string; active: Session | null; attempt: boolean; busy: boolean; localReady: boolean; localIssue?: string; issue: string | null;
   progress?: ActiveWorkoutProgress
   action?: 'start' | 'retry' | 'resume' | null
   startUnconfirmed?: boolean; onCancelStart?: () => void; cancellingStart?: boolean
   issueDetails?: OnlineState['issueDetails']; retryAt?: number
   startIssueTone?: 'warning'
+  /** Why no workout can start for now. The start button waits and shows this line. */
+  startPaused?: string
   onStart: (routine: Routine) => Promise<void>; onResume: () => void; onRetry: () => void; onNavigate: (tab: AppTab) => void;
   onHistory?:()=>void; onOpen: (id: string) => void; onInvalid: (error: unknown) => void
   onOpenRoutine?: (id: string, trigger: HTMLButtonElement) => void
@@ -430,7 +432,7 @@ export function HomePanel(props: Props) {
     todayRecord={shown.today === today ? todayRecord : undefined}
     homeFailed={!!training.issue && !data} refreshing={refreshing}
     recentRows={displayRecentRows} recentFailed={recentResult?.failed}
-    canStart={canRead && editingSupported && props.localReady && !props.readIssue && !props.routinesStale && !props.scheduleRecheck && training.canWrite && !holdingPlan && !props.deloadBlocked}
+    canStart={canRead && editingSupported && props.localReady && !props.readIssue && !props.routinesStale && !props.scheduleRecheck && training.canWrite && !holdingPlan && !props.deloadBlocked && !props.startPaused}
     protectedView={protectedView}
     completionRestDay={effectiveProtection === 'COMPLETED' || training.completionRestDay}
     hideChooser={effectiveProtection === 'COMPLETED'}
@@ -453,7 +455,7 @@ type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<Home
   unavailable?: string[]
 }
 
-type HomeViewProps = Pick<Props, 'guides' | 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'onCancelStart' | 'cancellingStart' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'onOpenRoutine' | 'routineRefreshes' | 'onRetryRoutineRefresh' | 'regularSetup' | 'scheduleRecheck' | 'deloadBlocked'> & {
+type HomeViewProps = Pick<Props, 'guides' | 'action' | 'attempt' | 'busy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'onCancelStart' | 'cancellingStart' | 'startIssueTone' | 'startPaused' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'onOpenRoutine' | 'routineRefreshes' | 'onRetryRoutineRefresh' | 'regularSetup' | 'scheduleRecheck' | 'deloadBlocked'> & {
   refreshIssue?: string
   feedbackVisible?: boolean
   active: Pick<Session, 'initialPlan'> | null
@@ -572,14 +574,14 @@ export function HomeView(props: HomeViewProps) {
   // Keep a confirmed result visible while Home rechecks a just-finished default routine.
   const checkingToday = showDefaultResult && !completed && !!props.finishPending
   const showTodayRecord = !chosenId && !restSelected && !defaultId && !noRoutines && !props.active && !props.attempt
-    && !props.action && !props.issue && !props.startReadIssue && !props.sharedWorkoutBusy && !props.deloadBlocked
+    && !props.action && !props.issue && !props.startReadIssue && !props.deloadBlocked
     && !props.protectedView && !recommendRest && !props.temporary && !props.scheduleRecheck
   const recordedToday = showTodayRecord && props.todayRecord === 'recorded'
   const checkingRecord = showTodayRecord && props.todayRecord === 'pending'
   const todayRecordFailed = showTodayRecord && props.todayRecord === 'failed'
   const setup = props.regularSetup
   const canShowSetup = !!setup && !!data && !props.temporary && !props.active && !props.attempt && !props.action
-    && !props.protectedView && !props.sharedWorkoutBusy && !props.deloadBlocked && !recommendRest && !completed && !checkingToday
+    && !props.protectedView && !props.deloadBlocked && !recommendRest && !completed && !checkingToday
   // A completed Home registration can offer a one-day choice while a saved rest day still applies.
   const registeredOnRestDay = canShowSetup && !unconfigured && !defaultId && !noRoutines && !!setup?.registered
   const routineFirst = unconfigured || registeredOnRestDay
@@ -608,7 +610,7 @@ export function HomeView(props: HomeViewProps) {
   const guideRoutineChoice = chooseToday || registeredOnRestDay && !chosenId && !restSelected && !props.detailPending && !setupReadFailed && !checkingSetup
   const chooseAfterRecord = recordedToday && unconfigured
   const offerFirstRoutine = emptyRoutines || noRoutines && showDefaultResult && completed && !props.active && !props.action
-    && !props.protectedView && !props.deloadBlocked && !props.sharedWorkoutBusy && !recommendRest && !props.startReadIssue
+    && !props.protectedView && !props.deloadBlocked && !recommendRest && !props.startReadIssue
   const setupBlocked = setup?.blocked || setup?.pending
   const hideStartForRest = restDay
   const voluntaryStart = props.completionRestDay && !props.protectedView && !!overrideId
@@ -646,7 +648,7 @@ export function HomeView(props: HomeViewProps) {
   const noUsableRoutine = !!data && !data.summaries.some(hasExercises)
   const routineReadFailed = !!data && !completed && !checkingToday && !props.attempt && !props.protectedView && !!data.unavailable?.length &&
     (chosenId ? !chosen : noUsableRoutine)
-  const startNotice = !data || completed || checkingToday || recordedToday || checkingRecord || todayRecordFailed || props.attempt || props.protectedView || props.startReadIssue || routineReadFailed || recommendRest || props.temporary && restDay ? null
+  const startNotice = props.startPaused && showStart ? props.startPaused : !data || completed || checkingToday || recordedToday || checkingRecord || todayRecordFailed || props.attempt || props.protectedView || props.startReadIssue || routineReadFailed || recommendRest || props.temporary && restDay ? null
     : chosen && !startable(chosen) ? '이 루틴에 등록된 운동이 없어요.'
     : noUsableRoutine && !firstRoutine ? '시작할 수 있는 루틴이 없어요. 루틴 탭에서 운동을 등록해 주세요.'
     : !props.localReady && !props.busy ? props.localIssue ?? null : null
@@ -743,10 +745,7 @@ export function HomeView(props: HomeViewProps) {
         {startNotice && <p className="muted small" role="status">{startNotice}</p>}
         </>}
       </Card>}
-      {props.sharedWorkoutBusy ? <StatusNotice>다른 사용자가 운동 체험 중이에요. 현재 운동이 종료된 후 새로운 운동을 시작할 수 있어요.
-        <RefreshButton loading={props.busy || props.tabRefreshing} onRefresh={props.onRefresh} />
-      </StatusNotice>
-      : active && props.progress ? <Button className={styles.start} variant="primary" loading={resumeLoading}
+      {active && props.progress ? <Button className={styles.start} variant="primary" loading={resumeLoading}
         pending={props.busy && !resumeLoading} onClick={props.onResume}>운동 이어가기</Button>
       : (!props.completionRestDay || voluntaryStart) && chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
         onRefresh={() => routineRecovery.retry(() => props.onRetryRoutineRefresh?.(chosenId))} />
@@ -756,7 +755,7 @@ export function HomeView(props: HomeViewProps) {
         pending={startPending} disabled={waitingToRetry || startDisabled && !startPending}
         onClick={() => { if (props.attempt) props.onRetry(); else if (chosen) void props.onStart(chosen) }}>
         {startLabel}</Button>}
-      {props.attempt && !props.active && !props.sharedWorkoutBusy && !checkingStart && props.onCancelStart &&
+      {props.attempt && !props.active && !checkingStart && props.onCancelStart &&
         <Button loading={props.cancellingStart} disabled={props.busy && !props.cancellingStart} onClick={props.onCancelStart}>시작 취소</Button>}
       {issueDetails && <ErrorDetailsLine details={issueDetails} />}
       {waitingToRetry && !active && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}

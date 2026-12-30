@@ -229,8 +229,6 @@ export class WorkoutOnlineController {
         const localDeviceId = await this.store.deviceId(true)
         deviceId = this.auth?.getSnapshot().publicDemoDeviceId ?? localDeviceId
         attempt = await this.store.attempt(data.scope)
-        if (attempt && this.auth?.getSnapshot().publicDemoDeviceId && attempt.request.editorDeviceId !== deviceId
-          && await this.store.rejectStart?.(data.scope, attempt.requestJson)) attempt = null
         copies = await this.store.copies(data.scope)
         if (!context.current()) return
         await this.store.discardArchived?.(data.scope, copies)

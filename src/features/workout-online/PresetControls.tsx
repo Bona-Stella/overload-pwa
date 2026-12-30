@@ -6,6 +6,7 @@ import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { usePublicDemo } from '../auth/context.ts'
 import { dayNames } from './routine-schedule.ts'
 import { canDeletePreset, presetLimit, presetNumber, routinePresetEntries } from './preset-schedule.ts'
 import type { PresetSchedule, SchedulePreset } from './preset-schedule.ts'
@@ -20,6 +21,7 @@ export function PresetHeader({ schedule, viewed, busy, readOnly, viewOnly = fals
   viewOnly?: boolean; visible?: boolean; onActivate?: () => Promise<boolean>; onToggle?: () => void; onRename?: () => void; onOrganize?: () => void; onDelete?: () => void
   onPlan?: () => void
 }) {
+  const demo = usePublicDemo()
   const active = schedule.activeId === viewed.id
   const number = presetNumber(schedule.presets.findIndex(preset => preset.id === viewed.id))
   const [success, setSuccess] = useState<string | null>(null)
@@ -74,7 +76,7 @@ export function PresetHeader({ schedule, viewed, busy, readOnly, viewOnly = fals
         {!viewOnly && <ActionMenu label="주간 루틴 일정 메뉴" actions={[
           ...(onPlan ? [{ label: '주간 근육 계획', disabled: busy, run: onPlan }] : []),
           onRename ? { label: '주간 일정 이름 변경', disabled: busy || readOnly, run: onRename } : { label: '주간 일정 이름 변경 · 서버 미지원', disabled: true },
-          ...(onOrganize ? [{ label: '주간 일정 전체 편집', disabled: busy, run: onOrganize }] : []),
+          ...(onOrganize ? [{ label: '주간 일정 전체 편집', disabled: busy || demo, run: onOrganize }] : []),
           ...(onDelete ? [{ label: '현재 일정 삭제', danger: true, disabled: busy || readOnly || !canDeletePreset(schedule, viewed), run: onDelete }] : []),
         ]} />}
       </div>

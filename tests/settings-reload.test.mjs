@@ -140,8 +140,8 @@ test('F-74 routine file settings preserve preview navigation and original import
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
 test('Deload detail restores history and renders the server decisions at desktop and mobile widths', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-detail'))
-test('Public DEMO trusted interaction, automatic return checks and expired PWA reload',
-  { timeout: 90_000 }, t => runSettingsBrowser(t, 'demo-activity'))
+test('Public DEMO runs a trial workout in the open page, shows its sample read-only and ends with its login',
+  { timeout: 90_000 }, t => runSettingsBrowser(t, 'demo-trial'))
 test('Authenticated home resolves an unset analysis time zone once and keeps server settings on reentry',
   { timeout: 100_000 }, t => runSettingsBrowser(t, 'analysis-time-zone'))
 test('WORK 09 production shell saves its scoped deload settings and returns to Settings', { timeout: 90_000 }, t => runSettingsBrowser(t, 'deload-policy'))
@@ -167,7 +167,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
     : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE
       : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE
         : mode === 'analysis-time-zone' ? process.env.OVERLOAD_TIME_ZONE_EVIDENCE
-          : makerReview ? process.env.OVERLOAD_MANUFACTURER_EVIDENCE : undefined
+          : mode === 'demo-trial' ? process.env.OVERLOAD_DEMO_EVIDENCE
+            : makerReview ? process.env.OVERLOAD_MANUFACTURER_EVIDENCE : undefined
   const recoveryUpdate = mode === 'app-update-recovery'
   const resumeUpdate = mode === 'app-update-resume'
   const finishUpdate = mode === 'app-update-finish'
@@ -229,11 +230,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const deloadDates = datesFrom(deloadToday)
   const previewMode = mode === 'deload-preview'
   const timeZoneReview = mode === 'analysis-time-zone'
-  const demoActivityRequests = []
-  let timeZoneReviewSession = mode === 'demo-activity'
-    ? { userId: scope.userId, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(),
-      idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + 7200000).toISOString() }
-    : { userId: scope.userId, tier: 'FREE' }
+  const demoTrial = mode === 'demo-trial'
+  const demoSession = userId => ({ userId, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 7200000).toISOString() })
+  let timeZoneReviewSession = demoTrial ? demoSession(scope.userId) : { userId: scope.userId, tier: 'FREE' }
   const previews = [], deloadStarts = []
   let rejectNextDeloadStart = false
   let loseDeloadStart = false
@@ -272,21 +272,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
       if (req.aborted) return
-      if (mode === 'demo-activity' && path === api + 'auth/public-demo/activity' && req.method === 'POST') {
-        const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
-        demoActivityRequests.push({ body, csrf: req.headers['x-csrf-token'] })
-        const { deviceId, absoluteExpiresAt } = timeZoneReviewSession
-        const checkedAt = new Date().toISOString()
-        timeZoneReviewSession = { ...timeZoneReviewSession, checkedAt, idleExpiresAt: new Date(Date.now() + 1800000).toISOString() }
-        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-          deviceId, checkedAt, idleExpiresAt: timeZoneReviewSession.idleExpiresAt, absoluteExpiresAt,
-        }))
-      }
       if (makerReview && path === api + 'workout-settings/manufacturers' && req.method === 'PUT') {
         const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(makerReview.save(body)))
       }
-      if (makerReview && path === api + 'workout-sessions/recent-performance/lookup' && req.method === 'POST') {
+      if ((makerReview || demoTrial) && path === api + 'workout-sessions/recent-performance/lookup' && req.method === 'POST') {
         const { items } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
           ...scope, items: items.map(({ key }) => ({ key, latestWeight: null, previousRepetitions: null })),
@@ -572,7 +562,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [api + 'weekly-schedule']: { ...scope, stateVersion: '0', activePresetId: OTHER,
           timeZone: scheduleZone, appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
           presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
-            assignments: previewMode ? originalDays.map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) : [] },
+            assignments: (demoTrial ? [1, 2, 3, 4, 5, 6, 7] : previewMode ? originalDays : []).map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) },
             ...(mode === 'deload-detail' ? [{ id: planningPreset, name: '운동 배정 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
               assignments: [1, 3, 5, 6].map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) }] : [])] },
         [deloadPath + '/current']: { ...scope, period: deloadPeriod },
@@ -1232,8 +1222,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.deepEqual(await evaluate(`[location.pathname + location.search, document.documentElement.scrollWidth <= innerWidth]`), ['/', true])
       } else {
         const member = timeZoneReviewSession
-        timeZoneReviewSession = { userId: scope.userId, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(),
-          idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + 7200000).toISOString() }
+        timeZoneReviewSession = demoSession(scope.userId)
         await nav()
         await ready()
         await until(() => evaluate(`document.querySelector(${JSON.stringify(support)})?.checkVisibility()`), 'the demo reopens support')
@@ -2788,40 +2777,258 @@ async function runSettingsBrowser(t, mode = 'reload') {
       return
     }
 
-    if (mode === 'demo-activity') {
+    if (demoTrial) {
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      const sees = text => until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`), text)
+      const has = text => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`)
+      const find = (label, within) => `[...document.querySelectorAll(${JSON.stringify(within)})].flatMap(root => [...root.querySelectorAll('button')])
+        .find(node => node.checkVisibility() && (node.getAttribute('aria-label') === ${JSON.stringify(label)} || node.textContent.trim().startsWith(${JSON.stringify(label)})))`
+      const click = (label, within = 'main') => until(() => evaluate(`(() => {
+        const node = ${find(label, within)}
+        if (!node || node.disabled || node.closest('[inert]')) return false
+        node.click(); return true
+      })()`), label)
+      const disabled = (label, within = 'main') => evaluate(`(${find(label, within)})?.disabled`)
+      const dialog = 'dialog[open]'
+      const noDialog = () => until(() => evaluate(`!document.querySelector('dialog[open]')`), 'the dialog closes')
+      const tab = name => click(name, 'nav')
+      const inWorkout = () => until(() => evaluate(`!!document.querySelector('[data-workout-frame]')?.checkVisibility() && !document.querySelector('nav[aria-label="기본 탐색"]')`), 'the trial fills the screen')
+      const startTrial = async () => {
+        await click('운동 시작')
+        await sees('체험 운동을 시작할까요?')
+        await click('확인', dialog)
+        await inWorkout()
+      }
       await nav()
       await ready()
-      await until(() => evaluate('!!document.querySelector("nav [aria-current=page]")'), 'DEMO app')
+      await until(() => evaluate(`!!${find('운동 시작', 'main')}`), 'the sample routine can be tried')
       const before = requests.filter(request => request.path === sessionPath).length
       await evaluate('document.dispatchEvent(new Event("visibilitychange"))')
       await until(() => requests.filter(request => request.path === sessionPath).length > before, 'return session read')
-      assert.equal(demoActivityRequests.length, 0)
-      const point = await evaluate(`(() => {
-        const button = document.querySelector('nav button[data-tab="settings"]')
-        const rect = button.getBoundingClientRect()
-        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
-      })()`)
-      await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
-      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 })
-      await until(() => demoActivityRequests.length === 1, 'trusted activity POST')
-      assert.deepEqual(demoActivityRequests[0], { body: { deviceId: DEVICE }, csrf: 'isolated-a06' })
-      await evaluate('window.dispatchEvent(new Event("online"))')
-      await delay(300)
-      assert.equal(demoActivityRequests.length, 1)
+
+      await until(() => evaluate(`(() => { const node = document.querySelector('button[aria-label^="디로딩 상세"]:enabled'); node?.click(); return !!node })()`), 'deload detail')
+      await sees('데모에서는 디로딩 분석과 추천을 확인할 수만 있어요.')
+      assert.equal(await disabled('디로딩 시작 계획'), true)
+      assert.equal(await evaluate(`[...document.querySelectorAll('[role="switch"]')].filter(node => node.checkVisibility()).every(node => node.disabled)`), true)
+      await capture('0-deload')
+      await click('홈으로')
+
+      await click('운동 시작')
+      await sees('체험 중 입력한 내용은 저장되지 않으며')
+      await capture('1-start')
+      await click('취소', dialog)
+      await noDialog()
+      assert.equal(await evaluate(`!!document.querySelector('[data-workout-frame]')`), false)
+      await startTrial()
+      await sees('체험 중')
+      await capture('2-workout')
+      await click('준비운동 완료')
+      await click('운동 시작하기')
+      await click('1세트 이번 반복 횟수 증가')
+      await until(() => evaluate(`(() => { const node = document.querySelector('button[data-click-action$=":complete:1"]:enabled'); node?.click(); return !!node })()`), 'the first set is done')
+      await sees('1/3')
+
+      await evaluate('history.back()')
+      await click('운동 이어가기')
+      await inWorkout()
+      assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`), false, 'a running trial continues without a question')
+      assert.equal(await has('1/3'), true)
+      await click('설정', '[data-workout-frame]')
+      await sees('데모에서는 루틴을 가져올 수 없어요.')
+      await capture('3-settings')
+      await click('앱 새로고침')
+      await sees('앱을 새로고침할까요?')
+      await capture('4-reload')
+      await click('취소', dialog)
+      await noDialog()
+      await click('로그아웃')
+      await sees('진행 중인 체험 운동은 저장되지 않고 사라져요.')
+      await capture('5-logout')
+      await click('취소', dialog)
+      await noDialog()
+      await click('세트 사이 휴식')
+      await sees('데모에서는 설정을 확인할 수만 있어요.')
+      await capture('6-rest')
+      await click('설정으로')
+      await click('편의 기능')
+      await sees('변경한 설정은 이번 데모에서만 적용돼요.')
+      const guide = `document.querySelector('[role="switch"][aria-label="운동 중 중량 안내"], [role="switch"]')`
+      const switched = await until(() => evaluate(`${guide}?.getAttribute('aria-checked') ?? String(${guide}?.checked ?? '')`), 'a device setting')
+      await evaluate(`${guide}.click()`)
+      await until(async () => await evaluate(`${guide}.getAttribute('aria-checked') ?? String(${guide}.checked)`) !== switched, 'the device setting changes for this demo')
+      await click('설정으로')
+      await tab('루틴')
+      await sees('데모에서는 루틴을 변경할 수 없어요.')
+      assert.equal(await disabled('+ 새 루틴'), true)
+      await capture('7-routines')
+      for (const [menu, item, picture] of [['주간 루틴 일정 메뉴', '현재 일정 삭제', '7-schedule-menu'], [routine.name + ' 메뉴', '삭제', '7-routine-menu']]) {
+        await click(menu)
+        await until(() => evaluate(`!!${find(item, 'body')}`), item)
+        assert.equal(await disabled(item, 'body'), true, item + ' is shown but cannot be used')
+        await capture(picture)
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+        await until(() => evaluate(`!document.querySelector('[role="menuitem"]')?.checkVisibility()`), 'the menu closes')
+      }
+      await click(routine.name + ' 상세')
+      await until(() => evaluate(`!!${find('루틴 삭제', 'main')}`), 'routine detail')
+      assert.equal(await disabled('루틴 삭제'), true)
+      await click('루틴 목록으로')
+      await tab('설정')
+      await click('진행 중인 운동으로 돌아가기')
+      await inWorkout()
+      assert.equal(await has('1/3'), true, 'the trial is the same after every tab')
+
+      await click('운동 종료', '[data-workout-frame]')
+      await click('운동 종료', dialog)
+      await sees('체험한 운동은 운동 기록과 통계에 반영되지 않아요.')
+      await capture('8-result')
+      assert.equal(await evaluate(`/목표 달성|승인|증량 가능|기록 정정/.test(document.querySelector('main').innerText)`), false)
+      await click('설정으로 돌아가기')
+      await sees('데모에서는 루틴을 가져올 수 없어요.')
+      assert.equal(await has('운동으로 돌아가기'), false, 'the result is discarded')
+      await tab('홈')
+      await until(() => evaluate(`!!${find('운동 시작', 'main')}`), 'Home offers a new trial')
+      assert.equal(await has('운동 이어가기'), false)
+
+      await startTrial()
+      await click('준비운동 완료')
+      await sees('0/3')
+      await click('운동 취소', '[data-workout-frame]')
+      await click('운동 취소', dialog)
+      await sees('체험 운동을 취소했어요.')
+      await until(() => evaluate(`!!${find('운동 시작', 'main')}`), 'a cancelled trial returns to Home')
+      await capture('9-cancelled')
+
+      await startTrial()
       const previous = (await snapshot()).origin
       await browserReload()
       await afterNavigation(previous)
       await ready()
-      await until(() => evaluate('!!document.querySelector("nav [aria-current=page]")'), 'same DEMO restored')
-      assert.equal(demoActivityRequests.length, 1)
-      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 100, y: 250, deltaX: 0, deltaY: 250 })
-      await until(() => demoActivityRequests.length === 2, 'trusted scroll is activity')
+      await until(() => evaluate(`!!${find('운동 시작', 'main')}`), 'a reload keeps the login and drops the trial')
+      assert.equal(await has('운동 이어가기'), false)
+
+      const reading = [api + 'workout-sessions/recent-performance/lookup', api + 'workout-sessions/recent-cardio/lookup', api + 'auth/session/environment']
+      assert.deepEqual(requests.filter(request => request.method !== 'GET' && !reading.includes(request.path)), [], 'a trial sends nothing')
+      const stored = await evaluate(`(async () => {
+        const rows = []
+        for (const { name } of await indexedDB.databases()) {
+          const db = await new Promise((done, fail) => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); open.onerror = () => fail(open.error) })
+          for (const store of db.objectStoreNames) if (/workout|session|cop|memo|start|archive/i.test(store)) {
+            const keys = await new Promise((done, fail) => { const read = db.transaction(store).objectStore(store).getAllKeys(); read.onsuccess = () => done(read.result); read.onerror = () => fail(read.error) })
+            // The fence that rejects data of an older generation holds nothing the visitor entered.
+            rows.push(...keys.filter(key => key[0] !== 'workoutGeneration').map(key => name + '/' + store + ' ' + JSON.stringify(key)))
+          }
+          db.close()
+        }
+        return { rows, keys: Object.keys(localStorage).filter(key => /weight-guide|auto-start|cardio-estimate|rest-test/.test(key)) }
+      })()`)
+      assert.deepEqual(stored, { rows: [], keys: [] }, 'a trial and its settings leave nothing on the device')
+
+      // The next checks after the time limit are 15 seconds apart. This page runs them sooner.
+      await evaluate(`(() => { const set = window.setTimeout; window.setTimeout = (run, ms, ...rest) => set(run, ms === 15000 ? 300 : ms, ...rest) })()`)
+      const frame = '[data-workout-frame]'
+      const passed = '데모 이용 시간이 지나 확인하고 있어요.', near = '데모 이용 시간이 5분 이내에 종료돼요.'
+      const answer = seconds => {
+        Object.assign(timeZoneReviewSession, { checkedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + seconds * 1000).toISOString() })
+        sessionStatus = 200
+      }
+      const passLimit = async () => {
+        const reads = () => requests.filter(request => request.path === sessionPath).length
+        const before = reads()
+        answer(2)
+        await evaluate('document.dispatchEvent(new Event("visibilitychange"))')
+        await until(() => reads() > before, 'the time limit is read')
+        await new Promise(resolve => setTimeout(resolve, 200))
+        sessionStatus = 503
+        await until(() => reads() > before + 2, 'the app keeps asking without a new event')
+      }
+      await passLimit()
+      await sees(passed)
+      assert.equal(await disabled('운동 시작'), true, 'Home says at once why no trial can start')
+      await capture('10-start-passed')
+      answer(240)
+      await until(async () => await disabled('운동 시작') === false && !await has(passed), 'a confirmed login can start again')
+      await click('운동 시작')
+      await sees('체험 운동을 시작할까요?')
+      await passLimit()
+      await click('확인', dialog)
+      await noDialog()
+      await sees(passed)
+      assert.equal(await evaluate(`!!document.querySelector('[data-workout-frame]')`), false, 'no trial starts past the time limit')
+      answer(240)
+      await until(async () => await disabled('운동 시작') === false, 'the refused start leaves nothing behind')
+      await startTrial()
+      await sees(near)
+      await passLimit()
+      await sees(passed)
+      assert.equal(await evaluate(`document.querySelector('[data-workout-frame] fieldset').disabled`), true, 'entries wait for the answer')
+      assert.equal(await evaluate(`!!${find('준비운동 완료', '[data-workout-frame]')}`), false)
+      assert.deepEqual([await disabled('종료', frame + ' header'), await disabled('홈', frame + ' header')], [true, false])
+      await capture('11-workout-passed')
+      answer(240)
+      await sees(near)
+      await click('준비운동 완료')
+      await sees('0/3')
+
+      // The weight screen has no way back in its header, so its footer offers one that keeps the trial.
+      await click('운동 시작하기')
+      await click('1세트 이번 반복 횟수 증가')
+      await until(() => evaluate(`(() => { const node = document.querySelector('button[data-click-action$=":complete:1"]:enabled'); node?.click(); return !!node })()`), 'the first set is done again')
+      await sees('1/3')
+      await passLimit()
+      await sees(passed)
+      assert.equal(await evaluate(`[...document.querySelectorAll('${frame} header button')].every(node => node.disabled)`), true, 'moving on waits')
+      await until(() => evaluate(`!!${find('홈으로 돌아가기', frame)}`), 'the way back')
+      await capture('13-weight-passed')
+      await click('홈으로 돌아가기', frame)
+      await sees('운동 이어가기')
+      await capture('14-home-running-passed')
+      await click('운동 이어가기')
+      await inWorkout()
+      assert.equal(await has('1/3'), true, 'leaving keeps the trial')
+      answer(240)
+      await sees(near)
+      assert.equal(await evaluate(`!!${find('홈으로 돌아가기', frame)}`), false)
+
+      await click('휴식 종료', frame)
+
+      // A dialog that is already open explains the wait, still closes and acts only on a new press.
+      const lockedDialog = async (open, action, close, picture) => {
+        await open()
+        await until(() => evaluate(`!!document.querySelector('dialog[open]')`), picture)
+        await passLimit()
+        await until(() => evaluate(`document.querySelector('dialog[open]')?.innerText.includes(${JSON.stringify(passed)})`), picture + ' explains the wait')
+        assert.equal(await disabled(action, dialog), true, picture)
+        await capture(picture)
+        await click(close, dialog)
+        await noDialog()
+        assert.equal(await has('1/3'), true, picture + ' changed nothing')
+        answer(240)
+        await sees(near)
+      }
+      await lockedDialog(() => click('2세트 이번 반복 횟수'), '확인', '닫기', '15-wheel-passed')
+      await lockedDialog(() => click('종목 보기/변경', frame), '변경하기', '목록 닫기', '16-list-passed')
+      await lockedDialog(() => click('중량 변경', frame), '확인', '취소', '16-weight-passed')
+      await lockedDialog(() => click('운동 취소', frame), '운동 취소', '계속 운동', '17-cancel-passed')
+      await click('운동 취소', frame)
+      await passLimit()
+      await until(async () => await disabled('운동 취소', dialog) === true, 'the cancellation waits')
+      answer(240)
+      await until(async () => await disabled('운동 취소', dialog) === false, 'the same dialog can be used again')
+      assert.equal(await has('체험 운동을 취소했어요.'), false, 'nothing runs by itself')
+      await click('운동 취소', dialog)
+      await sees('체험 운동을 취소했어요.')
+      await startTrial()
+      await click('준비운동 완료')
+      await sees('0/3')
+      await passLimit()
+      await sees(passed)
       sessionStatus = 401
-      await evaluate('document.dispatchEvent(new Event("visibilitychange"))')
       await until(() => evaluate('document.querySelector(\'[aria-label="OVERLOAD 시작"]\')?.checkVisibility()'), 'expired DEMO welcome')
-      assert.equal(await evaluate('document.body.innerText.includes("데모 이용 시간이 종료됐어요.")'), true)
-      assert.equal(await evaluate('document.body.innerText.includes("진행 중이던 운동은 서버에 저장된 기록까지만 남아요.")'), true)
+      assert.match(await evaluate(`document.body.innerText.replace(/\\s+/g, ' ')`), /데모 이용 시간이 종료됐어요\. 진행 중이던 체험 운동은 저장되지 않아요\./)
       assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false)
+      await capture('12-expired')
       return
     }
     if (timeZoneReview) {
@@ -2923,7 +3130,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
 
       unset()
       deloadAnalysis.displayWeeks = { numerator: '6', denominator: '1' }
-      timeZoneReviewSession = { userId: OTHER, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(), idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + 7200000).toISOString() }
+      timeZoneReviewSession = demoSession(OTHER)
       await reloadHome()
       await waitText(header, '6/8주')
       await evaluate(`window.dispatchEvent(new Event('online'))`)

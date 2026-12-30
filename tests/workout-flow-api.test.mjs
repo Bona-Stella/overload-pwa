@@ -9,6 +9,7 @@ import { saveMessages, workoutSaveLocations, workoutSaveStatus } from '../src/fe
 import { roundWeightToLoadStep } from '../src/features/workout-online/approval-weight.ts'
 import { cardioCompletionInput } from '../src/features/workout-local/completion-input.ts'
 import { readRestTestMode } from '../src/features/workout-flow/useRestTestMode.ts'
+import { deviceValues } from '../src/features/settings/device-values.ts'
 import { session, deloadSession, bootstrap, SESSION_EXERCISE as E, EXERCISE, OTHER } from './fixtures/workout-online-data.mjs'
 const local=()=>createLocalWorkout(session(),bootstrap.settings)
 const state=w=>({workout:w,drafts:{},cardioDrafts:{},writable:true})
@@ -143,11 +144,13 @@ test('rest creation reads the current account, tier and generation in general an
     const { userId, dataGeneration } = workout
     const testAccount = { status: 'authenticated', userId, tier: 'TEST' }
     const key = `overload.rest-test-mode.v2:${userId}:${dataGeneration}`
-    const publicDemo = { ...testAccount, publicDemoDeviceId: OTHER }
+    const publicDemo = { ...testAccount, publicDemoDeviceId: crypto.randomUUID() }
     stored.set(`overload.rest-test-mode.v1:${userId}:${dataGeneration}`, 'true')
     assert.equal(readRestTestMode(workout, testAccount), false)
     assert.equal(readRestTestMode(workout, publicDemo), false)
     stored.set(key, 'true')
+    assert.equal(readRestTestMode(workout, publicDemo), false)
+    deviceValues(publicDemo.publicDemoDeviceId).setItem(key, 'true')
     const normal = bootstrap.settings.rest.find(band => workout.snapshot.appliedPlan.weightExercises[0].maxReps >= band.minReps
       && (band.maxReps === null || workout.snapshot.appliedPlan.weightExercises[0].maxReps <= band.maxReps)).seconds
     for (const [auth, seconds] of [

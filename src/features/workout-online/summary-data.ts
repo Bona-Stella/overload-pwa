@@ -9,6 +9,9 @@ import {setVolume,recordSummary} from './record-summary.ts'
 import {achievementReasons} from '../statistics/display-achievement.ts'
 import {recordRange} from '../../components/record-time.ts'
 
+export const weightGoal = ({ minReps, maxReps, setCount }: { minReps: number; maxReps: number; setCount: number }) =>
+  `${minReps}–${maxReps}회 × ${setCount}세트`
+
 export function summaryData(server: Session, definitions: StandardExercise[] = []) {
   const snapshot = server.snapshot.state, initial = server.initialPlan
   const recordFacts = recordSummary(server)
@@ -21,7 +24,7 @@ export function summaryData(server: Session, definitions: StandardExercise[] = [
     const actual = snapshot.performedSets.filter(s => s.sessionExerciseId === id)
     const loadSemantics = server.loadSemanticsByExercise?.[id]
     return { id, loadSemantics, loadType: applied?.loadType ?? planned?.loadType ?? null, name: planned?.exerciseName ?? definitions.find(e => e.id === registry?.standardExerciseId)?.name ?? '운동 중 추가한 종목',
-      referenceKg: planned?.approvedWeightKg ?? null, planned: target?.setCount, goal: target ? `${target.minReps}–${target.maxReps}회 × ${target.setCount}세트` : undefined,
+      referenceKg: planned?.approvedWeightKg ?? null, planned: target?.setCount, goal: target && weightGoal(target),
       results: actual.sort((a, b) => a.ordinal - b.ordinal)
         .map(s => ({ id: s.ordinal, recordId: s.id, result: resultView(s), volume: setVolume(s, loadSemantics) })) }
   })

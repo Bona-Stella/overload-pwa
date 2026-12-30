@@ -53,33 +53,150 @@ test('public DEMO uses one CSRF-protected login and confirms the server device w
   assert.deepEqual(JSON.parse(requests[1].body), { email: 'demo@overload.test' })
 })
 
-test('DEMO expiration returns to welcome and never recovers a prior device', async () => {
+test('DEMO expiration returns to welcome, never recovers a prior device and says when a trial workout is gone', async () => {
+  for (const [running, notice] of [
+    [false, '데모 이용 시간이 종료됐어요.'],
+    [true, '데모 이용 시간이 종료됐어요. 진행 중이던 체험 운동은 저장되지 않아요.'],
+  ]) {
+    const h = fake()
+    h.api.clearCsrf = () => {}
+    h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoDeadline: 7200000 })
+    await h.controller.start()
+    h.controller.setDemoWorkout(running)
+    await h.controller.checkDemo()
+    assert.equal(h.controller.getSnapshot().demoDeadline, 7200000)
+    assert.equal(h.calls.filter(call => call !== 'session' && call !== 'csrf').length, 0, 'a check only reads the session')
+    h.setSession(null)
+    await h.controller.checkDemo()
+    const state = h.controller.getSnapshot()
+    assert.deepEqual([state.status, state.anonymousEntry.screen, state.localWorkoutUserId, state.demoDeadline, state.notice],
+      ['anonymous', 'welcome', null, undefined, notice])
+  }
+})
+
+test('a DEMO check that fails at the time limit keeps the login until a later check gets an answer', async () => {
   const h = fake()
   h.api.clearCsrf = () => {}
-  h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoIdleDeadline: 1800000, demoAbsoluteDeadline: 7200000 })
+  h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoDeadline: 7200000 })
   await h.controller.start()
-  h.api.demoActivity = async id => {
-    assert.equal(id, DEVICE)
-    return { publicDemoDeviceId: DEVICE, demoIdleDeadline: 2400000, demoAbsoluteDeadline: 7200000 }
+  h.controller.setDemoWorkout(true)
+  const answer = h.api.session
+  for (const error of [new AuthError('SERVICE_UNAVAILABLE', 503), new AuthError('NETWORK')]) {
+    h.api.session = async () => { throw error }
+    await h.controller.checkDemo()
+    const { status, demoDeadline, notice } = h.controller.getSnapshot()
+    assert.deepEqual([status, demoDeadline, notice], ['authenticated', 7200000, ''])
   }
-  await h.controller.checkDemo(true)
-  assert.equal(h.controller.getSnapshot().demoIdleDeadline, 2400000)
+  h.api.session = answer
   h.setSession(null)
   await h.controller.checkDemo()
-  assert.equal(h.controller.getSnapshot().status, 'anonymous')
-  assert.equal(h.controller.getSnapshot().anonymousEntry.screen, 'welcome')
-  assert.equal(h.controller.getSnapshot().localWorkoutUserId, null)
-  assert.equal(h.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.')
+  assert.equal(h.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 체험 운동은 저장되지 않아요.')
+})
+
+test('a DEMO answer that arrives late, out of order or after the login ended never opens the time limit again', async t => {
+  const T = 1_800_000_000_000
+  t.mock.timers.enable({ apis: ['Date'], now: T - 60_000 })
+  const at = seconds => t.mock.timers.setTime(T + seconds * 1000)
+  const reads = []
+  // Set once a logout starts: its own checks get this answer at once.
+  let session = null
+  const demo = left => json({ userId: USER, publicDemo: true, deviceId: DEVICE, tier: 'TEST',
+    checkedAt: new Date(T).toISOString(), expiresAt: new Date(T + left * 1000).toISOString() })
+  const demoLogin = async () => {
+    reads.length = 0
+    session = null
+    at(-60)
+    const controller = new AuthController(new AuthApi((path, { method }) => {
+      if (path.endsWith('/csrf')) return Promise.resolve(json(csrf))
+      if (method === 'POST') { session = () => json({ code: 'AUTHENTICATION_REQUIRED' }, 401); return Promise.resolve(new Response(null, { status: 204 })) }
+      if (session) return Promise.resolve(session())
+      const read = gate()
+      reads.push(read)
+      return read.promise
+    }), () => Date.now(), () => {}, () => {}, undefined, async () => DEVICE)
+    const started = controller.start()
+    await until(() => reads.length === 1)
+    reads[0].resolve(demo(60))
+    await started
+    assert.equal(controller.getSnapshot().demoDeadline, T)
+    return controller
+  }
+  const until = async done => { for (let i = 0; i < 50 && !done(); i++) await Promise.resolve(); assert.ok(done()) }
+  const usable = controller => Date.now() < controller.getSnapshot().demoDeadline
+
+  await t.test('one slow answer keeps the lock, and a read after the limit opens it', async () => {
+    const controller = await demoLogin()
+    at(-2)
+    const slow = controller.checkDemo()
+    at(1)
+    reads[1].resolve(demo(2))
+    await slow
+    assert.equal(controller.getSnapshot().demoDeadline, T)
+    assert.equal(usable(controller), false)
+    const fresh = controller.checkDemo()
+    reads[2].resolve(demo(240))
+    await fresh
+    assert.equal(controller.getSnapshot().demoDeadline, T + 241_000)
+    assert.equal(usable(controller), true)
+  })
+
+  await t.test('checks at the same moment share one read, so no older answer is left behind', async () => {
+    const controller = await demoLogin()
+    at(-2)
+    const checks = [controller.checkDemo(), controller.checkDemo(), controller.checkDemo()]
+    assert.equal(reads.length, 2)
+    at(1)
+    reads[1].resolve(json({ code: 'UNAVAILABLE' }, 503))
+    await Promise.all(checks)
+    assert.equal(usable(controller), false)
+    const next = controller.checkDemo()
+    assert.equal(reads.length, 3, 'a finished check does not hold back the next one')
+    reads[2].resolve(demo(240))
+    await next
+    assert.equal(usable(controller), true)
+  })
+
+  await t.test('an answer from before a renewed check does not replace the newer one', async () => {
+    const controller = await demoLogin()
+    at(-2)
+    const older = controller.checkDemo()
+    const renewed = controller.resume()
+    await until(() => reads.length === 3)
+    reads[2].resolve(demo(240))
+    await renewed
+    at(1)
+    reads[1].resolve(demo(2))
+    await older
+    assert.equal(controller.getSnapshot().demoDeadline, T + 238_000)
+  })
+
+  await t.test('401 and logout end the login whatever answer is still on its way', async () => {
+    const expired = await demoLogin()
+    const check = expired.checkDemo()
+    reads[1].resolve(json({ code: 'AUTHENTICATION_REQUIRED' }, 401))
+    await check
+    assert.deepEqual([expired.getSnapshot().status, expired.getSnapshot().demoDeadline], ['anonymous', undefined])
+
+    const controller = await demoLogin()
+    at(-2)
+    const late = controller.checkDemo()
+    session = () => demo(240)
+    await controller.logout()
+    assert.equal(controller.getSnapshot().status, 'anonymous')
+    reads[1].resolve(demo(240))
+    await late
+    assert.deepEqual([controller.getSnapshot().status, controller.getSnapshot().demoDeadline], ['anonymous', undefined])
+  })
 })
 
 test('a DEMO closed by the server ends on the welcome screen with its own reason, on reload and during use', async () => {
   const closed = () => new AuthError('PUBLIC_DEMO_UNAVAILABLE', 401)
-  const reason = '지금은 데모를 이용할 수 없어요. 잠시 후 다시 시도하거나 다른 방법으로 로그인해 주세요.'
+  const reason = '예시 데이터가 새로 준비돼 데모가 종료됐어요.'
   for (const during of ['reload', 'check', 'request']) {
     const h = fake()
     h.api.clearCsrf = () => {}
     if (during !== 'reload') {
-      h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoIdleDeadline: 1800000, demoAbsoluteDeadline: 7200000 })
+      h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoDeadline: 7200000 })
       await h.controller.start()
     }
     h.api.session = async () => { throw closed() }
@@ -112,8 +229,7 @@ test('a DEMO PWA reload reuses only the server-confirmed device and displays the
   } })
   try {
     const first = fake()
-    const server = { userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE,
-      demoIdleDeadline: 1800000, demoAbsoluteDeadline: 7200000 }
+    const server = { userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoDeadline: 7200000 }
     first.setSession(server)
     await first.controller.start()
     assert.deepEqual([...values.values()], ['true'])
@@ -125,36 +241,18 @@ test('a DEMO PWA reload reuses only the server-confirmed device and displays the
     reopened.setSession(null)
     await reopened.controller.restore()
     assert.equal(reopened.controller.getSnapshot().status, 'anonymous')
-    assert.equal(reopened.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.')
+    assert.equal(reopened.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요.')
     assert.equal(reopened.controller.getSnapshot().localWorkoutUserId, null)
     assert.equal(values.size, 0)
     first.setSession(server)
     await first.controller.restore()
     const coldExpired = fake()
     await coldExpired.controller.start()
-    assert.equal(coldExpired.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.')
+    assert.equal(coldExpired.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요.')
   } finally {
     if (prior) Object.defineProperty(globalThis, 'localStorage', prior)
     else delete globalThis.localStorage
   }
-})
-
-test('DEMO activity is an explicit CSRF-protected request with the current server device', async () => {
-  const requests = []
-  const now = Date.now()
-  const api = new AuthApi(async (path, options) => {
-    requests.push({ path, method: options.method, headers: options.headers, body: options.body })
-    if (path.endsWith('/csrf')) return json(csrf)
-    return json({ deviceId: DEVICE, checkedAt: new Date(now).toISOString(),
-      idleExpiresAt: new Date(now + 1800000).toISOString(), absoluteExpiresAt: new Date(now + 7200000).toISOString() })
-  })
-  await api.refreshCsrf()
-  const window = await api.demoActivity(DEVICE)
-  assert.equal(window.publicDemoDeviceId, DEVICE)
-  assert.equal(requests[1].path, '/api/v1/auth/public-demo/activity')
-  assert.equal(requests[1].method, 'POST')
-  assert.equal(requests[1].headers['X-CSRF-TOKEN'], csrf.token)
-  assert.deepEqual(JSON.parse(requests[1].body), { deviceId: DEVICE })
 })
 
 test('disabled public DEMO remains on the existing email screen without falling back to OTP', async () => {
@@ -318,11 +416,11 @@ test('session validates UUID and distinguishes network/server/protocol errors fr
   }
   const checkedAt = new Date().toISOString()
   const session = { userId: USER, publicDemo: true, deviceId: DEVICE, tier: 'TEST', checkedAt,
-    idleExpiresAt: new Date(Date.parse(checkedAt) + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.parse(checkedAt) + 7200000).toISOString() }
+    expiresAt: new Date(Date.parse(checkedAt) + 7200000).toISOString() }
   const demo = await new AuthApi(async () => json(session)).session()
   assert.equal(demo.publicDemoDeviceId, DEVICE)
-  assert.ok(demo.demoAbsoluteDeadline >= Date.parse(checkedAt) + 7200000)
-  assert.equal(demo.demoAbsoluteDeadline - demo.demoIdleDeadline, 5400000)
+  assert.ok(demo.demoDeadline >= Date.parse(checkedAt) + 7200000)
+  await assert.rejects(new AuthApi(async () => json({ ...session, expiresAt: checkedAt })).session(), { code: 'RESPONSE_INVALID' })
   for (const tier of [undefined, 'ADMIN', 'plus', null]) {
     await assert.rejects(new AuthApi(async () => json({ userId: USER, tier })).session(), { code: 'RESPONSE_INVALID' })
   }

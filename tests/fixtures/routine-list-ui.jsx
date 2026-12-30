@@ -192,7 +192,7 @@ function ReviewWorkspace() {
     {tab === 'home' && (activePeriod ? <DeloadPeriodPane period={activePeriod} today={dateInZone(new Date(), activePeriod.timeZone)}
       tab="home" header={null} records={{sessionsVerified:false}} serverActive={null} writable={false} inheritedLock={false}
       controls={{}} exercises={[]} activities={[treadmill]} manufacturers={[]} controller={controller} generalRoutines={summaries}
-      onRoutines={() => setTab('routines')} onStart={async () => {}} sharedWorkoutBusy={false} onResume={() => {}}
+      onRoutines={() => setTab('routines')} onStart={async () => {}} onResume={() => {}}
       onRefresh={ui.refresh} onOpen={() => {}} onHistory={() => {}} route={null} setRoute={() => {}} navigationKey="review-deload" /> : <HomePanel scope={scope} routines={summaries} api={api} training={training} statistics={statistics} visit={refresh} refreshKey={String(refresh)} active={null} attempt={false} busy={false} localReady issue={null} onStart={async () => {}} onResume={() => {}} onRetry={() => {}} onNavigate={setTab} onOpen={() => {}} onInvalid={() => {}}/>)}
   </AppShell>
 }

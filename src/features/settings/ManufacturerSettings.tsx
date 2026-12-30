@@ -6,6 +6,8 @@ import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { SearchList } from '../../components/SearchList.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
+import { usePublicDemo } from '../auth/context.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import { normalizeSearch } from '../workout-online/catalog.ts'
 import type { Manufacturer } from '../workout-online/types.ts'
 import type { ManufacturerPreferences } from '../workout-online/manufacturer-preferences.ts'
@@ -132,14 +134,16 @@ export function ManufacturerSettings({ manufacturers, preferences, onSave, onRea
     feedback.clear()
   }
 
+  const demo = usePublicDemo()
   const options = results.map(m => ({ id: m.id, name: m.name, description: '' }))
   return <section className={catalog.screen + ' ' + catalog.catalogList + (editing ? ' ' + styles.editing : '')} aria-label={title}>
     <RecordSubpageHeader title={title} backLabel={backLabel} headingRef={heading} backDisabled={!!operation}
       onBack={() => onBack(editing ? canLeave : undefined)} />
+    <DemoReadOnlyNotice>데모에서는 설정을 확인할 수만 있어요.</DemoReadOnlyNotice>
     <Card className={catalog.catalogCard}>
       <div className={catalog.sectionHeader}>
         <h2>장비 제조사</h2>
-        {!editing && <Button compact className={buttonStyles.cardAction} onClick={() => { feedback.clear(); setEdit({ base: preferences, ids: priority, priority }) }}>편집</Button>}
+        {!editing && <Button compact disabled={demo} className={buttonStyles.cardAction} onClick={() => { feedback.clear(); setEdit({ base: preferences, ids: priority, priority }) }}>편집</Button>}
       </div>
       <div className="exercise-search">
         <SearchList persistent showQueryClear query={query} onQuery={setQuery} onClear={() => setQuery('')}

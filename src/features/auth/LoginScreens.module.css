@@ -32,3 +32,4 @@
 .legal p { margin: 0; }
 .eligibility { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.55; word-break: keep-all; text-wrap: pretty; }
 .demoNoticeCompact { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.45; text-align: center; word-break: keep-all; text-wrap: balance; }
+.lines > span { display: block; text-wrap: balance; }

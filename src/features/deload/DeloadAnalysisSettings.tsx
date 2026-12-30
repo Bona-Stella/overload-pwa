@@ -12,6 +12,8 @@ import { chevronRight } from '../../components/icons/common.tsx'
 import { periodCalendar } from '../../components/icons/period.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
+import { usePublicDemo } from '../auth/context.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import type { RestExitGuard } from '../settings/RestSettings.tsx'
 import { cardioMotionValue } from '../workout-online/cardio-measurement.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
@@ -48,6 +50,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
   const rangeId = useId()
   const feedback = useSuccessToast('deload-policy')
   const [confirm, confirmation] = useConfirmation()
+  const demo = usePublicDemo()
   const editing = !!draft
   const dirty = !!draft && !sameDeloadPolicy(draft.values, draft.base)
   const checkLatest = needsReview || !!draft && !!saved && draft.base.version !== saved.version
@@ -168,7 +171,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
         <small>{description}</small>
       </div>
       {fields && <Button compact className={commonUi.cardAction + ' ' + settings.reset}
-        aria-label={title + ' 초기화'} disabled={!values || fields.every(field => values[field] === defaultDeloadPolicy[field])}
+        aria-label={title + ' 초기화'} disabled={demo || !values || fields.every(field => values[field] === defaultDeloadPolicy[field])}
         pending={!!controls.busy} onClick={() => reset(fields)}>초기화</Button>}
     </div>
   }
@@ -185,7 +188,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
     const panelId = rangeId + '-' + field
     return <div className={settings.row + ' ' + settings.fieldRow}>
       <Button variant="quiet" className={settings.field} aria-label={label} aria-expanded={open}
-        aria-description={descriptionText} aria-controls={current === undefined ? undefined : panelId} disabled={current === undefined}
+        aria-description={descriptionText} aria-controls={current === undefined ? undefined : panelId} disabled={demo || current === undefined}
         pending={!!controls.busy} onClick={() => openField(field)}>
         <span className={settings.line}>
           <span>{label}</span>
@@ -208,15 +211,16 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
   return <section ref={page} className={[styles.page, settings.settingsPage, editing && commonUi.withFixedFooter].filter(Boolean).join(' ')}
     data-editing={editing || undefined} aria-label="디로딩 설정">
     <RecordSubpageHeader title="디로딩 설정" headingRef={heading} onBack={() => onBack(canLeave)}
-      backLabel="설정으로" backDisabled={!!controls.busy} action={saved && <Button compact className={commonUi.cardAction} pending={!!controls.busy}
+      backLabel="설정으로" backDisabled={!!controls.busy} action={saved && <Button compact className={commonUi.cardAction} disabled={demo} pending={!!controls.busy}
         onClick={() => void toggleEdit()}>{draft ? '취소' : '편집'}</Button>} />
+    <DemoReadOnlyNotice>데모에서는 설정을 확인할 수만 있어요.</DemoReadOnlyNotice>
     {issue?.action === 'setting' && <StatusNotice error>{issue.text}</StatusNotice>}
     <form className="stack" onSubmit={event => { event.preventDefault(); void submit() }} aria-busy={saving}>
       <Card className={settings.card}>
         {cardHeading('디로딩 분석', '추천 분석 및 권장 주수 설정', <DeloadMoon />, '분석을 다시 켜면 누적은 0주부터 시작해요. 분석이 꺼져 있어도 디로딩을 직접 시작할 수 있어요.', ['targetWeeks'])}
         <div className={settings.row}>
           <div className={settings.line}><span>추천 분석</span>
-            {analysis && <Switch className={settings.switch} aria-label="디로딩 분석" checked={analysis.enabled} pending={!!controls.busy}
+            {analysis && <Switch className={settings.switch} aria-label="디로딩 분석" checked={analysis.enabled} disabled={demo} pending={!!controls.busy}
               onClick={() => void controls.setting(analysis, !analysis.enabled)} />}
           </div>
           <div className={settings.analysisMessages}>

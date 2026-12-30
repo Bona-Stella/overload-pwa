@@ -14,7 +14,7 @@ import { usePageRead } from '../../app/usePageRead.ts'
 import { useNotices } from '../notices/useNotices.ts'
 import { NoticeDetailScreen, NoticeListScreen } from '../notices/NoticeScreen.tsx'
 import type { NoticeDetail } from '../notices/contract.ts'
-import { changeScreenPath, observeNavigation, screenPathname, supersedePendingDestination, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
+import { afterDialogClose, changeScreenPath, observeNavigation, screenPathname, supersedePendingDestination, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { Dialog } from '../../components/Dialog'
 import { Button, StatusNotice } from '../../components/ui.tsx'
 import type { DeviceLogout } from './api.ts'
@@ -116,6 +116,7 @@ export function AuthApp() {
   const [returningToWorkout, setReturningToWorkout] = useState(false)
   const accountEntry = useRef(false)
   const [reloadPending, setReloadPending] = useState(false)
+  const [reloadAsked, setReloadAsked] = useState(false)
   const reloading = useRef(false)
   const workspaceActions = useRef<WorkspaceActions>(null)
   const [settingsAccount, setSettingsAccount] = useState<{ userId: string; data: Awaited<ReturnType<AuthController['readSettingsAccount']>> | null; failed?: boolean; request: number; message?: string } | null>(null)
@@ -575,6 +576,8 @@ export function AuthApp() {
     catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} homeImportOpen={homeImportOpen} onHomeImport={openHomeImport}
     restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId, subScreen, guides) => {
+      const editingHere = !!activeEditor && activeEditor === localDeviceId
+      const demoWorkoutRunning = !!state.publicDemoDeviceId && editingHere
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppUpdateBoundary recovery={async () => {
         const before = controller.getSnapshot()
@@ -632,7 +635,7 @@ export function AuthApp() {
     {state.status === 'anonymous' && <WelcomeScreen embedded hidden={!welcomeVisible} busy={busy} onStart={entry.start} onDemo={onDemo}
       onTerms={() => changeScreenPath(legalPaths.terms)} onPrivacy={() => changeScreenPath(legalPaths.privacy)}
       demoNotice={<PublicDemoNotice id="welcome-demo-notice" compact />}
-      feedback={welcomeVisible && <AuthFeedback state={state} />}/>}
+      feedback={welcomeVisible && <AuthFeedback state={state} sentenceBreaks />}/>}
     {state.status === 'anonymous' && entry.screen === 'login' && <LoginScreens hidden={!!legal || checkingSession} state={state} controller={controller} now={now}
       onBack={entry.back} onCancel={entry.cancelStep} onDemo={onDemo} onLegal={document => changeScreenPath(legalPaths[document])} />}
     {!legal && cleanupPending && <StatusNotice error={!(busy && state.pending === 'withdrawal')}><span>탈퇴한 계정의 데이터가 남아 있어요</span>
@@ -654,7 +657,7 @@ export function AuthApp() {
     {guidesOpen && !focused && guides.page}
     {authenticated && tab === 'settings' && <SettingsMain guideRow={guides.row} userId={state.userId} tier={state.tier} publicDemo={!!state.publicDemoDeviceId} hidden={!settingsMain || focused} busy={busy || enteringAccount} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
-      onReturnToWorkout={activeEditor && activeEditor === localDeviceId ? returnToWorkout : undefined} returningToWorkout={returningToWorkout}
+      onReturnToWorkout={editingHere ? returnToWorkout : undefined} returningToWorkout={returningToWorkout}
       onAccount={async event => {
         if (accountEntry.current || state.publicDemoDeviceId) return
         accountEntry.current = true
@@ -695,7 +698,7 @@ export function AuthApp() {
         setWithdrawalProofReturn(null)
         setSelection(current => current && { ...current, settingsView: 'account-withdrawal' })
       }}
-      onReload={() => void reloadApp()} reloadPending={reloadPending} logoutChecking={logout?.pendingData === null} onLogout={() => openLogout()} />}
+      onReload={() => { if (demoWorkoutRunning) setReloadAsked(true); else void reloadApp() }} reloadPending={reloadPending} logoutChecking={logout?.pendingData === null} onLogout={() => openLogout()} />}
     {convenienceOpen && !focused && state.userId && <ConvenienceSettings userId={state.userId} onBack={settingsBack} />}
     {supportOpen && !focused && <SupportSettings onBack={settingsBack} />}
     {noticesOpen && !focused && (noticeId
@@ -730,14 +733,22 @@ export function AuthApp() {
       <div className="stack">
         {logout.request?.scope === 'ALL' && <p>이 기기를 포함한 모든 기기에서 로그아웃해요.</p>}
         {logout.request?.scope === 'DEVICE' && <p>이 기기의 모든 로그인 세션에서 로그아웃해요.</p>}
-        {logout.pendingData ? <p>아직 저장하지 않은 기록을 서버에 저장하거나 이 기기에 남겨둘 수 있어요.<br />남겨둔 기록은 같은 계정으로 다시 로그인하면 볼 수 있어요.</p>
+        {state.publicDemoDeviceId ? <p>{demoWorkoutRunning ? '진행 중인 체험 운동은 저장되지 않고 사라져요.' : '데모는 언제든 다시 시작할 수 있어요.'}</p>
+          : logout.pendingData ? <p>아직 저장하지 않은 기록을 서버에 저장하거나 이 기기에 남겨둘 수 있어요.<br />남겨둔 기록은 같은 계정으로 다시 로그인하면 볼 수 있어요.</p>
           : <p>입력하던 내용과 운동은 이 기기에 남겨둬요.</p>}
         {(localExitIssue || logout.issue) && <StatusNotice error>{logout.issue ?? '입력하던 내용을 저장하지 못해 로그아웃하지 않았어요.'}</StatusNotice>}
-        {logout.pendingData && <Button variant="primary" disabled={busy || logoutPending} onClick={() => void confirmLogout('sync')}>저장하고 로그아웃</Button>}
+        {logout.pendingData && !state.publicDemoDeviceId && <Button variant="primary" disabled={busy || logoutPending} onClick={() => void confirmLogout('sync')}>저장하고 로그아웃</Button>}
         <Button variant="warning" disabled={busy || logoutPending} onClick={() => void confirmLogout('keep')}>
-          {logout.pendingData ? '로컬 유지 후 로그아웃' : '로그아웃'}
+          {logout.pendingData && !state.publicDemoDeviceId ? '로컬 유지 후 로그아웃' : '로그아웃'}
         </Button>
         <Button variant="neutral" disabled={busy || logoutPending} onClick={() => setLogout(null)}>취소</Button>
+      </div>
+    </Dialog>}
+    {reloadAsked && demoWorkoutRunning && <Dialog tone="warning" title="앱을 새로고침할까요?" onClose={() => setReloadAsked(false)}>
+      <div className="stack">
+        <p>진행 중인 체험 운동은 저장되지 않고 사라져요.</p>
+        <Button variant="warning" onClick={() => { setReloadAsked(false); setTimeout(() => afterDialogClose(() => void reloadApp())) }}>새로고침</Button>
+        <Button variant="neutral" onClick={() => setReloadAsked(false)}>취소</Button>
       </div>
     </Dialog>}
     </>}

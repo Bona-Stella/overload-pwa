@@ -27,8 +27,7 @@ export type AuthState = {
   tier?: AccountTier
   publicDemoDeviceId?: string
   anonymousEntry?: { screen: AnonymousScreen; revision: number }
-  demoIdleDeadline?: number
-  demoAbsoluteDeadline?: number
+  demoDeadline?: number
   // Memory-only access for an already open workout after expiry. Never admits a cold restart.
   localWorkoutUserId?: string | null
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
@@ -48,7 +47,9 @@ export type AuthState = {
 }
 export type WithdrawalResult = { kind: 'confirmed' } | { kind: 'rejected'; code: string }
   | { kind: 'unconfirmed'; sameAccount: boolean }
-export const demoExpiredNotice = '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.'
+export const demoExpiredNotice = '데모 이용 시간이 종료됐어요.'
+export const demoRenewedNotice = '예시 데이터가 새로 준비돼 데모가 종료됐어요.'
+const demoWorkoutLost = ' 진행 중이던 체험 운동은 저장되지 않아요.'
 const demoClosedNotice = '지금은 데모를 이용할 수 없어요. 잠시 후 다시 시도하거나 다른 방법으로 로그인해 주세요.'
 const loginExpiredNotice = '로그인이 만료됐어요. 다시 로그인해 주세요.'
 const demoMarker = 'overload.auth.public-demo'
@@ -151,6 +152,8 @@ export class AuthController {
   private localWorkoutLocked = false
   private sessionRejected = false
   private demoClosed = false
+  private demoWorkout = false
+  private demoCheck: { generation: number; done: Promise<void> } | null = null
   private readSessionCheck: { generation: number; result: Promise<ServerSession | null> } | null = null
   private devicesCache: { snapshot: LoginDevices; observedAt: number } | null = null
   private readonly boundary?: AuthBoundary
@@ -220,8 +223,9 @@ export class AuthController {
     }
   }
   private demoEndNotice() {
-    const notice = this.demoClosed ? demoClosedNotice : demoExpiredNotice
+    const notice = (this.demoClosed ? demoRenewedNotice : demoExpiredNotice) + (this.demoWorkout ? demoWorkoutLost : '')
     this.demoClosed = false
+    this.demoWorkout = false
     return notice
   }
   private async loadSession(flow: ReturnFlow = 'none', notice = '') {
@@ -260,7 +264,7 @@ export class AuthController {
       : flow === 'link-failed' ? authIssue(new AuthError('GOOGLE_LINK_FAILED'))
       : flow === 'link-complete' && !session ? authIssue(new AuthError('AUTHENTICATION_REQUIRED', 401))
       : flow === 'complete' && !session ? authIssue(new AuthError('GOOGLE_NOT_CONFIRMED')) : csrfIssue
-    this.set({ signup, status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, tier: session?.tier, publicDemoDeviceId: session?.publicDemoDeviceId, demoIdleDeadline: session?.demoIdleDeadline, demoAbsoluteDeadline: session?.demoAbsoluteDeadline, offlineNetworkFailure: false,
+    this.set({ signup, status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, tier: session?.tier, publicDemoDeviceId: session?.publicDemoDeviceId, demoDeadline: session?.demoDeadline, offlineNetworkFailure: false,
       ...(!session && (expiredDemo || flow !== 'none') && { anonymousEntry: this.anonymousEntry(expiredDemo ? 'demoEnded' : 'start') }),
       localWorkoutUserId: session || this.localWorkoutLocked ? null : this.state.localWorkoutUserId ?? this.state.userId, challenge: null,
       account: session?.userId === this.state.userId ? this.accountDuringRestore(flow) : emptyAccount(),
@@ -360,7 +364,7 @@ export class AuthController {
     await this.api.refreshCsrf()
     if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
     this.localWorkoutLocked = false
-    this.set({ status: 'authenticated', userId: session.userId, tier: session.tier, publicDemoDeviceId: session.publicDemoDeviceId, demoIdleDeadline: session.demoIdleDeadline, demoAbsoluteDeadline: session.demoAbsoluteDeadline,
+    this.set({ status: 'authenticated', userId: session.userId, tier: session.tier, publicDemoDeviceId: session.publicDemoDeviceId, demoDeadline: session.demoDeadline,
       localWorkoutUserId: null, offlineNetworkFailure: false, signup: undefined, challenge: null, issue: null })
   }
   private otpResend(result: { localCode?: boolean; requestWait?: import('./api.ts').OtpRequestWait; retryAfter?: number; challengeId?: string }) {
@@ -443,7 +447,7 @@ export class AuthController {
       }
       this.api.clearCsrf?.()
       rememberDemo(false)
-      this.set({ status: 'anonymous', userId: null, tier: undefined, publicDemoDeviceId: undefined, demoIdleDeadline: undefined, demoAbsoluteDeadline: undefined, account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: '' })
+      this.set({ status: 'anonymous', userId: null, tier: undefined, publicDemoDeviceId: undefined, demoDeadline: undefined, account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: '' })
       await this.api.refreshCsrf().catch(() => {})
       return true
     } catch (error) {
@@ -620,29 +624,35 @@ export class AuthController {
     rememberDemo(false)
     this.denyLocalRestart()
     this.set({ status: 'anonymous', userId: null, tier: undefined, publicDemoDeviceId: undefined,
-      demoIdleDeadline: undefined, demoAbsoluteDeadline: undefined, localWorkoutUserId: null, offlineNetworkFailure: false,
+      demoDeadline: undefined, localWorkoutUserId: null, offlineNetworkFailure: false,
       account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: this.demoEndNotice() })
     this.route('/')
   }
 
-  async checkDemo(activity = false) {
-    const device = this.state.publicDemoDeviceId
-    if (!device || this.state.status !== 'authenticated' || this.state.pending) return
-    const generation = this.generation
+  /** A trial workout lives only in the open page. The notice for an ended login says that it is gone. */
+  setDemoWorkout(running: boolean) { this.demoWorkout = running }
+
+  /** The timer, a return to the app and a restored connection share one read, so answers cannot overtake each other. */
+  checkDemo() {
+    const device = this.state.publicDemoDeviceId, generation = this.generation
+    if (!device || this.state.status !== 'authenticated' || this.state.pending) return Promise.resolve()
+    if (this.demoCheck?.generation !== generation) {
+      const check = { generation, done: this.readDemo(device, generation).finally(() => { if (this.demoCheck === check) this.demoCheck = null }) }
+      this.demoCheck = check
+    }
+    return this.demoCheck.done
+  }
+
+  private async readDemo(device: string, generation: number) {
     const current = () => generation === this.generation && this.state.publicDemoDeviceId === device
     try {
-      const window = activity ? await this.api.demoActivity(device) : await this.readSession()
+      const window = await this.readSession()
       if (!current()) return
       if (!window || window.publicDemoDeviceId !== device) { this.demoExpired(); return }
-      this.set({ demoIdleDeadline: window.demoIdleDeadline, demoAbsoluteDeadline: window.demoAbsoluteDeadline })
+      this.set({ demoDeadline: window.demoDeadline })
     } catch (error) {
       if (!current()) return
       if (error instanceof AuthError && error.status === 401) this.demoExpired(error)
-      else if (activity && error instanceof AuthError && error.code === 'CSRF_INVALID') {
-        // Re-read the current session, never replay the old activity.
-        await this.checkDemo()
-        if (current()) await this.api.refreshCsrf().catch(() => {})
-      }
     }
   }
 

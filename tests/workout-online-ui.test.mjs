@@ -22,6 +22,7 @@ registerHooks({
     return nextLoad(url,context)
   }
 })
+const {AuthContext}=await import('../src/features/auth/context.ts')
 const {WeightReview}=await import('../src/features/workout-flow/WeightReview.tsx')
 const {WorkspaceView}=await import('../src/features/workout-online/WorkoutWorkspace.tsx')
 const {WorkoutHandoff}=await import('../src/features/workout-online/WorkoutHandoff.tsx')
@@ -33,7 +34,9 @@ const {CombinationMemo,CombinationMemoProvider}=await import('../src/features/wo
 const {LocalWorkoutView}=await import('../src/features/workout-local/LocalWorkoutScreen.tsx')
 const {ClosedWorkoutView}=await import('../src/features/workout-online/ClosedWorkout.tsx')
 const {summaryData}=await import('../src/features/workout-online/summary-data.ts')
-const {createLocalWorkout,applyLocalChange,editDraft,completeSet}=await import('../src/features/workout-local/model.ts')
+const {WorkoutSummary}=await import('../src/features/workout-flow/WorkoutSummary.tsx')
+const {trialSession,trialResult,trialSummary}=await import('../src/features/demo/demo-workout.ts')
+const {createLocalWorkout,applyLocalChange,editDraft,completeSet,replaceWeight}=await import('../src/features/workout-local/model.ts')
 const render=(type,props)=>renderToStaticMarkup(React.createElement(type,props))
 const state={...scope,scope,userId:scope.userId,data:bootstrap,selected:null,active:null,detail:null,deviceId:DEVICE,attempt:null,status:'ready',busy:false,localReady:true,copySaved:false,issue:null,notice:''}
 const editorState=workout=>({workout:{...workout,warmupCompleted:true},writable:true,loading:false,pending:0,issue:null,drafts:{},cardioDrafts:{},unsavedDrafts:false})
@@ -58,6 +61,24 @@ test('a preserved explicit cardio skip may be deleted without inventing complete
   assert.match(html,/미시작|건너뜀/);assert.match(html,/기록 정정/);assert.doesNotMatch(html,/유산소 정정·삭제|거리 0 km|심박수 0/)
 })
 
+test('the public demo shows a record with its correction controls disabled and explains why',()=>{
+  const server=session({status:'FINISHED',endedAt:'2026-11-01T01:00:00.000Z',closedAt:'2026-11-01T01:00:00.000Z'})
+  const props={state:{server,assessment:null,changes:{events:[]},copies:[],pending:null,busy:false,writable:true,issue:null,notice:''},controller:{}}
+  const view=publicDemoDeviceId=>render(AuthContext,{value:{state:{status:'authenticated',userId:scope.userId,tier:'TEST',publicDemoDeviceId}},children:React.createElement(ClosedWorkoutView,props)})
+  const correct=html=>html.match(/<button[^>]*>(?:(?!<\/button>).)*기록 정정/)?.[0]
+  const remove=html=>html.match(/<button[^>]*>(?:(?!<\/button>).)*기록 전체 삭제/)?.[0]
+  assert.match(view(DEVICE),/데모에서는 운동 기록을 수정할 수 없어요/);assert.match(correct(view(DEVICE)),/disabled/);assert.match(remove(view(DEVICE)),/disabled/)
+  assert.doesNotMatch(view(undefined),/데모에서는/);assert.doesNotMatch(correct(view(undefined)),/disabled/);assert.doesNotMatch(remove(view(undefined)),/disabled/)
+})
+test('a trial result shows a swapped exercise as one planned exercise',()=>{
+  const server=trialSession({...routine,weightPlacements:[{...routine.weightPlacements[0],setCount:1}]},DEVICE)
+  const workout=applyLocalChange(createLocalWorkout(server),w=>{replaceWeight(w,w.currentExerciseId,OTHER,'덤벨프레스')
+    editDraft(w,w.currentExerciseId,1,{weight:'20',reps:'8'});completeSet(w,w.currentExerciseId,1,Date.parse(w.startedAt)+1000)})
+  const result=trialResult(server,{...workout,finish:{endedAt:new Date(Date.parse(server.startedAt)+2000).toISOString(),snapshot:workout.snapshot}})
+  const html=render(WorkoutSummary,{...trialSummary(result,[{id:OTHER,name:'덤벨프레스',aliases:[]}]),trial:true,deload:false,onBack:()=>{}})
+  assert.match(html,/1\/1<\/strong><small>수행\/계획 종목/);assert.match(html,/1\/1<\/strong>\s*<small>수행\/계획 세트/)
+  assert.match(html,/덤벨프레스/);assert.doesNotMatch(html,/벤치프레스|완료한 세트 없음/)
+})
 test('real workout view reuses approved layout with exact weight and truthful local status',()=>{
   const w=createLocalWorkout(session(),bootstrap.settings),html=render(LocalWorkoutView,{state:editorState(w),controller:{},definitions:bootstrap.exercises})
   assert.match(html,/999.999999/);assert.match(html,/data-workout-frame/);assert.match(html,/1세트 이번 반복 횟수/);assert.match(html,/기구 세팅 메모/);assert.match(html,/운동 종료/)
