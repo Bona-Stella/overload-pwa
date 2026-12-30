@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.16.3', date: '2026-12-31', notes: [
+    { title: '루틴 복제', items: ['루틴 상세나 루틴 카드의 메뉴에서 루틴을 복제할 수 있어요.', '복사본은 지금 승인된 중량으로 시작해요.'] },
+  ] },
   { version: '0.16.2', date: '2026-12-31', notes: [
     { title: '휴식 알림음', items: ['앱을 나갔다 돌아온 뒤 알림음이 꺼져 있으면 휴식 중에 스스로 다시 켜요.', '휴식 화면 어디를 눌러도 알림음이 다시 준비돼요.'] },
     { title: '운동 중 종목 변경', items: ['순서를 바꾸거나 종목을 제외해도 보던 자리에 머물러요.', '바꾼 종목은 기록에 한 번만 나오고 원래 종목을 함께 보여줘요.'] },
