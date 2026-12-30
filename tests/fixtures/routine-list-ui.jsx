@@ -100,11 +100,12 @@ const transport = { workoutRequest: async (owner, path, method, body) => {
   if (ui.holdRead && method === 'GET') { ui.holdRead = false; return new Promise(resolve => { ui.releaseRead = () => resolve({ status: 200, data: value }) }) }
   return { status: 200, data: value }
 } }
-const summaries = plans.map(({ id, name, version, tag, createdAt, weightPlacements, cardioPlacements }) => ({ id, name, version, tag, createdAt,
+const summary = ({ id, name, version, tag, createdAt, weightPlacements, cardioPlacements }) => ({ id, name, version, tag, createdAt,
   scheduleSummary: { weightExerciseCount: weightPlacements.length, cardioExerciseCount: cardioPlacements.length,
     plannedWeightSets: String(weightPlacements.reduce((total, placement) => total + placement.setCount, 0)),
     representativeExerciseNames: [...weightPlacements.map(placement => placement.exerciseName), ...cardioPlacements.map(placement => placement.plan.name)].slice(0, 2) },
-}))
+})
+const summaries = plans.map(summary)
 const api = { routine: async (_scope, id) => structuredClone(plans.find(p => p.id === id)), cardioChoices: async () => [], routines: async () => ({ ...scope, routines: summaries }), closed: async () => ({ ...scope, sessions: [], next: null }) }
 const statistics = { overview: async (_scope, period) => ({ plannedDays: Array.from({ length: 7 }, (_, i) => {
   const date = addDays(period.fromDate, i), assignment = calendar.assignments.find(a => a.dayOfWeek === dayOfWeek(date)), plan = plans.find(p => p.id === assignment?.routineId)
@@ -145,7 +146,18 @@ function ReviewWorkspace() {
         calendar = { ...calendar, version: String(BigInt(calendar.version) + 1n), assignments: calendar.assignments.filter(assignment => !ids.has(assignment.routineId)) }
         return true
       },
-      removedRoutine: async () => null, saveRoutine:async body=>{ui.routineWrites.push(structuredClone(body));return true},start:async()=>{ui.started.push(current.selected?.id)} }
+      removedRoutine: async () => null, saveRoutine:async body=>{
+        ui.routineWrites.push(structuredClone(body))
+        if (ui.loseSave) { ui.loseSave = false; return false }
+        if (ui.publishSaved) {
+          const saved = { ...scope, id: body.id, version: '1', name: body.name, tag: body.tag, createdAt: '2026-12-31T00:00:0' + ui.routineWrites.length + 'Z',
+            weightPlacements: body.weightPlacements.map(p => ({ ...p, exerciseName: '벤치프레스', approvedWeightKg: p.initialWeightKg, deletedAt: null })),
+            cardioPlacements: body.cardioPlacements.map(p => ({ ...p, deletedAt: null })) }
+          plans.push(saved)
+          update({ data: { ...current.data, routines: [...current.data.routines, summary(saved)] } })
+        }
+        return true
+      },start:async()=>{ui.started.push(current.selected?.id)} }
   })
   const training = useTrainingSchedule(transport, scope, String(refresh), controller.invalidateScope)
   const controls = useDeloadControls({ transport, scope, enabled: !!window.weekSwapFixture, training, revision: String(refresh),

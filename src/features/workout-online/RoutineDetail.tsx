@@ -50,10 +50,10 @@ function RoutineExerciseHeading({ index, name, exerciseId }: { index: number; na
 
 type RoutineScheduleEntry = { id: string; name: string; number: string; days: number[] }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleEntries, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retention, retry, showSchedule = true, temporary = false }: {
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleEntries, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, onDuplicate, retention, retry, showSchedule = true, temporary = false }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
   scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; managementPending?: boolean; memoActive?: boolean; memosPrepared?: boolean
-  onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode; showSchedule?: boolean
+  onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; onDuplicate?: () => void; deleting?: boolean; retry?: ReactNode; showSchedule?: boolean
   retention?: { retained: boolean; toggle: () => void };
   temporary?: boolean; scheduleEntries?: RoutineScheduleEntry[]
 }) {
@@ -77,6 +77,12 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
     </span>
     {retention.retained ? '보관 취소' : '보관'}
   </Button>
+  const duplicateAction = onDuplicate && <Button variant="secondary" className={styles.duplicate}
+    disabled={managementBlocked && !managementPending} pending={managementPending} onClick={onDuplicate}>
+    <Icon icon={settingsIcons.copy} size={16} />
+    루틴 복제
+  </Button>
+  const besideDelete = retentionAction ?? duplicateAction
   return <section className={styles.detail} aria-label="루틴 상세">
     <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel} action={editAction} />
     <Card hero className={styles.summary}>
@@ -144,10 +150,10 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
         </li>)}</ol>
       </Card> : <p className={styles.empty} aria-busy={!entries && scheduleLoading}>{entries ? '배정된 주간 일정 없음' : scheduleLoading ? '' : '주간 일정을 확인하지 못했어요.'}</p>}
     </section>}
-    {(retry || onDelete || retention) && <div className={styles.actions}>
+    {(retry || deleteAction || besideDelete) && <div className={styles.actions}>
       {retry}
-      {deleteAction && retentionAction ? <div className={styles.actionPair}>{deleteAction}{retentionAction}</div>
-        : deleteAction ?? retentionAction}
+      {deleteAction && besideDelete ? <div className={styles.actionPair}>{deleteAction}{besideDelete}</div>
+        : deleteAction ?? besideDelete}
     </div>}
   </section>
 }

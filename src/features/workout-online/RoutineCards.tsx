@@ -21,6 +21,8 @@ import { settingsIcons } from '../../components/icons/settings.tsx'
 import { EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { newestRoutines } from './routine-order.ts'
+import { placeCopies } from './routine-copy.ts'
+import type { PlacedCopy } from './routine-copy.ts'
 import { dayNames } from './routine-schedule.ts'
 import type { RoutineDeleteTarget, RoutineList } from './types.ts'
 import styles from './Routine.module.css'
@@ -29,7 +31,7 @@ function exerciseSummary(first: string | null, count: number) {
   return (first ?? '없음') + (count > 1 ? ` 외 ${count - 1}` : '')
 }
 
-export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listNotice, timeZone, date, temporary, assignedView = false, heading, selection, bulkDelete, swap, presetSelecting = false }: {
+export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, onDuplicate, copies, onReorder, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listNotice, timeZone, date, temporary, assignedView = false, heading, selection, bulkDelete, swap, presetSelecting = false }: {
   timeZone?: string;
   date?: string; temporary?: boolean; assignedView?: boolean; heading?: ReactNode;
   week?: Pick<SchedulePreset, 'assignments' | 'version'>;
@@ -38,7 +40,10 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   presetSelecting?: boolean;
   presetHeader?: (viewToggle: ReactNode) => ReactNode; presetNavigation?: ReactNode; presetAssignments?: (id: string) => ReactNode; schedule?: ReactNode; scheduleEditing?: boolean;
   scheduleState?: ReactNode; scheduleLoading?: boolean; listState?: ReactNode; listNotice?: ReactNode;
-  onEdit?: (id: string) => void; onDelete?: (id: string) => void;
+  onEdit?: (id: string) => void; onDelete?: (id: string) => void; onDuplicate?: (id: string) => void
+  copies?: readonly PlacedCopy[]
+  /** The user chose what the list shows, so saved copies return to their usual place. */
+  onReorder?: () => void
   retention?: (id: string) => { retained: boolean; toggle: () => void } | undefined;
   canManage?: (id: string) => boolean;
   summaries: RoutineList['routines']; busy: boolean; managementBlocked?: boolean; managementPending?: boolean; openingRoutineId?: string | null;
@@ -70,7 +75,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   const routineIdOn = (date: string) => datedSchedule ? datedSchedule.byDate.get(date)?.routineId
     : assigned.find(a => a.dayOfWeek === dayOfWeek(date))?.routineId
   const selectedRoutineId = selectedDate ? routineIdOn(selectedDate) : null
-  const filtered = newest.filter(r => {
+  const sorted = newest.filter(r => {
     if (day !== null) return r.id === selectedRoutineId
     if (filter === 'assigned') return assignedIds.has(r.id)
     if (filter === 'unassigned') return !assignedIds.has(r.id)
@@ -78,8 +83,9 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     return true
   })
   if (filter === 'all' && day === null) {
-    filtered.sort((a, b) => Number(assignedIds.has(b.id)) - Number(assignedIds.has(a.id)))
-  } else if (filter === 'oldest') filtered.reverse()
+    sorted.sort((a, b) => Number(assignedIds.has(b.id)) - Number(assignedIds.has(a.id)))
+  } else if (filter === 'oldest') sorted.reverse()
+  const filtered = copies?.length ? placeCopies(sorted, newest, copies) : sorted
   const bulkActive = !!bulkDelete?.active
   const revision = bulkActive ? JSON.stringify([bulkDelete.revision, filter, selectedDate, filtered.map(r => [r.id, r.version])]) : ''
   const [picked, setPicked] = useState({ revision, ids: new Set<string>() })
@@ -121,6 +127,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   const chooseDate = (date: string | null) => {
     setDateSelection(date && date !== selectedDate ? { date, previous: selectedDate ?? today } : null)
     setFilter('all')
+    onReorder?.()
   }
   const dayRoutine = (date: string) => summaries.find(r => r.id === routineIdOn(date))
   const emptyDay = week ? !temporary && week.version === '0' && !presetHeader ? '미등록' : '휴식' : ''
@@ -179,7 +186,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           {selection.ids.size ? '선택 해제' : '전체 선택'}
         </Button>}
         {!assignedView && <SelectDropdown label="저장된 루틴 필터" className={styles.listFilter}
-        variant="filter" disabled={day !== null} value={day !== null ? `day:${day}` : filter} onChange={setFilter}
+        variant="filter" disabled={day !== null} value={day !== null ? `day:${day}` : filter} onChange={value => { setFilter(value); onReorder?.() }}
         options={[
           ...(day !== null ? [{ id: `day:${day}`, name: dayNames[day - 1] + '요일' }] : []),
           { id: 'all', name: '전체' }, { id: 'newest', name: '최신순' }, { id: 'oldest', name: '오래된순' },
@@ -215,6 +222,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
               {preserve?.retained && <Icon icon={settingsIcons.folder} className={styles.retained} label="보관됨" />}
               {(onEdit || onDelete || preserve) && (canManage?.(r.id) ?? true) && <ActionMenu label={`${r.name} 메뉴`} actions={[
               ...(onEdit ? [{ label: '수정', disabled: busy || managementBlocked, run: () => onEdit(r.id) }] : []),
+              ...(onDuplicate ? [{ label: '복제', disabled: busy || managementBlocked, run: () => onDuplicate(r.id) }] : []),
               ...(preserve ? [{ label: preserve.retained ? '보관 취소' : '보관',
                 disabled: busy || managementBlocked, run: preserve.toggle }] : []),
               ...(onDelete ? [{ label: '삭제', danger: true, disabled: busy || managementBlocked, run: (event: MouseEvent<HTMLButtonElement>) => deleteFromMenu(event, r.id) }] : []),

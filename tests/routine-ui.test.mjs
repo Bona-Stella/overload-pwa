@@ -477,6 +477,90 @@ async function dragWeekSlots({ send, evaluate, wait }, from, to, { touch = false
   await dispatch(touch ? 'touchEnd' : 'mouseReleased', drop)
 }
 
+test('a copied routine stays under its original until the list is filtered or left', { timeout: 60000 }, () =>
+  withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+    await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+    await evaluate('window.loadRoutineList()')
+    await wait(() => evaluate('typeof window.listUi?.showHome === "function"'))
+    await evaluate('window.listUi.publishSaved = true')
+    await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+    const button = label => `[...document.querySelectorAll('button')].find(b => b.checkVisibility() && !b.disabled && (b.textContent.trim() === ${JSON.stringify(label)} || b.ariaLabel === ${JSON.stringify(label)}))`
+    const click = async label => { await wait(() => evaluate(`!!${button(label)}`)); await evaluate(`${button(label)}.click()`); await evaluate(pageSettled) }
+    const names = () => evaluate(`[...document.querySelectorAll('${routineCard}')].filter(card => card.checkVisibility()).map(card => card.ariaLabel.replace(' 루틴 카드', ''))`)
+    const listed = async expected => {
+      await wait(async () => JSON.stringify(await names()) === JSON.stringify(expected)).catch(() => {})
+      assert.deepEqual(await names(), expected)
+    }
+    const text = value => wait(() => evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`))
+    const capture = async name => {
+      if (!process.env.COPY_CAPTURE_DIR) return
+      await mkdir(resolve(process.env.COPY_CAPTURE_DIR), { recursive: true })
+      const { data } = await send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(resolve(process.env.COPY_CAPTURE_DIR, name + '.png'), Buffer.from(data, 'base64'))
+    }
+    const push = '상체 PUSH · 매우 긴 루틴 이름의 말줄임 검토', run = '달리기', legs = '태그 없는 매우 긴 하체 루틴 이름'
+    await listed([run, push, legs])
+    await evaluate(`document.querySelector('${routineCard}').scrollIntoView({ block: 'start' })`)
+    await click(push + ' 메뉴')
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role="menuitem"]')].filter(item => item.checkVisibility()).map(item => item.textContent)`), ['수정', '복제', '삭제'])
+    await capture('menu')
+    await click('복제')
+    await listed([run, push, push + ' 복사본', legs])
+    await text('추가할 수 없는 종목 1개를 빼고 복제했어요.')
+    await capture('copied')
+
+    // An unanswered copy keeps its request, so pressing again cannot make two.
+    await evaluate('window.listUi.loseSave = true')
+    await click(push + ' 메뉴'); await click('복제')
+    await wait(() => evaluate('window.listUi.routineWrites.length === 2'))
+    await listed([run, push, push + ' 복사본', legs])
+    await click(push + ' 메뉴'); await click('복제')
+    await listed([run, push, push + ' 복사본 2', push + ' 복사본', legs])
+    const writes = await evaluate('window.listUi.routineWrites')
+    assert.equal(writes[1].id, writes[2].id)
+    assert.notEqual(writes[0].id, writes[1].id)
+    assert.equal(writes[0].weightPlacements.length, 3)
+
+    await chooseDropdown(evaluate, '[data-dropdown-label="저장된 루틴 필터"]', 'newest')
+    await listed([push + ' 복사본 2', push + ' 복사본', run, legs, push])
+    await chooseDropdown(evaluate, '[data-dropdown-label="저장된 루틴 필터"]', 'all')
+    await listed([run, push, push + ' 복사본 2', push + ' 복사본', legs])
+    await click(legs + ' 메뉴'); await click('복제')
+    await listed([run, push, push + ' 복사본 2', push + ' 복사본', legs, legs + ' 복사본'])
+    await evaluate('window.listUi.showHome()'); await evaluate(pageSettled)
+    await evaluate('window.listUi.showRoutines()'); await evaluate(pageSettled)
+    await listed([run, push, legs + ' 복사본', push + ' 복사본 2', push + ' 복사본', legs])
+
+    // The detail opens a filled form. Leaving it saves nothing.
+    const form = 'form[aria-label="루틴 생성"]'
+    const saved = await evaluate('window.listUi.routineWrites.length')
+    await click(push + ' 상세')
+    await wait(() => evaluate(`!!${button('루틴 복제')}`))
+    await evaluate(`${button('루틴 복제')}.scrollIntoView({ block: 'end' })`)
+    await capture('detail')
+    for (const width of [320, 393]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+      const [remove, copy] = await evaluate(`[${button('루틴 삭제')}, ${button('루틴 복제')}].map(b => { const r = b.getBoundingClientRect(); return [r.top, r.height, r.width, b.scrollWidth <= b.clientWidth] })`)
+      assert.deepEqual(remove, copy, 'both actions share one row at ' + width)
+      assert.ok(copy[1] >= 44 && copy[3])
+    }
+    await click('루틴 복제')
+    await wait(() => evaluate(`!!document.querySelector('${form}')`))
+    await text('추가할 수 없는 종목 1개를 뺐어요.')
+    await capture('form')
+    assert.equal(await evaluate(`document.querySelector('${form} input[placeholder="나의 루틴"]').value`), push + ' 복사본 3')
+    await click('루틴 상세로')
+    await wait(() => evaluate(`!!${button('루틴 복제')}`))
+    assert.equal(await evaluate('window.listUi.routineWrites.length'), saved)
+    await click('루틴 복제')
+    await click('루틴 생성')
+    await wait(() => evaluate(`window.listUi.routineWrites.length === ${saved + 1}`))
+    await wait(() => evaluate(`!document.querySelector('${form}') && !!document.querySelector('dialog[open]')`))
+    await capture('offer')
+    assert.equal(await evaluate(`!!document.querySelector('[aria-label="루틴 상세"]')`), false, 'saving returns to the list')
+    assert.deepEqual(browserErrors, [])
+  }))
+
 test('WORK 10 closeout removes the swap button and its idle row in both routine modes', { timeout: 45000 }, () =>
   withRoutineBrowser(async bridge => {
     const { send, evaluate, wait, browserErrors } = bridge
@@ -1384,7 +1468,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false})
     assert.equal(await evaluate(`document.querySelector('${detail}').getBoundingClientRect().width<=520 && document.documentElement.scrollWidth<=1280`),true,'desktop app frame')
     await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true})
-    assert.equal(await evaluate(`(()=>{const b=document.querySelector('${detail} > div:last-child > button:last-child');return b.textContent.trim()==='루틴 삭제' && b.offsetHeight>=44 && getComputedStyle(b).position==='static' && !document.querySelector('nav')})()`),true)
+    assert.equal(await evaluate(`(()=>{const row=[...document.querySelectorAll('${detail} > div:last-child > div:last-child > button')];return row.map(b=>b.textContent.trim()).join()==='루틴 삭제,루틴 복제' && row.every(b=>b.offsetHeight>=44 && getComputedStyle(b).position==='static') && !document.querySelector('nav')})()`),true)
     const deletedBeforeCancel=await evaluate('window.listUi.deleted.length')
     await click('루틴 삭제')
     assert.equal(await evaluate('window.listUi.deleted.length'),deletedBeforeCancel)

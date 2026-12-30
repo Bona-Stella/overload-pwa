@@ -40,13 +40,16 @@ import { WorkoutOnlineController } from './controller.ts'
 import { WorkoutStore } from './storage.ts'
 import type { KeptWorkout } from './storage.ts'
 import type { OnlineState } from './controller.ts'
-import type { CardioActivity, CatalogExercise, Routine, Scope, Session, StandardExercise } from './types.ts'
+import type { CardioActivity, CatalogExercise, CreateRoutine, Routine, Scope, Session, StandardExercise } from './types.ts'
 import { WorkoutHandoff } from './WorkoutHandoff.tsx'
 import { HandoffRoutine } from './HandoffRoutine.tsx'
 import { RoutineCards } from './RoutineCards.tsx'
 import { RoutineDetail } from './RoutineDetail.tsx'
 import detailStyles from './RoutineDetail.module.css'
 import { RoutineForm } from './RoutineForm.tsx'
+import { copyRequest, copyRoutine } from './routine-copy.ts'
+import type { PlacedCopy, RoutineCopy } from './routine-copy.ts'
+import { newId } from '../../id.ts'
 import { LocalWorkoutScreen } from '../workout-local/LocalWorkoutScreen.tsx'
 import { useWorkoutMotion } from '../workout-flow/workoutMotion.ts'
 import { protectWorkoutLogout } from './logout-protection.ts'
@@ -110,7 +113,8 @@ import { usePresetMotion } from './usePresetMotion.ts'
 export const workoutNavigationFailure = '입력한 내용을 저장하지 못해 화면을 옮기지 않았어요. 입력한 내용은 그대로 있어요.'
 export const workoutPermissionFailure = '연결이 끊긴 상태에서 앱을 다시 열면 운동을 이어가지 못할 수 있어요. 기록은 그대로 있어요. 브라우저의 데이터 저장 설정을 확인해 주세요.'
 
-type RoutineEditorState = { routine: Routine | null; readOnly: boolean; memosPrepared?: boolean }
+type RoutineEditorState = { routine: Routine | null; readOnly: boolean; memosPrepared?: boolean; copy?: RoutineCopy }
+type CopyRequest = { source: string; version: string; body: CreateRoutine; omitted: number }
 type ScheduleEditorState = { type: 'assign'; id: string; base: LiveSchedule; priorityId?: string } | { type: 'order'; base: LiveSchedule }
 type RenameDraft = { id: string; version: string; base: LiveSchedule; value: string; issue?: string }
 const editorIdentity = (session: Session) => [session.userId, session.dataGeneration, session.id, session.editorDeviceId, session.writerEpoch].join(':')
@@ -142,6 +146,9 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   const [editorIssue, setEditorIssue] = useState<{ target: string; attempt: number; message: string; denied?: boolean } | null>(null)
   const [editorRetry, setEditorRetry] = useState(0)
   const [deletingRoutine, setDeletingRoutine] = useState<string | null>(null)
+  const [copying, setCopying] = useState(false)
+  const [copies, setCopies] = useState<{ presetId?: string; items: PlacedCopy[] } | null>(null)
+  const unconfirmedCopy = useRef<CopyRequest | null>(null)
   const [confirm, confirmation] = useConfirmation()
   const feedback = useSuccessToast(visible ? 'routines' : null)
   const setEditor = (next: RoutineEditorState | null, fromDetail = false) => {
@@ -194,7 +201,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   const cachedPrepared = !!cachedRoutine && previews.get(cachedRoutine.id) === cachedRoutine
   const waitingForDetailFields = (routine: Routine) => !schedule && training.loading ||
     activitiesPending && activeCardio(routine).some(({ plan }) => plan.activityId || plan.standardExerciseId)
-  const candidate = editorRoute && (editorId === 'new' ? { routine: null, readOnly: false }
+  const candidate = editorRoute && (editorId === 'new' ? draft ?? { routine: null, readOnly: false }
     : draft ?? (cachedRoutine && !editorFailure?.denied && (!readOnly || !memoSession || cachedPrepared)
       ? { routine: cachedRoutine, readOnly, memosPrepared: cachedPrepared } : null))
   const editor = candidate?.readOnly && candidate.routine && waitingForDetailFields(candidate.routine) ? null : candidate
@@ -231,7 +238,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     const to = schedule?.presets.findIndex(p => p.id === id) ?? -1
     if (from >= 0 && to >= 0) presetMotion.select(id, Math.sign(to - from))
   }
-  const busy = state.busy || training.busy || !!homeScheduleReturning
+  if (copies && (!visible || focused || planPreset || copies.presetId !== viewed?.id)) setCopies(null)
+  const busy = state.busy || training.busy || copying || !!homeScheduleReturning
   const managementReadOnly = publicDemo || !enabled || !state.data || !!state.active || !!state.attempt || protection !== null
   const managementPending = !managementReadOnly && (busy || training.loading || deloadLocked)
   const managementBlocked = managementReadOnly || managementPending
@@ -291,6 +299,46 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     rememberRoutineReturn(trigger)
     setCreated(null)
     setEditor({ routine: null, readOnly: false })
+  }
+  const routineCopy = (routine: Routine) => copyRoutine(routine, { names: routineList?.map(item => item.name) ?? [],
+    exercises: state.data?.exercises ?? [], manufacturers: state.data?.manufacturers ?? [], activities: activities.length ? activities : null, newId })
+  async function duplicateRoutine(id: string) {
+    const listed = routineList?.find(routine => routine.id === id)
+    if (!scope || !listed || managementBlocked) return
+    pageRead.cancel()
+    openFeedback.clear()
+    feedback.clear()
+    setCopying(true)
+    try {
+      // An earlier copy may have been saved without its response. The same request finds or completes it.
+      const earlier = unconfirmedCopy.current
+      const repeated = earlier?.source === id && earlier.version === listed.version && !routineList?.some(routine => routine.id === earlier.body.id)
+      let request = repeated ? earlier : null
+      if (!request) {
+        const copy = routineCopy(cachedDetail(id) ?? await readWithDeadline(new AbortController().signal, signal => api.routine(scope, id, signal)))
+        const current = controller.getSnapshot()
+        if (current.scope !== scope || current.busy || current.active || current.attempt) return
+        if (!copy.weights.length && !copy.cardio.length) {
+          showOpenError('복제할 수 있는 종목이 없어요.', 'warning')
+          return
+        }
+        request = { source: id, version: listed.version, body: copyRequest(copy, scope.dataGeneration, newId), omitted: copy.omitted }
+      }
+      unconfirmedCopy.current = request
+      const { body, omitted } = request
+      // Placed before saving, so the list never shows the copy elsewhere first.
+      setCopies(previous => ({ presetId: viewed?.id, items: [...previous?.items ?? [], { id: body.id, after: id }] }))
+      const saved = await controller.saveRoutine(body, undefined, repeated)
+      const result = controller.getSnapshot()
+      if (result.scope !== scope) return
+      if (saved || result.routineSaveRejected) unconfirmedCopy.current = null
+      if (!saved) return
+      feedback.show(omitted ? `추가할 수 없는 종목 ${omitted}개를 빼고 복제했어요.` : '루틴을 복제했어요.')
+      training.refresh()
+    } catch (error) {
+      if (boundaryError(error)) controller.invalidateScope(error)
+      else showOpenError(readFailure(error, '루틴을 복제하지 못했어요.'), 'error')
+    } finally { setCopying(false) }
   }
   function openRoutine(id: string, readOnly: boolean, trigger?: HTMLElement) {
     if (!scope || !readOnly && managementBlocked) return
@@ -454,6 +502,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           scheduleState={!schedule && training.issue ? <ReadError action={retrySchedule} /> : undefined}
           onNew={bulkMode?.active ? undefined : newRoutine}
           onEdit={id => void openRoutine(id, false)} onSelect={(id, trigger) => openRoutine(id, true, trigger)} onDelete={id => void deleteRoutine(id)}
+          onDuplicate={publicDemo ? undefined : id => void duplicateRoutine(id)} copies={copies?.items} onReorder={() => setCopies(null)}
           presetHeader={schedule && viewed ? viewToggle => <PresetHeader schedule={schedule} viewed={viewed} visible={visible && !focused && !planPreset} busy={busy || training.loading || presetMotion.selecting} readOnly={scheduleReadOnly || !!bulkMode?.active} rotating={training.rotating} viewToggle={viewToggle}
             onPlan={() => { pageRead.cancel(); openFeedback.clear(); feedback.clear(); rememberRoutineReturn(); setRequestedPlan(viewed.id) }}
             onActivate={async () => (await training.write({ type: 'activate', id: viewed.id }))?.activeId === viewed.id}
@@ -513,10 +562,14 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
         memosPrepared={editor.memosPrepared}
         onBack={backFromEditor} backLabel={fromHome ? '홈으로' : undefined} onEdit={bulkMode?.active ? undefined : () => { if (!managementBlocked) setEditor({ ...editor, readOnly: false }, true) }}
         onDelete={bulkMode?.active || protection === 'ACTIVE' ? undefined : () => { if (editor.routine) void deleteRoutine(editor.routine.id) }}
+        onDuplicate={bulkMode?.active || protection === 'ACTIVE' || publicDemo ? undefined : () => {
+          if (editor.routine && !managementBlocked) setEditor({ routine: null, readOnly: false, memosPrepared: editor.memosPrepared, copy: routineCopy(editor.routine) }, true)
+        }}
         retry={editorRefresh && (editorRefresh.failed || editorRefresh.retrying) &&
           <RefreshButton loading={!editorRefresh.failed} failure={editorRefresh.failed ? '최신 루틴을 불러오지 못했어요.' : null}
             onRefresh={() => routineRecovery.retry(() => controller.retryRoutineRefresh(editor.routine!.id))} />} />}
-      {editor && !editor.readOnly && <RoutineForm key={editor.routine?.id ?? 'new'} routine={editor.routine} activities={activities}
+      {editor && !editor.readOnly && <RoutineForm key={editor.routine?.id ?? 'new'} routine={editor.routine} copy={editor.copy} activities={activities}
+        savedDistance={!editor.routine && editorRoute?.fromDetail ? 2 : 1}
         recentApi={enabled ? api : undefined} recentScope={state.scope} recordsRevision={state.recordsRevision}
         homeCreation={fromHome && !editor.routine}
         onSaved={(id, name, signal) => {

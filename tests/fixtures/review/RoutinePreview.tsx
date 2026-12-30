@@ -30,6 +30,8 @@ import { newId } from '../../../src/id.ts'
 import { changedSchedule, mockScheduleWrite, unassignRoutine } from './preset-mock.ts'
 import type { ScheduleCommand } from './preset-mock.ts'
 import { mockSaveRoutine } from './routine-mock.ts'
+import { copyRequest, copyRoutine } from '../../../src/features/workout-online/routine-copy.ts'
+import type { PlacedCopy, RoutineCopy } from '../../../src/features/workout-online/routine-copy.ts'
 import { activities, exercises, manufacturers, recoveryRoutine, reviewHome, reviewSample, reviewToday, routineSummary, scenarios, scope } from './routine-samples.ts'
 import type { ReviewData, Scenario } from './routine-samples.ts'
 import { ReviewHeader } from './ReviewHeader.tsx'
@@ -51,7 +53,7 @@ import './preview-tools.css'
 import '../../../src/features/workout-online/online.css'
 
 type Editor =
-  | { type: 'new' }
+  | { type: 'new'; copy?: RoutineCopy }
   | { type: 'edit' | 'detail'; routine: Routine }
   | { type: 'schedule'; id: string; base: ReviewData['schedule']; priorityId?: string }
   | { type: 'order'; base: ReviewData['schedule'] }
@@ -119,10 +121,13 @@ function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour
   const setEditor=(next:Editor|null, replace: boolean | 'dialog' = next === null)=>{
     setEditorData(next)
     setEditorRoute(next?{type:next.type,...('routine' in next?{id:next.routine.id}:'id' in next?{id:next.id}:{}),
-      ...(next.type === 'edit' && editorRoute?.type === 'detail' ? { fromDetail: true } : {})}:null,replace)
+      ...((next.type === 'edit' || next.type === 'new') && editorRoute?.type === 'detail' ? { fromDetail: true } : {})}:null,replace)
   }
   const [modal, setModal] = useState<Modal | null>(null)
   const [created, setCreated] = useState<RoutineAssignmentOffer | null>(null)
+  const [copies, setCopies] = useState<PlacedCopy[]>([])
+  if (copies.length && (editorRoute || tab !== 'routines')) setCopies([])
+  const routineCopy = (routine: Routine) => copyRoutine(routine, { names: routines.map(item => item.name), exercises, manufacturers, activities, newId })
   const [fault, setFault] = useState<Fault>('none')
   const [issue, setIssue] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -286,6 +291,12 @@ function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour
           onNew={() => { explore(); setCreated(null); setIssue(null); setEditor({ type: 'new' }) }}
           onSelect={id => { explore(); setIssue(null); setEditor({ type: 'detail', routine: details.get(id)! }) }}
           onEdit={id => { explore(); setIssue(null); setEditor({ type: 'edit', routine: details.get(id)! }) }}
+          copies={copies} onReorder={() => setCopies([])}
+          onDuplicate={tour ? undefined : id => {
+            const body = copyRequest(routineCopy(details.get(id)!), scope.dataGeneration, newId)
+            setCopies(previous => [...previous, { id: body.id, after: id }])
+            void write(() => ({ ...data, routines: [...routines, mockSaveRoutine(body)] }))
+          }}
           onDelete={id => { explore(); setModal({ type: 'deleteRoutine', id }) }} />
       </div>
   if (tour?.example) return <ReviewShell authenticated tab="routines" focused={tour.editing} onNavigate={() => {}}>
@@ -364,9 +375,11 @@ function Review({ tour, scenario, tab, reset, weightPreparation }: { tour?: Tour
       {editor?.type === 'detail' && <RoutineDetail routine={editor.routine} exercises={exercises} activities={activities} manufacturers={manufacturers}
         presets={schedule.presets} managementBlocked={busy || protectedView} onBack={backFromEditor}
         onEdit={() => setEditor({ ...editor, type: 'edit' })}
+        onDuplicate={() => setEditor({ type: 'new', copy: routineCopy(editor.routine) })}
         onDelete={() => setModal({ type: 'deleteRoutine', id: editor.routine.id })} />}
       {editor && (editor.type === 'new' || editor.type === 'edit') && <RoutineForm
         key={editor.type} routine={editor.type === 'new' ? null : editor.routine}
+        copy={editor.type === 'new' ? editor.copy : undefined} savedDistance={editor.type === 'new' && editorRoute?.fromDetail ? 2 : 1}
         generation={scope.dataGeneration} exercises={exercises} manufacturers={manufacturers} activities={activities} busy={busy}
         managementBlocked={protectedView}
         controller={{

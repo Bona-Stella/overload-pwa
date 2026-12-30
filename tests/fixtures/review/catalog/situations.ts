@@ -87,8 +87,9 @@ export const categories: Category[] = [
       at('routine-save-failed', '저장 실패', page('routine'), '확인해 주세요', ...editRoutine, tool('다음 루틴 쓰기 실패'), press('변경 사항 저장')),
       at('routine-save-unknown', '저장 결과 미확인', page('routine'), '저장 결과 확인', ...editRoutine, tool('다음 루틴 저장 결과 미확인'), press('변경 사항 저장')),
     ] },
-    { title: '루틴 상세·삭제', situations: [
+    { title: '루틴 상세·복제·삭제', situations: [
       at('routine-detail', '상세', page('routine'), '루틴 삭제', tool('루틴 상세 · 삭제 확인')),
+      at('routine-copy', '복제', page('routine'), '루틴 생성', tool('루틴 상세 · 삭제 확인'), press('루틴 복제')),
       at('routine-delete', '삭제 확인', page('routine'), '취소', tool('루틴 상세 · 삭제 확인'), press('루틴 삭제')),
       at('routine-delete-failed', '삭제 실패', page('routine'), '알림 닫기', tool('루틴 상세 · 삭제 확인'), tool('다음 루틴 쓰기 실패'), press('루틴 삭제'), press('삭제', 'dialog[open]')),
       at('routine-deleted', '삭제 완료', page('routine'), '루틴을 삭제했어요.', tool('루틴 상세 · 삭제 확인'), press('루틴 삭제'), press('삭제', 'dialog[open]')),
@@ -495,7 +496,7 @@ export const categories: Category[] = [
     ] },
     { title: '데모·로그인이 끝났을 때', situations: [
       ...each('error', 'errorFrame=', [
-        ['demo-closed', '데모 이용 불가', '지금은 데모를 이용할 수 없어요.'],
+        ['demo-closed', '예시 데이터 재준비로 종료', '예시 데이터가 새로 준비돼 데모가 종료됐어요.'],
         ['demo-expired', '데모 이용 시간 종료', '데모 이용 시간이 종료됐어요.'],
         ['demo-limited', '데모 로그인 횟수 제한', '후 다시 시도해 주세요.'],
       ]),

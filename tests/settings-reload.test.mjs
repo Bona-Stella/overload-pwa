@@ -2935,6 +2935,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await click(routine.name + ' 상세')
       await until(() => evaluate(`!!${find('루틴 삭제', 'main')}`), 'routine detail')
       assert.equal(await disabled('루틴 삭제'), true)
+      assert.equal(await has('루틴 복제'), false, 'a demo cannot save a copy')
       await click('루틴 목록으로')
       await tab('설정')
       await click('진행 중인 운동으로 돌아가기')
