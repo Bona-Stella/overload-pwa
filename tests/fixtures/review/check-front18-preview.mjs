@@ -538,11 +538,11 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await fresh('성장 추적 기간·배치 조회 실패')
   } else if (section === 'settings') {
     await click('휴식 설정 저장·충돌·폐기')
-    await cardSurface('[aria-label="세트 사이 휴식"] .app-card', '12px')
     await waitFor(() => evaluate("Boolean(document.querySelector('[aria-label=\"세트 사이 휴식\"] button[data-button-size=compact]'))"), 'rest settings edit')
+    await cardSurface('[aria-label="세트 사이 휴식"] .app-card', '0px 12px')
     assert.deepEqual(await compactButton('[aria-label="세트 사이 휴식"] button[data-button-size=compact]'), compactDimensions)
     await click('편집')
-    await cardSurface('[aria-label="세트 사이 휴식"] .app-card', '12px')
+    await cardSurface('[aria-label="세트 사이 휴식"] .app-card', '0px 12px')
     await click('1~10회 휴식 (초)')
     await click('직접 입력', 'dialog[open] button')
     await input('dialog[open] input', '135')
