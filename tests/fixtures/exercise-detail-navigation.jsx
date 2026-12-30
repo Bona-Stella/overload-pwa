@@ -47,7 +47,8 @@ window.AudioContext = class extends EventTarget {
   get currentTime() { return performance.now() / 1000 }
   createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} } }
   createOscillator() { return { frequency: { value: 0 }, connect(gain) { return gain }, disconnect() {}, start() { audioStarts++ }, stop() {} } }
-  async resume() {}
+  async resume() { this.state = 'running' }
+  async suspend() { this.state = 'suspended' }
   async close() {}
 }
 const api = {

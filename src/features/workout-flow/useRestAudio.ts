@@ -47,7 +47,7 @@ export function useRestAudio(enabled: boolean, volume: number) {
       else resolve('unavailable')
     })
   }, [audio, stop, unlock])
-  return { play, stop, unlock, sample }
+  return { play, stop, unlock, sample, keep: audio.keep }
 }
 
 type RestTimerAudioOptions = {
@@ -83,7 +83,7 @@ function submittedAlerts(key: string, workoutId: string): string[] {
 export function useRestTimerAudio(audio: ReturnType<typeof useRestAudio>, {
   id, ends, remaining, now, countdown, middleAt, userId, dataGeneration, workoutId,
 }: RestTimerAudioOptions) {
-  const { play, stop } = audio
+  const { play, stop, unlock, keep } = audio
   const previous = useRef<{ id: string; ends: number; seconds: number; middleDue: boolean } | null>(null)
   const submitted = useRef(new Set<string>())
 
@@ -102,11 +102,21 @@ export function useRestTimerAudio(audio: ReturnType<typeof useRestAudio>, {
     }
   }, [])
   useEffect(() => {
+    if (!id) return
+    // Any tap during a rest can bring the sound back, also on the dimmed screen that blocks other input.
+    // iPhone sends no click for plain areas, so the end of the touch counts too.
+    const wake = () => { if (navigator.userActivation?.isActive !== false) void unlock() }
+    const events = ['touchend', 'click', 'keydown']
+    for (const event of events) window.addEventListener(event, wake, { capture: true, passive: true })
+    return () => { for (const event of events) window.removeEventListener(event, wake, true) }
+  }, [id, unlock])
+  useEffect(() => {
     if (document.hidden || !id || ends === undefined
       || userId && dataGeneration && retiredWorkoutScope({ userId, dataGeneration })) return
     // The React render may be delayed by the browser. Check the real deadline again at playback.
     const seconds = Math.ceil((ends - Date.now()) / 1000)
     if (seconds <= 0) { stop(); return }
+    keep()
     const last = previous.current
     const sameRest = last?.id === id && last.ends === ends
     const middleDue = middleAt !== undefined && seconds === middleAt && sameRest
@@ -128,5 +138,5 @@ export function useRestTimerAudio(audio: ReturnType<typeof useRestAudio>, {
       catch { /* The current view already remembers the submission. */ }
     }
 
-  }, [id, ends, remaining, now, countdown, middleAt, userId, dataGeneration, workoutId, play, stop])
+  }, [id, ends, remaining, now, countdown, middleAt, userId, dataGeneration, workoutId, play, stop, keep])
 }

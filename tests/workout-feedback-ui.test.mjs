@@ -1043,7 +1043,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     const hiddenAudio=await evaluate('({starts:window.feedbackAudio.starts,resumes:window.feedbackAudio.resumes})')
     assert.equal(hiddenAudio.starts,ended,'background ticks schedule no tones')
     await evaluate("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))")
-    assert.equal(await evaluate('window.feedbackAudio.resumes'),hiddenAudio.resumes+1,'foregrounding resumes the existing activated context')
+    await wait(()=>evaluate('window.feedbackAudio.resumes>'+hiddenAudio.resumes),'returning restarts the sound without a tap')
     await wait(()=>evaluate('window.feedbackAudio.starts>'+ended))
     await click('휴식 종료')
 
@@ -1107,7 +1107,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       await evaluate('window.feedback.record(null)')
       await wait(() => evaluate('!!document.querySelector("[data-workout-frame]")'))
     }
-    const unlock = () => evaluate('document.querySelector(\'[aria-label="운동 시간"]\').click()')
+    // Only a real press may start sound, so this scripted click carries the user's activation.
+    const unlock = () => send('Runtime.evaluate', { userGesture: true, expression: 'document.querySelector(\'[aria-label="운동 시간"]\').click()' })
     await openAlerts()
     await setSwitch('중간 알림음', true)
     await openWorkout()
@@ -1263,7 +1264,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       const beforeWorkout = await tones()
       await evaluate('window.feedback.rest(5)')
       await wait(() => showsRest('05'))
-      await evaluate('document.querySelector(\'[aria-label="운동 시간"]\').click()')
+      await unlock()
       // The real view reads its existing clock. Move within the same second after the unlock gesture.
       await evaluate('window.feedbackNow+=50')
       await new Promise(r => setTimeout(r, 300))

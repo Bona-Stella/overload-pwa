@@ -37,12 +37,12 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, paused = false, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, statusMessage, dataStatus, syncing, saveDetails, onDataStatusDetails, phase, swipeDestination }: {
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, paused = false, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, statusMessage, dataStatus, syncing, saveDetails, onDataStatusDetails, phase, swipeDestination }: {
   routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; restScreen?: RestScreen; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
   feedback?: ReactNode
-  onHome: () => void; backLabel?: string; onEnd: () => void; onRestInteraction?: () => void
+  onHome: () => void; backLabel?: string; onEnd: () => void
   /** Moving on and finishing wait. The way back stays open. */
   paused?: boolean
   clockRef?: RefObject<HTMLDivElement | null>
@@ -122,9 +122,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
       if (restInputBlocked && !restToggle.current?.contains(target) && !footer.current?.contains(target)) {
         event.preventDefault()
         event.stopPropagation()
-        return
       }
-      onRestInteraction?.()
     }}
     data-weight-focus={!!navigation || undefined} data-cardio-focus={cardioFocus || undefined}>
     <div className={styles.clockDock} ref={timeBar} data-keyboard-header inert={restInputBlocked}>

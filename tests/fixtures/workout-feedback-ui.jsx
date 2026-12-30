@@ -88,7 +88,7 @@ window.AudioContext=class extends EventTarget{
    else timer=setTimeout(()=>this.onended?.(),Math.max(0,(at-context.currentTime)*1000))
   }}
  }
- async close(){this.state='closed'} async resume(){window.feedbackAudio.resumes++;this.state='running';this.dispatchEvent(new Event('statechange'))}
+ async close(){this.state='closed'} async suspend(){this.state='suspended';this.dispatchEvent(new Event('statechange'))} async resume(){window.feedbackAudio.resumes++;this.state='running';this.dispatchEvent(new Event('statechange'))}
 }
 window.feedback={
  c,ready:false,equipmentReads,backgroundWeightReads,

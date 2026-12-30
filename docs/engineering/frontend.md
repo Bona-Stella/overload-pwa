@@ -595,7 +595,7 @@ iPhone의 화면 구조를 고려합니다.
 
 이 절은 **지금 코드가 하는 일**만 적습니다. 언제 무엇을 바꿨는지는 `git log`, 왜 그렇게 정했는지는 [Decision Log](../product/Overload_UI_Decision_Log_v0.9.md), 화면별 조작은 [UI/UX 명세](../product/ui-ux.md), 색과 치수는 [Visual Theme Spec](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)에서 확인합니다.
 
-기준은 2026-12-30 `fix/release-2-feedback`, 앱 버전 v0.16.1이며 서버의 Flyway V91과 짝을 이룹니다. 2차 배포는 아직 하지 않았으며, 1차를 이어받지 않고 [새로 배포합니다](../../../overload-server/deploy/production/CI-HANDOFF.md).
+기준은 2026-12-31 `fix/release-2-feedback`, 앱 버전 v0.16.2이며 서버의 Flyway V91과 짝을 이룹니다. 2차 배포는 아직 하지 않았으며, 1차를 이어받지 않고 [새로 배포합니다](../../../overload-server/deploy/production/CI-HANDOFF.md).
 
 | 영역 | 구현 상태 | 소스 | 계약과 조작 |
 | --- | --- | --- | --- |
@@ -683,6 +683,8 @@ iPhone의 화면 구조를 고려합니다.
 - 웨이트 세트를 완료하면 계획의 목표 반복 상한이 들어가는 계정의 휴식 구간을 적용합니다. 마지막 세트와 0초 구간은 휴식을 시작하지 않습니다. 이미 시작한 휴식의 끝 시각은 설정을 바꿔도 다시 계산하지 않습니다. [로컬 운동](../../src/features/workout-local/model.ts)
 - 화면 효과는 끔·어둡게·깜빡임입니다. 어둡게는 휴식 시작 즉시, 깜빡임은 설정한 시작 기준과 위치에 적용합니다. [시각 계산](../../src/features/workout-flow/rest-alerts.ts)
 - `RestAudio`는 합성음을 예약합니다. 오디오는 사용자가 화면을 누를 때 준비되며, 화면이 숨겨지면 예약을 풀고 돌아오면 남은 시간을 끝 시각으로 다시 계산합니다. 숨겨진 동안 지난 중간음은 뒤늦게 재생하지 않습니다. 중간음은 휴식 ID, 종료음은 휴식 ID·마감 시각·남은 초로 중복을 막습니다. [오디오](../../src/features/workout-flow/rest-audio.ts) · [브라우저 이벤트](../../src/features/workout-flow/useRestAudio.ts)
+- 앱에 돌아오면 쓰던 출력을 껐다 켜고 재생 시계가 움직이는지 확인합니다. 실패하면 휴식이 끝날 때까지 간격을 0.5초에서 4초로 늘리며 다시 시도합니다. 휴식 중에는 `running`인데 시계가 멈춘 출력도 찾아 같은 방법으로 살립니다. [결정](../product/Overload_UI_Decision_Log_v0.9.md#rest-sound-return-decision)
+- 돌아온 뒤 휴식 중 첫 누름은 출력을 새로 만듭니다. `touchend`·`click`·`keydown`을 창에서 먼저 받으므로 어두운 휴식 화면의 입력 차단은 그대로입니다. 브라우저가 실제 누름으로 인정한 입력(`navigator.userActivation`)만 씁니다. 검사에서 스크립트로 누를 때는 `Runtime.evaluate`에 `userGesture`를 넣습니다.
 - 휴식과 알림 설정은 [`workout-settings`](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)의 `version`으로 바뀐 필드만 보냅니다. 실패하면 초안을 유지합니다. 확인한 응답은 `overload.workout-settings.v1:<userId>:<dataGeneration>`에 보관합니다.
 - 두 오디오 검사(`F-56`과 운동·루틴·설정 전체 흐름)는 동시에 실행하지 않습니다. 소리 재생 확인이 서로 방해합니다.
 

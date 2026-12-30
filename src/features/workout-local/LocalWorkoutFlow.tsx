@@ -679,7 +679,6 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       onHome={onHome} backLabel={backLabel} onEnd={requestEnd} paused={!!pausedReason}
       actions={actions || footerRecommendation ? <>{footerRecommendation}{actions}</> : undefined}
       actionsBlocked={finishInFlight} footerGuard={footerRepeatGuard}
-      onRestInteraction={alertsActive && audioRest ? unlock : undefined}
       statusMessage={statusMessage} dataStatus={dataStatus} syncing={state.syncStatus === 'SENDING'}
       onDataStatusDetails={() => setSaveDetailsOpen(open => !open)}
       saveDetails={saveDetailsOpen && <section className={styles.saveStatus} aria-label="데이터 저장 상태">
