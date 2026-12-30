@@ -129,6 +129,7 @@ test('A same-origin Common UI Preview does not block the common review app updat
   t => runSettingsBrowser(t, 'auto-preview-window'))
 test('PWA reveals recoverable startup errors without clearing the workout generation fence', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-generation'))
 test('Phase B keeps auth startup and the settings version row stable across temporary failures', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-version'))
+test('the terms and privacy pages open directly whatever the login check answers', { timeout: 60_000 }, t => runSettingsBrowser(t, 'startup-legal'))
 test('PWA continues on a server restored to an older backup after the device records are discarded', { timeout: 90_000 }, t => runSettingsBrowser(t, 'restored-server'))
 test('PWA recovery entry loads the new shell and safely replaces the old controller in the same profile', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-recovery'))
 test('PWA hands a protected workout over after its other window closes', { timeout: 100_000 }, t => runSettingsBrowser(t, 'app-update-resume'))
@@ -628,7 +629,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       missingGuideReads++
       return res.writeHead(404).end()
     }
-    const file = path === '/' || path === '/auth/failed' || updateMode && path === '/account' ? '/index.html' : path
+    const file = path === '/' || path === '/auth/failed' || mode === 'startup-legal' && (path === '/terms' || path === '/privacy') || updateMode && path === '/account' ? '/index.html' : path
     try {
       let bytes = await readFile(join(served, file))
       if (path === '/sw.js' && (lostClaimCommit || lostCommit && served === nextDirectory)) {
@@ -1242,6 +1243,24 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await returnToApp()
         await reported('STANDALONE')
       }
+      return
+    }
+    if (mode === 'startup-legal') {
+      const open = path => send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + path })
+      const back = () => evaluate(`(() => { const node = [...document.querySelectorAll('button')].find(node => /으로$/.test(node.ariaLabel ?? node.textContent) && node.checkVisibility()); return node && (node.ariaLabel ?? node.textContent) })()`)
+      for (const [name, status, path, label, destination] of [
+        ['without a server', 503, '/terms', '로그인으로', '.auth-recovery'],
+        ['signed in', 200, '/privacy', '홈으로', 'nav [aria-current=page]'],
+        ['signed out', 401, '/terms', '로그인으로', '[aria-label=로그인]'],
+      ]) await t.test(name, async () => {
+        sessionStatus = status
+        await open(path)
+        await until(() => evaluate(`document.body.innerText.includes('이 문서는 공개 전 검수용')`), 'document')
+        await ready()
+        assert.equal(await back(), label)
+        await evaluate(`[...document.querySelectorAll('button')].find(node => (node.ariaLabel ?? node.textContent) === '${label}' && node.checkVisibility()).click()`)
+        await until(() => evaluate(`location.pathname === '/' && !!document.querySelector('${destination}')?.checkVisibility()`), 'the screen behind the document')
+      })
       return
     }
     if (mode === 'startup-version') {

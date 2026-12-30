@@ -372,7 +372,8 @@ export function AuthApp() {
   const supportReturnScroll = selection?.supportReturnScroll
   const coldOffline = state.status === 'unavailable' && !!state.offlineNetworkFailure && !state.localWorkoutUserId
   const checkingOffline = coldOffline && offlineWorkoutOpen === null
-  const nonHomeReady = !checkingSession && !checkingOffline && (!authenticated || tab !== 'home' || state.accountOpen)
+  // An open document hides Home and the saved-workout check, so neither can report ready behind it.
+  const nonHomeReady = !checkingSession && (!!legal || !checkingOffline && (!authenticated || tab !== 'home' || state.accountOpen))
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
   const noticeFeedback = useReadErrorToast(settingsVisible && !noticesOpen ? noticeIssue || null : null)
@@ -641,7 +642,7 @@ export function AuthApp() {
     {!legal && cleanupPending && <StatusNotice error={!(busy && state.pending === 'withdrawal')}><span>탈퇴한 계정의 데이터가 남아 있어요</span>
       <NoticeButton icon loading={checkingCleanup} onClick={() => void retryCleanup()}>다시 정리</NoticeButton>
     </StatusNotice>}
-    {legal ? <LegalScreen document={legal} backLabel={noticesOpen ? '공지사항으로' : authenticated ? '설정으로' : entry.screen === 'welcome' ? '시작 화면으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
+    {legal ? <LegalScreen document={legal} backLabel={noticesOpen ? '공지사항으로' : authenticated ? tab === 'home' ? '홈으로' : '설정으로' : entry.screen === 'welcome' ? '시작 화면으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {(checkingSession && !authenticated) || state.status === 'unavailable' ? !showingOfflineEditor && !checkingOffline &&
       <AuthSessionStatus checking={checkingSession} home={checkingHome} busy={busy} issue={state.issue} savedWorkoutFailed={offlineWorkoutFailed}

@@ -7,7 +7,7 @@
 
 현행 Google OAuth·이메일 OTP·가입 및 계정 연결·식별, 인증 실패 처리와 세션·쿠키·CSRF는 아래 서버 연동 기준을 따른다. [인증 정책 10.47.4절](../product/Overload_UI_Decision_Log_v0.9.md#10474-인증-구조-및-비로그인-문서-열람)은 기존 인증 구조를 유지하며 비로그인 문서 열람 범위를 정한다. OTP 검증은 사용자 명시 제출을 통해 요청한다. [서버 이메일 OTP 계약](../../../overload-server/docs/engineering/email-otp.md) · [서버 세션·보안](../../../overload-server/docs/engineering/security-session.md)
 
-`/terms`와 `/privacy`는 로그인 없이 열 수 있다. 두 경로와 로그인 후 설정은 같은 문서 v1.0을 제공한다. Google·이메일의 최초 가입은 이 화면의 약관 동의 버전 및 개인정보 처리방침 고지 버전을 인증 시작 요청으로 전달한다. 공개 DEMO는 공동 계정 로그인 경로를 유지한다. [공개 전 확인](../product/legal/public-release-checklist.md)
+`/terms`와 `/privacy`는 로그인 없이 열 수 있다. 주소로 바로 열어도 로그인 확인이 끝나면 결과와 관계없이 시작 로고를 걷고 문서를 보여 준다. 두 경로와 로그인 후 설정은 같은 문서 v1.0을 제공한다. Google·이메일의 최초 가입은 이 화면의 약관 동의 버전 및 개인정보 처리방침 고지 버전을 인증 시작 요청으로 전달한다. 공개 DEMO는 공동 계정 로그인 경로를 유지한다. [공개 전 확인](../product/legal/public-release-checklist.md)
 
 ## 회원 탈퇴
 
