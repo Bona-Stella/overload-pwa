@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.16.5', date: '2026-12-31', notes: [
+    { title: '앱 업데이트', items: ['새 버전은 업데이트를 누를 때만 적용돼요.', '나중에를 누르면 설정의 앱 버전에서 업데이트할 수 있어요.'] },
+  ] },
   { version: '0.16.4', date: '2026-12-31', notes: [
     { title: '화면 상단', items: ['위쪽 빈 공간을 줄여 내용이 더 위에서 시작해요.'] },
   ] },
