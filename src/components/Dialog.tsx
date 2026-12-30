@@ -18,12 +18,13 @@ function isBackdrop(dialog: HTMLDialogElement, event: Pick<MouseEvent, 'target' 
   return event.target === dialog && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)
 }
 
-export function Dialog({ title, tone, surface, onClose, children, initialFocus, restoreFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed, headerLabel, headerAction, renderHeading, busy }: {
+export function Dialog({ title, tone, surface, onClose, children, initialFocus, restoreFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed, headerLabel, renderHeading, busy }: {
   title: string; onClose: () => void; children: ReactNode; initialFocus?: RefObject<HTMLElement | null>
   className?: string; descriptionId?: string; closePointerGuard?: RepeatPointerGuard; dismissBlocked?: boolean; dismissOnBackdrop?: boolean
   duringTraversal?: boolean; onOpened?: () => void; onDismissed?: () => void
   tone?: DialogTone; surface?: 'wheel' | 'fullscreen' | 'calendar'
-  headerLabel?: ReactNode; headerAction?: ReactNode
+  /** Takes the place of the tone icon above the title. */
+  headerLabel?: ReactNode
   renderHeading?: (titleId: string) => ReactNode
   restoreFocus?: RefObject<HTMLElement | null>; busy?: boolean
 }) {
@@ -53,10 +54,8 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
     } : undefined}
     aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={busy || undefined}>
     {renderHeading ? renderHeading(titleId) : <div className={tone ? `section-heading ${styles.messageHeading}` : 'section-heading'}>
-      {tone && <span className={styles.symbol}><FeedbackIcon name={toneIcons[tone]} size={24} spinning={tone === 'processing'} /></span>}
-      {headerLabel}
+      {headerLabel ?? (tone && <span className={styles.symbol}><FeedbackIcon name={toneIcons[tone]} size={24} spinning={tone === 'processing'} /></span>)}
       <h2 id={titleId} ref={titleRef} tabIndex={-1} data-dialog-heading>{title}</h2>
-      {headerAction}
       <DialogClose disabled={dismissBlocked} data-button-pending={dismissBlocked || undefined}
         onPointerDown={closePointerGuard?.pointerDown} onPointerCancel={closePointerGuard?.pointerCancel}
         onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }} /></div>}

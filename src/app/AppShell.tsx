@@ -77,9 +77,10 @@ function useTabBarCollapse(tab: AppTab, visible: boolean) {
 const routineReturnWindow = 275
 const modifierKeys = new Set(['Alt', 'AltGraph', 'Control', 'Meta', 'Shift'])
 
-export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authenticated, unreadNotices = false, focused = false, routineEditor = false, busy = false, displayTheme = 'normal', welcome = false, anonymousEntry = false }: {
-  children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; unreadNotices?: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme; welcome?: boolean; anonymousEntry?: boolean
+export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authenticated, unreadNotices = false, updatePostponed = false, focused = false, routineEditor = false, busy = false, displayTheme = 'normal', welcome = false, anonymousEntry = false }: {
+  children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; unreadNotices?: boolean; updatePostponed?: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme; welcome?: boolean; anonymousEntry?: boolean
 }) {
+  const settingsNotice = [unreadNotices && '미확인 중요 공지', updatePostponed && '새 버전 있음'].filter(Boolean).join(', ')
   const shell = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLElement>(null)
   useScreenFade(content, authenticated || anonymousEntry)
@@ -152,7 +153,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
             <button type="button" data-tab={item.id}
               data-click-action={expandsMenu ? 'expand-tabs' : item.id}
               aria-label={expandsMenu ? '하단 메뉴 펼치기' : item.label}
-              aria-description={item.id === 'settings' && unreadNotices ? '미확인 중요 공지' : undefined} aria-current={active ? 'page' : undefined}
+              aria-description={item.id === 'settings' && settingsNotice || undefined} aria-current={active ? 'page' : undefined}
               aria-expanded={expandsMenu ? false : undefined} inert={hidden} aria-hidden={hidden || undefined} disabled={locked}
               data-button-pending={locked && !hidden || undefined}
               onPointerDown={expandedTabGuard.pointerDown} onPointerCancel={expandedTabGuard.pointerCancel}
@@ -167,7 +168,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
               }}>
               {item.id === 'settings' ? <span className={styles.iconWithNotice}>
                 <NavigationIcon tab={item.id} active={active} />
-                {unreadNotices && <span className={styles.noticeIndicator}><UnreadDot /></span>}
+                {settingsNotice && <span className={styles.noticeIndicator}><UnreadDot label={settingsNotice} /></span>}
               </span> : <NavigationIcon tab={item.id} active={active} />}
             </button>
           </div>

@@ -593,7 +593,7 @@ function updateWindowNoticeCase() {
     check(`update diagnostic is absent for ${kind} ${completed}/${total}`,
       /개 창 중|개에서 업데이트를 확인했어요|나머지 창에서 앱 버전을 확인/.test(text), false)
     if (kind === 'required') check(`required action remains for ${issue}`,
-      text.includes('업데이트가 필요해요.') && text.includes('업데이트 다시 시도'), true)
+      text.includes('업데이트가 필요해요') && text.includes('다시 시도'), true)
   }
   flushSync(() => root.render(null))
 }

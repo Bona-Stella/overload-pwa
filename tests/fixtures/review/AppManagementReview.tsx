@@ -49,7 +49,7 @@ export function PwaStatusReview({ onBack }: { onBack: () => void }) {
       policy: { latestVersion: '0.2.2', minimumSupportedVersion: '0.1.0' } }}
       onDismiss={() => setPrompt(false)} onApply={() => { if (!updateBlock) setMode('updating') }}>
       <PwaStatusView version={version} release="v0.1.0" ios={platform === 'ios'} standalone={platform === 'standalone'}
-        updateAvailable={version === 'waiting'} onCheck={async () => {
+        nextRelease={version === 'waiting' ? 'v0.2.2' : undefined} updateAvailable={version === 'waiting'} onCheck={async () => {
           if (version === 'waiting') { setPrompt(true); return { latest: false } }
           setMode('checking')
           await new Promise(resolve => window.setTimeout(resolve, 650))

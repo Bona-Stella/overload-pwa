@@ -10,7 +10,8 @@ import type { ErrorDetailsData } from '../app/request-issue.ts'
 import { useSuccessToast } from '../components/common-ui/useSuccessToast.ts'
 import { FeedbackIcon } from '../components/common-ui/FeedbackIcon.tsx'
 import { ProgressText } from '../components/common-ui/ProgressText.tsx'
-import { requestAppUpdate, installApp, pwaSnapshot, subscribePwa } from './registration.ts'
+import { UnreadDot } from '../components/common-ui/UnreadDot.tsx'
+import { requestAppUpdate, installApp, pwaSnapshot, subscribePwa, updatePostponed } from './registration.ts'
 import type { PwaVersion, UpdateBlock } from './registration.ts'
 import { appVersion } from './version-policy.ts'
 import { chevronRight } from '../components/icons/common.tsx'
@@ -36,14 +37,15 @@ export function PwaStatus({ review = false, hidden = false, leadingRow }: { revi
   const state = useSyncExternalStore(subscribePwa, pwaSnapshot, pwaSnapshot)
   const standalone = useSyncExternalStore(subscribeDisplayMode, standaloneMode, () => false)
   const ios = isIos()
+  const nextRelease = state.kind === 'optional' && state.policy ? `v${state.policy.latestVersion}` : undefined
   return <PwaStatusView version={state.version} release={appVersion && `v${appVersion}`} standalone={standalone} ios={ios}
     hidden={hidden} leadingRow={leadingRow} issueDetails={state.kind === 'required' ? undefined : state.issueDetails}
-    updateAvailable={state.kind === 'optional' || !!state.recoveryFrom} onCheck={review || !import.meta.env.PROD ? undefined : requestAppUpdate}
+    nextRelease={nextRelease} postponed={updatePostponed()} updateAvailable={!!nextRelease || !!state.recoveryFrom} onCheck={review || !import.meta.env.PROD ? undefined : requestAppUpdate}
     onInstall={!review && !ios && state.installable ? installApp : undefined} />
 }
 
-export function PwaStatusView({ version, release, standalone = false, ios = false, hidden = false, updateAvailable = false, issueDetails, onCheck, onInstall, leadingRow }: {
-  version: PwaVersion; release?: string; standalone?: boolean; ios?: boolean; hidden?: boolean; updateAvailable?: boolean
+export function PwaStatusView({ version, release, nextRelease, postponed = false, standalone = false, ios = false, hidden = false, updateAvailable = false, issueDetails, onCheck, onInstall, leadingRow }: {
+  version: PwaVersion; release?: string; nextRelease?: string; postponed?: boolean; standalone?: boolean; ios?: boolean; hidden?: boolean; updateAvailable?: boolean
   onCheck?: () => Promise<{ latest: boolean; blocked?: UpdateBlock }>; onInstall?: () => Promise<void>
   issueDetails?: ErrorDetailsData; leadingRow?: ReactNode
 }) {
@@ -73,9 +75,8 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
       const result = await onCheck()
       setChecked(result.latest)
       if (result.blocked) feedback.show(result.blocked === 'workout'
-        ? '진행 중인 운동을 마치면 앱이 자동으로 업데이트돼요.'
-        : result.blocked === 'unsaved' ? '운동 기록을 저장하면 앱이 자동으로 업데이트돼요.'
-          : '열려 있는 편집과 운동 저장 상태를 확인한 뒤 업데이트해요.', 'info')
+        ? '운동을 마치고 업데이트해 주세요.'
+        : result.blocked === 'unsaved' ? '운동 기록을 먼저 저장해 주세요.' : '저장 상태를 확인하지 못했어요.', 'info')
     }
     finally { checking.current = false; setRequesting(false) }
   }
@@ -91,8 +92,8 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
     </button>}
     <div className={styles.row}>
       <span className={styles.icon} aria-hidden="true"><FeedbackIcon name="info" strokeWidth={1.65} /></span>
-      <span className={styles.versionText}><strong>앱 버전</strong><span className={styles.versionInfo}>
-        {release && <small title={release}>{release}</small>}
+      <span className={styles.versionText}><strong>앱 버전{postponed && <UnreadDot label="새 버전 있음" />}</strong><span className={styles.versionInfo}>
+        {release && <small>{nextRelease ? `${release} → ${nextRelease}` : release}</small>}
         {!hidden && <ErrorDetails details={pending ? undefined : issueDetails} label="오류 자세히" />}
       </span></span>
       <button type="button" className={`${styles.action} ${styles.versionAction}`}

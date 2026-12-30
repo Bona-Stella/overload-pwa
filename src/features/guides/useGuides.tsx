@@ -99,7 +99,7 @@ export function useGuides(input: Inputs): GuideControls {
   const scope = state.scope
   const generation = scope?.dataGeneration
   const protection = session?.closed || blocked || !!state.issue || !state.data || !!auth.pending || auth.accountOpen ||
-    update.kind === 'required' || update.applying || !!update.cooperating
+    update.kind === 'required' || !!update.prompt || update.applying || !!update.cooperating
   const safety = { ...state, pendingWrite: protection, exitGuard: input.guarded,
     block: state.active || state.detail?.status === 'ACTIVE' ? 'workout' as const
       : state.attempt || state.startUnconfirmed ? 'unsaved' as const
@@ -215,7 +215,7 @@ export function useGuides(input: Inputs): GuideControls {
       const workspace = latest.current
       return !document.hidden && navigator.onLine && account.userId === session.owner &&
         !account.accountOpen && !!scope && current.scope === scope && !retiredWorkoutScope(scope) && !current.issue && !!current.data &&
-        pwa.kind !== 'required' && !pwa.applying && !pwa.cooperating &&
+        pwa.kind !== 'required' && !pwa.prompt && !pwa.applying && !pwa.cooperating &&
         guideAccess(account, { ...current, pendingWrite: workspace.blocked, exitGuard: workspace.guarded || exitGuard(),
           block: null })?.reason === null
     }

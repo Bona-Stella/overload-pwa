@@ -45,7 +45,7 @@ import type { AppTab } from '../../app/types.ts'
 import { loginSummary } from './controller.ts'
 import type { AuthController } from './controller.ts'
 import { AppUpdateBoundary } from '../../pwa/AppUpdateBoundary.tsx'
-import { checkUpdate, pwaSnapshot } from '../../pwa/registration.ts'
+import { checkUpdate, pwaSnapshot, subscribePwa, updatePostponed as readUpdatePostponed } from '../../pwa/registration.ts'
 import { offlineStore } from '../workout-local/offline.ts'
 import '../../App.css'
 import './auth.css'
@@ -100,6 +100,7 @@ export function AuthApp() {
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
   const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
+  const updatePostponed = useSyncExternalStore(subscribePwa, readUpdatePostponed, () => false)
   const cleanupPending = useSyncExternalStore(subscribeAccountCleanup, () => pendingAccountCleanups().size > 0, () => false)
   const [checkingCleanup, setCheckingCleanup] = useState(false)
   const cleanupCheck = useRef(false)
@@ -459,8 +460,7 @@ export function AuthApp() {
     try {
       if (import.meta.env.PROD) {
         await checkUpdate(true)
-        const { kind } = pwaSnapshot()
-        if (kind === 'required' || kind === 'optional') {
+        if (pwaSnapshot().kind === 'required') {
           reloading.current = false
           setReloadPending(false)
           return
@@ -584,7 +584,7 @@ export function AuthApp() {
         const before = controller.getSnapshot()
         if (pwaSnapshot().kind !== 'required' || before.status !== 'authenticated' || before.pending || processingLogout.current
           || navigationPending.current || restExitGuard.current || reloading.current || routineEditor
-          || document.querySelector('dialog[open]:not(:has([data-app-update-action]))')) return null
+          || document.querySelector('dialog[open]:not(:has([data-app-update]))')) return null
         return await workspaceActions.current?.updateRecovery() ?? null
       }} checkSafety={async (cooperative, resume) => {
         const before = controller.getSnapshot()
@@ -599,7 +599,7 @@ export function AuthApp() {
           // An open guide is not saved until it closes, so an optional release waits for it.
           && (!cooperative || !focused && !before.challenge && !document.querySelector('[data-example]')
             && !Array.from(document.querySelectorAll<HTMLInputElement>('#auth-email, #auth-code')).some(input => input.value))
-          && !document.querySelector('dialog[open]:not(:has([data-app-update-action]))')
+          && !document.querySelector('dialog[open]:not(:has([data-app-update]))')
         try {
           if (!resume && before.status === 'authenticated' && before.pending === null) {
             const block = await checkUpdateBlock()
@@ -623,7 +623,7 @@ export function AuthApp() {
           // Storage or safety evidence could not be read. Leave the current Worker and data in place.
           return 'unknown'
         }
-      }}><AppShell authenticated={authenticated} unreadNotices={unreadNotices} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={next => navigateFromTabs(next)} onRetap={() => {
+      }}><AppShell authenticated={authenticated} unreadNotices={unreadNotices} updatePostponed={updatePostponed} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={next => navigateFromTabs(next)} onRetap={() => {
         cancelTabRequest()
         if (tab === 'settings') {
           if (settingsSummary?.request !== settingsAccountRetry) return

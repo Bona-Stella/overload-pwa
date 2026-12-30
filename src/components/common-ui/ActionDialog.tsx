@@ -15,6 +15,7 @@ type ActionDialogProps = {
   onDismissed?: () => void
   tone?: DialogTone
   actionAppearance?: ActionAppearance
+  headerLabel?: ReactNode
   secondaryContent?: ReactNode
 } & (
   | { kind: 'alert' }
@@ -42,6 +43,7 @@ export function ActionDialog(props: ActionDialogProps) {
   return <Dialog
     title={props.title}
     tone={tone}
+    headerLabel={props.headerLabel}
     onClose={props.onDismiss}
     onDismissed={props.onDismissed}
     dismissBlocked={pending}

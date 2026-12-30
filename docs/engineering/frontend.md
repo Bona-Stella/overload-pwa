@@ -612,7 +612,7 @@ iPhone의 화면 구조를 고려합니다.
 | 기록·통계 | 구현. 주간 요약, 전체 이력, 정정·삭제, 운동 현황, 성장 추적, 주간 근육 계획 | [`features/statistics`](../../src/features/statistics/) · [`features/history`](../../src/features/history/) | [통계 API](../../../overload-server/docs/api/statistics.md) |
 | 디로딩 | 구현. 분석, 네 가지 방식, 미리보기, 진행·완료·복귀, 디로딩 운동 | [`features/deload`](../../src/features/deload/) | [연동 설계](backend-ui-v0.9.md) · [기간 API](../../../overload-server/docs/api/deload-periods.md) |
 | 설정·고객지원 | 구현. 휴식, 알림, 편의 기능, 제조사, 공지, 앱 문의, 초기화·탈퇴 | [`features/settings`](../../src/features/settings/) · [`features/support`](../../src/features/support/) · [`features/notices`](../../src/features/notices/) | [설정](../product/ui-ux.md#310-기록-및-설정--history--settings) |
-| 앱 업데이트 | 구현. 자동 적용, 필수 업데이트, 여러 창 협력, 복구 | [`src/pwa`](../../src/pwa/) | [업데이트](pwa-updates.md) |
+| 앱 업데이트 | 구현. 누를 때 적용하는 선택 업데이트, 필수 업데이트, 여러 창 협력, 복구 | [`src/pwa`](../../src/pwa/) | [업데이트](pwa-updates.md) |
 | 오류 수집·상세 | 구현. 오류 상세, 문의 연결, 진단 전송 | [`src/diagnostics`](../../src/diagnostics/) · [`ErrorDetails`](../../src/components/common-ui/ErrorDetails.tsx) | [관측성](observability.md) |
 | <a id="work03-guide-status"></a>사용 가이드 | 구현. 네 가이드와 계정별 상태 동기화. 예시 화면은 필요한 종류만 따로 받습니다. | [`features/guides`](../../src/features/guides/) · [`components/spotlight`](../../src/components/spotlight/) | [노출과 종료 정책](../product/spotlight-guides.md) · [상태 API](../../../overload-server/docs/api/guide-states.md) |
 
@@ -622,7 +622,7 @@ iPhone의 화면 구조를 고려합니다.
 
 | 항목 | 남은 이유 | 끝내는 조건 |
 | --- | --- | --- |
-| iPhone Safari와 설치형 PWA | v0.16.3에서 휴식 알림음 복귀와 루틴 복제를, v0.16.4에서 상단 여백을 확인했습니다. 그 밖의 2차 배포 전 변경은 전체를 확인하지 않았습니다 | 소유자의 실기기 검수 |
+| iPhone Safari와 설치형 PWA | v0.16.3에서 휴식 알림음 복귀와 루틴 복제를, v0.16.4에서 상단 여백을 확인했습니다. v0.16.5의 업데이트 창은 확인 전입니다. 그 밖의 2차 배포 전 변경은 전체를 확인하지 않았습니다 | 소유자의 실기기 검수 |
 | 공개 데모의 실기기와 자정 전환 | 2026-12-30 일회용 서버와 Chrome 393px에서 로그인, 두 창 동시 체험, 조회 화면, 쓰기 거절과 2시간 만료를 확인했습니다. 그 뒤 재검수에서 고친 만료 확인 중 화면은 합성 응답으로만 확인했습니다. iPhone과 자정에 예시 데이터가 바뀌는 순간은 보지 않았습니다 | 실제 서버 연동 검수, 소유자의 실기기 검수, 배포 뒤 첫 자정 확인 |
 | 24시간 자동 종료, 장시간 잠금 뒤 알림음 | 실제 기기에서 긴 시간이 필요합니다 | 실기기 확인 |
 | 실제 메일 재인증, Google 연결 | 격리 검사는 메일과 Google을 대역으로 씁니다 | [배포 뒤 확인](../../../overload-server/deploy/production/CI-HANDOFF.md#after-deploy) |
@@ -908,13 +908,13 @@ Task 009 5E는 새 의존성 없이 Vite 빌드 플러그인과 네이티브 Ser
 
 ### 11.5 PWA 업데이트
 
-**현재 구현.** 새 Service Worker는 정적 파일의 해시 검증을 끝낸 뒤 대기합니다. 운동·저장·다른 창 확인이 통과하면 검증된 Worker를 자동으로 활성화합니다. 각 참여 창은 실제 제어 Worker의 릴리스 ID·버전과 활성화 완료를 확인한 뒤 앱을 다시 불러옵니다. 단일 창의 일반 활성화는 완료 마커를 남긴 뒤 이전 Overload 정적 캐시를 정리합니다. 협력 적용의 이전 캐시는 문서가 서로 다른 시점에 재실행되는 동안 유지합니다. [Worker](../../src/pwa/worker.js)
+**현재 구현.** 새 Service Worker는 정적 파일의 해시 검증을 끝낸 뒤 대기합니다. 필수 업데이트는 운동·저장·다른 창 확인이 통과하면 스스로, 선택 업데이트는 사용자가 업데이트 창에서 누르면 검증된 Worker를 활성화합니다. 각 참여 창은 실제 제어 Worker의 릴리스 ID·버전과 활성화 완료를 확인한 뒤 앱을 다시 불러옵니다. 단일 창의 일반 활성화는 완료 마커를 남긴 뒤 이전 Overload 정적 캐시를 정리합니다. 협력 적용의 이전 캐시는 문서가 서로 다른 시점에 재실행되는 동안 유지합니다. [Worker](../../src/pwa/worker.js)
 
-**Frontend 연동.** 시작·복귀·설정 조회와 사용 중인 앞쪽 문서의 60초 주기에서 공개 서버 정책을 확인합니다. 설정에서 선택 업데이트 상태를 확인할 수 있으며, 최소 지원 버전 미달 시 필수 업데이트 화면을 표시합니다. 설치 도움말은 앱 관리에서 제공합니다. [버전 상태](../../src/pwa/registration.ts) · [앱 관리](../../src/pwa/PwaStatus.tsx)
+**Frontend 연동.** 시작·복귀·설정 조회와 사용 중인 앞쪽 문서의 60초 주기에서 공개 서버 정책을 확인합니다. 선택 업데이트는 새 버전마다 창을 한 번 열고 `나중에`로 미룬 버전을 기기에 기억합니다. 최소 지원 버전 미달 시 필수 업데이트 화면을 표시합니다. 설치 도움말은 앱 관리에서 제공합니다. [버전 상태](../../src/pwa/registration.ts) · [앱 관리](../../src/pwa/PwaStatus.tsx)
 
 **배포 버전.** `package.json`의 SemVer를 실행 번들, HTML 메타, 서비스 워커, 공개 `/release.json`에 반영합니다. 새 문서의 실행 버전과 해시 자산이 확인된 배포와 일치한 뒤에만 최신으로 표시합니다. 서버의 최신 버전·최소 지원 버전은 실행 설정에서 변경합니다. [빌드](../../scripts/pwa-build.ts) · [배포와 검수](pwa-updates.md)
 
-**다중 창 적용.** Worker에서 같은 저장소 키의 대상 창을 열거하고, 각 창에서 운동·초안·저장 및 편집권을 준비와 적용 직전에 확인합니다. 유효기간 안에 모든 창의 준비와 같은 대상 목록을 확인한 경우에만 전환합니다. 준비된 창은 전환 메시지나 실제 제어권 변경으로 전환을 이어갑니다. 준비가 안 되면 각 창에서 작업을 마친 뒤 자동 재확인을 기다리거나 다시 시도합니다. 최소 지원 버전이 높아진 동안에도 동일한 보호를 적용합니다. [현행 자동 업데이트 결정](../product/Overload_UI_Decision_Log_v0.9.md#automatic-app-update) · [운영 및 검수](pwa-updates.md#선택과-적용)
+**다중 창 적용.** Worker에서 같은 저장소 키의 대상 창을 열거하고, 각 창에서 운동·초안·저장 및 편집권을 준비와 적용 직전에 확인합니다. 유효기간 안에 모든 창의 준비와 같은 대상 목록을 확인한 경우에만 전환합니다. 준비된 창은 전환 메시지나 실제 제어권 변경으로 전환을 이어갑니다. 준비가 안 되면 각 창에서 작업을 마친 뒤 다시 시도합니다. 필수 업데이트는 스스로도 다시 확인합니다. 최소 지원 버전이 높아진 동안에도 동일한 보호를 적용합니다. [현행 업데이트 결정](../product/Overload_UI_Decision_Log_v0.9.md#explicit-app-update) · [운영 및 검수](pwa-updates.md#선택과-적용)
 
 업데이트를 고칠 때는 아래를 다시 확인합니다.
 

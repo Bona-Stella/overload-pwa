@@ -120,7 +120,7 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
         })()`), 'update detail fits viewport')
         await click('닫기', 'dialog[open] dialog[open] [data-dialog-actions] button')
         await waitFor(() => evaluate(`document.querySelectorAll('dialog[open]').length === 1 && document.activeElement.ariaLabel === '오류 자세히'`), 'update focus restored')
-        await click('업데이트 다시 시도', 'dialog[open] button')
+        await click('다시 시도', 'dialog[open] button')
       }
     }
 

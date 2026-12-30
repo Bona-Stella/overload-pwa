@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
 import { checkCompletedEligibility } from './check-completed-eligibility.mjs'
 import { previewReleaseNotes } from './pwa-update-notes.ts'
 
@@ -180,24 +181,26 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await waitFor(() => evaluate(`!!${appRow}.querySelector('[data-feedback-icon="check"]')`), 'version recheck')
     await update('optional')
     await text('선택 업데이트')
-    await click('업데이트 내역 보기')
+    await text('새 버전이 있어요')
     for (const note of previewReleaseNotes.flatMap(group => group.items)) await text(note)
     await layout(width)
     await click('나중에')
     await waitFor(() => evaluate(`!document.querySelector('dialog[open]')`), 'optional dialog dismissed')
+    assert.equal(await evaluate(`[document.querySelector('[data-tab="settings"]'), ${versionRow}].every(node => node.querySelector('[class*="_dot_"]'))`), true)
+    assert.equal(await rowHeight(), height)
+    await text('v0.1.0 → v0.2.2')
     await update('required')
-    await text('업데이트가 필요해요.')
+    await text('업데이트가 필요해요')
     assert.equal(await evaluate(`[...document.querySelectorAll('dialog button')].some(button => button.innerText === '나중에')`), false)
     assert.equal(await evaluate(`!!document.querySelector('div[hidden][inert]')`), true)
     assert.equal(await evaluate(`!document.querySelector('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))`), true)
-    await click('업데이트 내역 보기')
     await layout(width)
     if (width === 393) {
       for (const [state, message] of [
         ['preparing', '업데이트 중'], ['updating', '업데이트 중'],
-        ['verification', '다시 열린 앱의 버전을 확인하지 못했어요.'], ['activation', '새 버전으로 전환하지 못했어요.'],
-        ['other-windows', '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고'], ['workout', '운동 종료 후 업데이트해 주세요.'],
-        ['unsaved', '운동 기록 저장 후 업데이트해 주세요.'], ['unknown', '로그인 상태나 작업 중인 내용의 저장 상태를 확인하지 못했어요.'],
+        ['verification', '새 버전을 확인하지 못했어요'], ['activation', '새 버전으로 바꾸지 못했어요'],
+        ['other-windows', '다른 창을 닫고 다시 시도해 주세요'], ['workout', '운동을 마치고 업데이트해 주세요'],
+        ['unsaved', '운동 기록을 먼저 저장해 주세요'], ['unknown', '저장 상태를 확인하지 못했어요'],
       ]) {
         await update(state, '0.3.0')
         await text(message)
@@ -206,8 +209,11 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
         }
       }
       await update('download', '0.3.0')
-      await text('최신 앱 파일을 다운로드하거나 확인하지 못했어요.')
-      await click('업데이트 다시 시도')
+      await text('새 버전을 내려받지 못했어요')
+      // The window ignores a press that arrives right after it opens.
+      await delay(600)
+      await click('다시 시도')
+      await waitFor(() => evaluate(`!document.querySelector('dialog[open]')`), 'the next press applies the update')
       await text('v0.3.0')
     }
 

@@ -22,8 +22,13 @@ type SafetyCheck = (resume?: UpdateResumeStage) => Promise<UpdateBlock | undefin
 type RecoveryOptions = { check: RecoveryCheck; confirm: ConfirmRecovery }
 type State = { ready: boolean; version: PwaVersion; installable: boolean; latest: boolean
   policy?: VersionPolicy; kind?: UpdateKind; issue?: UpdateIssue; issueDetails?: ErrorDetailsData; applying: boolean; notes?: ReleaseNote[]; recoveryFrom?: string
-  cooperating?: boolean; recoveryRequired?: boolean }
+  cooperating?: boolean; recoveryRequired?: boolean
+  /** The update window is open. */
+  prompt?: boolean
+  /** The version put off with 나중에. */
+  postponed?: string }
 const policyKey = 'overload:app-version-policy'
+const postponedKey = 'overload:app-update-postponed'
 const appliedKey = 'overload:app-update-target'
 const cooperationKey = 'overload:cooperative-update'
 const checkInterval = 60_000
@@ -66,6 +71,7 @@ const set = (patch: Partial<State>) => {
   listeners.forEach(fn => fn())
 }
 export const pwaSnapshot = () => state
+export const updatePostponed = () => state.kind === 'optional' && state.postponed === state.policy?.latestVersion
 export const subscribePwa = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
 export function registerUpdateSafety(check: SafetyCheck) {
   checkWindowSafety = check
@@ -84,6 +90,7 @@ function automaticCandidate() {
   if (!entry || !policy || state.applying || state.cooperating
     || state.version !== 'current' || document.hidden || navigator.onLine === false
     || state.kind === 'current' && !state.recoveryFrom
+    || state.kind === 'optional' && (state.prompt || state.postponed === policy.latestVersion)
     || state.kind !== 'required' && Date.now() < windowRetryAt) return
   const release = policy.latestVersion + '/' + policy.minimumSupportedVersion
   if (declinedRecovery === release) return
@@ -102,6 +109,12 @@ function probeAutomaticUpdate(): Promise<UpdateBlock | undefined> {
     blocked = await entry.check().catch(() => 'unknown' as const)
     if (automaticUpdate !== entry || state.policy !== policy || state.applying || state.cooperating || document.hidden) return
     if (blocked && (state.kind !== 'required' || blocked === 'unknown' && !state.recoveryFrom)) return blocked
+    if (state.kind === 'optional') {
+      // An optional release is only offered. The window does not open over a field that is being filled in.
+      if (document.activeElement?.matches('input, textarea, select')) blocked = 'unknown'
+      else set({ prompt: true })
+      return blocked
+    }
     blocked = await applyUpdate(entry.check, entry.recovery, true)
     return blocked
   }).finally(() => {
@@ -126,11 +139,25 @@ export async function requestAppUpdate() {
   windowRetryAt = 0
   await automaticProbe
   await checkUpdate(true)
-  if (state.kind !== 'optional' || state.version !== 'current') return { latest: state.latest }
-  clearTimeout(automaticTimer)
-  automaticTimer = undefined
-  const blocked = await probeAutomaticUpdate()
+  const entry = automaticUpdate
+  if (state.kind !== 'optional' || state.version !== 'current' || !entry) return { latest: state.latest }
+  const blocked = await entry.check().catch(() => 'unknown' as const)
+  if (!blocked && state.kind === 'optional') set({ prompt: true })
   return { latest: state.latest, blocked }
+}
+
+/** Applies the release offered in the update window, together with the other open windows. */
+export async function applyOfferedUpdate() {
+  const entry = automaticUpdate
+  if (entry && state.prompt) await applyUpdate(entry.check, entry.recovery, true)
+}
+
+/** The version is not offered again until the user asks for it in Settings. */
+export function postponeUpdate() {
+  if (state.applying || state.cooperating || !state.policy) return
+  const postponed = state.policy.latestVersion
+  saveStored(postponedKey, postponed)
+  set({ prompt: false, postponed })
 }
 
 function updateFailure(issue: UpdateIssue, code: string, error?: unknown) {
@@ -203,7 +230,8 @@ function showPolicy(policy: VersionPolicy) {
   if (!appVersion) return
   const kind = state.recoveryRequired || state.recoveryFrom && updateKind(state.recoveryFrom, policy) === 'required'
     ? 'required' : updateKind(appVersion, policy)
-  set({ policy, kind, notes: state.policy?.latestVersion === policy.latestVersion ? state.notes : undefined })
+  set({ policy, kind, notes: state.policy?.latestVersion === policy.latestVersion ? state.notes : undefined,
+    ...(kind !== 'optional' && { prompt: false }) })
 }
 async function fetchPolicy(retry = false) {
   const response = await getJson('/api/v1/app-version', retry)
@@ -254,6 +282,8 @@ async function publishedRelease(retry = false) {
 export function registerPwa() {
   if (started) return
   started = true
+  const postponed = readStored(postponedKey)
+  if (isAppVersion(postponed)) set({ postponed })
   try { showPolicy(readVersionPolicy(readStored(policyKey))) } catch { /* No verified policy has been cached yet. */ }
   const applied = readStored(appliedKey, true)
   if (applied) {
@@ -307,7 +337,8 @@ export function registerPwa() {
 }
 
 export function checkUpdate(manual = false): Promise<PwaVersion> {
-  if (state.applying || state.cooperating) return Promise.resolve(state.version)
+  // The open update window keeps its version and any failure shown. Pressing it reads the policy again.
+  if (state.applying || state.cooperating || state.prompt) return Promise.resolve(state.version)
   if (checking) return checking
   lastCheck = Date.now()
   const previousIssue = state.issue
@@ -596,7 +627,7 @@ async function reportReopened() {
 }
 
 /** Read-only window check used before replacing disposable review metadata. */
-export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: RecoveryOptions, automatic = false): Promise<UpdateBlock | undefined> {
+export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: RecoveryOptions, cooperative = false): Promise<UpdateBlock | undefined> {
   if (!appVersion || state.applying || state.cooperating || workoutHandoff || !state.policy) return
   if (checking) await checking
   if (state.applying || state.cooperating || !state.policy) return
@@ -605,7 +636,7 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
   set({ version: 'checking', applying: true, issue: undefined })
   let phase: UpdateIssue = 'policy'
   let navigating = false
-  const retryVersionRead = automatic || retry
+  const retryVersionRead = cooperative || retry
   const fail = (issue: UpdateIssue, error?: unknown) => {
     if (issue === 'cooperation-blocked' || issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
       // An unanswered window pauses every responding one while it is asked. Do not repeat that each minute.
@@ -680,7 +711,7 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
         }
       }
     }
-    if (blocked && automatic && state.kind !== 'required') {
+    if (blocked && cooperative && state.kind !== 'required' && !state.prompt) {
       // The app stayed usable during the download, so work may have started. The verified Worker waits for it.
       set({ applying: false, version: 'current' })
       return blocked
@@ -688,7 +719,7 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
     if (blocked) { fail(blocked); return }
     set({ version: 'updating' })
     const waiting = worker.waiting === candidate
-    const cooperate = automatic && !workoutHandoff && !!navigator.locks
+    const cooperate = cooperative && !workoutHandoff && !!navigator.locks
     const type = cooperate ? (waiting ? 'COOPERATE_APPLY' : 'COOPERATE_CLAIM') : (waiting ? 'APPLY_RELEASE' : 'CLAIM_RELEASE')
     let coordinated = cooperate
     let decision = await askWorker(candidate, { type, id: published.id,

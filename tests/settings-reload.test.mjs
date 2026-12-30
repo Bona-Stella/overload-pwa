@@ -98,12 +98,12 @@ test('a running workout opens Settings and returns to the same place', { timeout
 test('WORK 15 mandatory update asks once before discarding an unrecoverable local workout', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-discard'))
 test('WORK 11 collects a startup DTO failure and uncaught browser errors without credentials or source text',
   { timeout: 90_000 }, t => runSettingsBrowser(t, 'diagnostics'))
-test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
-test('PWA waits for the activation marker before committing an automatic update', { timeout: 90_000 },
+test('PWA keeps an optional release waiting for unproved work and applies it when pressed', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
+test('PWA waits for the activation marker before committing an update', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-activation-order'))
-test('PWA retries a transient policy read during automatic update', { timeout: 90_000 },
+test('PWA retries a transient policy read while applying an update', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-retry-policy'))
-test('PWA resumes an automatic update after failed policy reads and a successful foreground check', { timeout: 90_000 },
+test('PWA keeps a failed update in its window until it is pressed again', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-resume-policy'))
 test('PWA detects a release in an already open foreground app and retries a failed worker download', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-retry-asset'))
@@ -119,11 +119,11 @@ test('PWA recovers from the normal URL when the old entry script is unavailable'
   t => runSettingsBrowser(t, 'auto-missing-entry'))
 test('PWA completes a claim of its existing controller even if the commit message is lost', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-claim-lost-commit'))
-test('PWA waits for deployment metadata to agree and then applies without another manual check', { timeout: 90_000 },
+test('PWA waits for deployment metadata to agree and then offers the release', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-release-skew'))
 test('PWA stays usable across repeated releases and downloads only the changed files', { timeout: 115_000 },
   t => runSettingsBrowser(t, 'auto-repeated-releases'))
-test('PWA asks a silent window once and updates after it closes', { timeout: 90_000 },
+test('PWA asks a silent window once for each press and updates after it closes', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-silent-window'))
 test('A same-origin Common UI Preview does not block the common review app update', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-preview-window'))
@@ -135,8 +135,13 @@ test('PWA continues on a server restored to an older backup after the device rec
 test('PWA recovery entry loads the new shell and safely replaces the old controller in the same profile', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-recovery'))
 test('PWA hands a protected workout over after its other window closes', { timeout: 100_000 }, t => runSettingsBrowser(t, 'app-update-resume'))
 test('PWA hands off an active deload directly from the existing app tab', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-active-deload'))
-for (const mode of ['auto-optional', 'auto-required', 'auto-protected', 'auto-active', 'auto-deload-active']) {
-  test('PWA ' + mode + ' applies only at a safe transition without approval', { timeout: 100_000 }, t => runSettingsBrowser(t, mode))
+test('PWA offers an optional release once and applies it only when pressed', { timeout: 100_000 },
+  t => runSettingsBrowser(t, 'auto-optional'))
+test('PWA opens a postponed release at the next full start', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-relaunch'))
+test('PWA applies a required release without a press', { timeout: 100_000 }, t => runSettingsBrowser(t, 'auto-required'))
+for (const mode of ['auto-active', 'auto-deload-active']) {
+  test('PWA ' + mode + ' does not offer a release during a workout', { timeout: 100_000 }, t => runSettingsBrowser(t, mode))
 }
 test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
@@ -1486,6 +1491,15 @@ async function runSettingsBrowser(t, mode = 'reload') {
         if(!btn)return false;btn.click();return true
       })()`), label)
       const runningVersion = version => evaluate(`document.querySelector('${versionRow}')?.innerText.includes('v${version}')`)
+      const updateOffered = () => evaluate("document.querySelector('dialog[open] [data-app-update]')?.closest('dialog').innerText.includes('선택 업데이트') === true")
+      const pressUpdate = async (label = '업데이트') => {
+        await until(updateOffered, 'the update window is open')
+        // The window ignores a press that arrives right after it opens.
+        await delay(600)
+        await button(label, 'dialog[open]')
+      }
+      const postponedDots = () => evaluate(`[document.querySelector('${settingsTab}'), document.querySelector('${versionRow}')]
+        .map(node => !!node.querySelector('[class*="_dot_"]')).join()`)
       const verifyLatest = async () => {
         await button('버전 확인', versionRow)
         await until(() => evaluate(`!!document.querySelector('${versionRow} [data-feedback-icon="check"]')`), 'current bundle equals the published files')
@@ -1598,7 +1612,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await until(() => shellReads.some(read => read.directory === nextDirectory && read.path === '/index.html'), 'the next release is downloading')
         await delay(1200)
         const usableWhileDownloading = await evaluate("!document.querySelector('nav').closest('[inert]')")
+          && await evaluate("[...document.querySelectorAll('dialog[open] button')].some(button => button.textContent === '나중에' && !button.disabled)")
         release()
+        await pressUpdate()
         await afterNavigation(before)
         await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'the first release is running')
         const unchangedFontDownloads = shellReads.filter(read => read.directory === nextDirectory && read.path.endsWith('.woff2')).length
@@ -1612,6 +1628,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         served = lastDirectory
         latestVersion = lastVersion
         await button('버전 확인', versionRow)
+        await pressUpdate()
         await afterNavigation(before)
         await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${lastVersion}'`), 'the second release is running')
         assert.deepEqual({ lazyScreen, usableWhileDownloading, unchangedFontDownloads, shells: await shells() },
@@ -1638,7 +1655,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await delay(4000)
         assert.equal(await evaluate('performance.timeOrigin'), before, 'the app is not reopened under the guide')
         assert.equal(await guideStep(), '1', 'the guide stays open during the version check')
+        assert.equal(await updateOffered(), false, 'the update window waits for the guide')
         await evaluate("document.querySelector('[data-guide-skip]').click()")
+        await pressUpdate()
         await afterNavigation(before)
         await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'the release is applied after the guide closes')
         await ready()
@@ -1693,18 +1712,19 @@ async function runSettingsBrowser(t, mode = 'reload') {
         const before = await evaluate('performance.timeOrigin')
         served = nextDirectory
         latestVersion = nextVersion
+        await pressUpdate()
         await until(() => evaluate('window.fixtureAttempts === 1'), 'the other window is asked')
-        await until(() => evaluate("!document.querySelector('nav').closest('[inert]')"), 'the app is usable again after the unanswered request')
-        const reads = releaseReads
-        await until(() => releaseReads >= reads + 2, 'later version checks continue')
-        await delay(1200)
+        const reason = '다른 창을 닫고 다시 시도해 주세요'
+        await until(() => textIs(reason), 'the unanswered request is explained in the window', 30_000)
+        await delay(4000)
+        assert.ok(await textIs(reason), 'later version checks leave the reason on screen')
         assert.equal(await evaluate('window.fixtureAttempts'), 1)
         assert.equal(await evaluate('performance.timeOrigin'), before)
         await send('Target.closeTarget', { targetId })
         await until(async () => !(await send('Target.getTargets')).targetInfos.some(target => target.targetId === targetId), 'the other window has closed')
-        await evaluate("window.dispatchEvent(new Event('focus'))")
+        await pressUpdate('다시 시도')
         await afterNavigation(before)
-        await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'returning to the app applies the release')
+        await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'the next press applies the release')
         return
       }
 
@@ -1732,6 +1752,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         const failure = mode === 'auto-retry'
         const retryPolicy = mode === 'auto-retry-policy'
         const resumePolicy = mode === 'auto-resume-policy'
+        const relaunch = mode === 'auto-relaunch'
         const pendingStart = { ...scope, request: start, requestJson: JSON.stringify(start) }
         if (protectedWorkout) await idbRequest('startAttempts', 'put', pendingStart)
         if (activeWorkout) {
@@ -1770,23 +1791,84 @@ async function runSettingsBrowser(t, mode = 'reload') {
           policyReadsBeforeFailure = 1
           remainingPolicyFailures = resumePolicy ? 2 : 1
         }
+        if (relaunch) {
+          await button('버전 확인', versionRow)
+          await until(updateOffered, 'the release is offered')
+          await button('나중에', 'dialog[open]')
+          await until(() => evaluate('navigator.serviceWorker.getRegistration().then(registration => !!registration.waiting)'), 'the new Worker waits')
+          assert.equal(await postponedDots(), 'true,true')
+          assert.equal(await evaluate('performance.timeOrigin'), before)
+          await send('Page.navigate', { url: 'about:blank' })
+          await delay(1000)
+          await nav()
+          await ready()
+          const opened = await evaluate('performance.timeOrigin')
+          assert.equal(await evaluate("document.querySelector('meta[name=overload-release]').content"), 'v' + nextVersion)
+          await openSettings()
+          await verifyLatest()
+          await delay(1200)
+          assert.equal(await evaluate('performance.timeOrigin'), opened, 'the new version does not reload itself')
+          assert.equal(await updateOffered(), false)
+          assert.equal(await postponedDots(), 'false,false')
+          return
+        }
         if (missingShell || mode === 'auto-optional' || mode === 'auto-required') await nav()
         else if (!failedAssetUpdate && !releaseSkew) await button('버전 확인', versionRow)
+        if (mode === 'auto-optional') {
+          await evaluate(`{
+            new MutationObserver((_, observer) => {
+              const press = [...document.querySelectorAll('dialog[open] button')].find(button => button.textContent.startsWith('업데이트'))
+              if (!press) return
+              observer.disconnect()
+              press.click()
+              window.fixtureEarlyPress = true
+            }).observe(document.body, { subtree: true, childList: true, attributes: true })
+          }`)
+          await until(() => evaluate('window.fixtureEarlyPress === true'), 'the window opens by itself after the start')
+          const opened = await evaluate('performance.timeOrigin')
+          assert.equal(await evaluate("!!document.getElementById('startup-splash')"), false, 'the window waits for the start screen')
+          await delay(2500)
+          assert.equal(await evaluate('performance.timeOrigin'), opened, 'nothing reloads without a press')
+          assert.equal(await evaluate("!!document.querySelector('dialog[open] [aria-busy]')"), false, 'a press meant for the screen underneath is ignored')
+          await button('나중에', 'dialog[open]')
+          await until(() => evaluate("!document.querySelector('dialog[open]')"), 'the window closes')
+          await openSettings()
+          assert.equal(await postponedDots(), 'true,true')
+          assert.ok(await textIs('v' + currentVersion + ' → v' + nextVersion))
+          await evaluate(`(() => {
+            const now = Date.now
+            Date.now = () => now() + 61_000
+            try { window.dispatchEvent(new Event('focus')) }
+            finally { Date.now = now }
+          })()`)
+          await delay(2000)
+          assert.equal(await updateOffered(), false, 'the same version is not offered again')
+          await refresh()
+          await openSettings()
+          await delay(1500)
+          assert.equal(await updateOffered(), false, 'reopening the page does not offer it again')
+          assert.equal(await postponedDots(), 'true,true')
+          await button('업데이트', versionRow)
+        }
         if (releaseSkew) {
           await until(() => textIs('오류 자세히'), 'policy and release disagreement is visible while the app stays usable')
+          assert.equal(await updateOffered(), false)
           assert.equal(await evaluate('performance.timeOrigin'), before)
           assert.ok(await runningVersion(currentVersion))
           served = nextDirectory
         }
+        const pressed = !missingShell && !activeWorkout && !protectedWorkout && mode !== 'auto-required' && !failure
+        if (pressed) await pressUpdate()
         if (failedAssetUpdate) {
-          await until(() => textIs('오류 자세히'), 'failed worker download in the foreground without manual version check')
+          await until(() => textIs('새 버전을 내려받지 못했어요'), 'failed worker download after a version found in the foreground')
           assert.ok(failedAssetReads > 0)
           assert.equal(await evaluate('performance.timeOrigin'), before)
           assert.equal(await evaluate('navigator.onLine'), true)
           assetUnavailable = false
+          await pressUpdate('다시 시도')
         }
         if (resumePolicy) {
-          await until(() => textIs('오류 자세히'), 'failed apply remains visible after the metadata retry')
+          await until(() => textIs('버전 정보를 확인하지 못했어요'), 'failed apply remains visible after the metadata retry')
           assert.equal(failedPolicyReads, 2)
           assert.equal(await evaluate('navigator.onLine'), true)
           assert.equal(await evaluate('performance.timeOrigin'), before)
@@ -1796,6 +1878,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
             try { window.dispatchEvent(new Event('focus')) }
             finally { Date.now = now }
           })()`)
+          await delay(1500)
+          assert.ok(await textIs('버전 정보를 확인하지 못했어요'), 'returning to the app keeps the failure on screen')
+          assert.equal(await evaluate('performance.timeOrigin'), before)
+          await pressUpdate('다시 시도')
         }
         if (activationOrder) {
           await until(() => activationStarted, 'candidate reached the activation marker write')
@@ -1803,21 +1889,21 @@ async function runSettingsBrowser(t, mode = 'reload') {
           finally { finishActivation() }
         }
         if (failure) {
-          await until(() => textIs('서버가 안내한 버전과 배포된 앱 파일이 일치하지 않아요.'), 'mismatched deployment blocks a mandatory update')
+          await until(() => textIs('아직 새 버전을 준비하고 있어요'), 'mismatched deployment blocks a mandatory update')
           served = nextDirectory
           releaseUnavailable = true
-          await button('업데이트 다시 시도')
-          await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'release endpoint failure remains actionable')
+          await button('다시 시도')
+          await until(() => textIs('새 버전을 내려받지 못했어요'), 'release endpoint failure remains actionable')
           await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 })
-          await button('업데이트 다시 시도')
-          await until(() => textIs('네트워크 연결을 확인한 뒤 다시 시도해 주세요.'), 'offline failure preserves the mandatory screen')
+          await button('다시 시도')
+          await until(() => textIs('인터넷 연결을 확인해 주세요'), 'offline failure preserves the mandatory screen')
           assert.equal(await evaluate('performance.timeOrigin'), before)
           releaseUnavailable = false
           await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
         }
         if (activeWorkout) {
           await until(() => textIs('업데이트'), 'latest release detected during an active workout')
-          await until(() => textIs('진행 중인 운동을 마치면 앱이 자동으로 업데이트돼요.'), 'manual update explains its deferral')
+          await until(() => textIs('운동을 마치고 업데이트해 주세요.'), 'manual update explains its deferral')
           const overviewReads = requests.filter(request => request.path.includes('/statistics/overview')).length
           await button('기록', 'nav')
           await until(() => textIs('진행 중인 운동을 마치면 기록을 확인할 수 있어요.'), 'history is blocked with a toast')
@@ -1826,7 +1912,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           await delay(1800)
           assert.equal(await evaluate('performance.timeOrigin'), before)
           assert.ok(await runningVersion(currentVersion))
-          assert.equal(await textIs('OPTIONAL UPDATE'), false)
+          assert.equal(await updateOffered(), false)
           return
         }
         if (protectedWorkout) {
@@ -1841,7 +1927,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
           assert.deepEqual(await idbRequest('startAttempts', 'get', key), pendingStart)
           assert.equal(await evaluate('performance.timeOrigin'), before)
           // Simulate the existing START flow resolving its durable request.
+          assert.equal(await updateOffered(), false, 'the pending START holds the window back')
           await idbRequest('startAttempts', 'delete', key)
+          await pressUpdate()
         }
         try { await afterNavigation(before) } catch (error) {
           throw new Error('Update state: ' + await evaluate('document.body.innerText'), { cause: error })
@@ -1864,7 +1952,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await ready()
         await openSettings()
         assert.ok(await runningVersion(nextVersion))
-        assert.equal(await textIs('OPTIONAL UPDATE'), false)
+        assert.equal(await updateOffered(), false)
+        assert.equal(await postponedDots(), 'false,false')
         assert.equal(await evaluate('/개 창 중|개에서 업데이트를 확인했어요|나머지 창에서 앱 버전을 확인/.test(document.body.textContent)'), false)
         if (activationOrder) {
           assert.equal(await evaluate("sessionStorage.getItem('fixture:cooperative-request')"), 'COOPERATE_APPLY')
@@ -1890,7 +1979,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         served = nextDirectory
         minimumSupportedVersion = latestVersion = nextVersion
         await button('버전 확인', versionRow)
-        await until(() => textIs('REQUIRED UPDATE'), 'mandatory update offered')
+        await until(() => textIs('필수 업데이트'), 'mandatory update offered')
         const base = 'http://127.0.0.1:' + server.address().port
         const { targetId: peerTarget } = await send('Target.createTarget', { url: base + '/other-update-window' })
         const { sessionId: peer } = await send('Target.attachToTarget', { targetId: peerTarget, flatten: true })
@@ -1900,10 +1989,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
         let before = await evaluate('performance.timeOrigin')
         await send('Page.navigate', { url: base + appRecoveryPath })
         await afterNavigation(before)
-        await until(() => textIs('REQUIRED UPDATE'), 'the recovery document still requires a verified Worker')
+        await until(() => textIs('필수 업데이트'), 'the recovery document still requires a verified Worker')
         await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'latest recovery document')
         before = await evaluate('performance.timeOrigin')
-        await until(() => textIs('다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.'), 'another tab keeps the original storage')
+        await until(() => textIs('다른 창을 닫고 다시 시도해 주세요'), 'another tab keeps the original storage')
         // The current app can advance the live timeline while the sealed upload stays fixed.
         const protectedLocal = await idbRequest('localWorkouts', 'get', local)
         assert.deepEqual(protectedLocal.snapshot.performedSets, saved.snapshot.performedSets)
@@ -1911,7 +2000,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.deepEqual(protectedLocal.pendingSnapshot, saved.pendingSnapshot)
         await send('Target.closeTarget', { targetId: peerTarget })
         await until(async () => !(await send('Target.getTargets')).targetInfos.some(target => target.targetId === peerTarget), 'other tab has closed')
-        await button('업데이트 다시 시도')
+        await button('다시 시도')
         await afterNavigation(before)
         await ready()
         assert.equal(await idbRequest('meta', 'get', 'editorDeviceId'), DEVICE)
@@ -1956,8 +2045,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
         const peerBefore = await peerEval('performance.timeOrigin')
         await send('Page.bringToFront')
         await button('버전 확인', versionRow)
-        await until(() => textIs('업데이트가 필요해요.'), 'required update is visible')
-        await afterNavigation(before)
+        await until(() => textIs('업데이트가 필요해요'), 'required update is visible')
+        try { await afterNavigation(before) }
+        catch (error) { throw new Error('Two-window update did not navigate: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
         await until(() => peerEval(`performance.timeOrigin !== ${peerBefore} && document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'peer updated after the same click')
         if (partialWindowsUpdate) assert.equal(await peerEval('window.workCR1DropReceipt'), true)
         const verified = partialWindowsUpdate ? 1 : 2
@@ -2013,7 +2103,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           return
         }
         await button('버전 확인', versionRow)
-        await until(() => textIs('업데이트가 필요해요.'), 'required workout update')
+        await until(() => textIs('업데이트가 필요해요'), 'required workout update')
         if (finishUpdate || startUpdate) {
           if (finishUpdate) await evaluate(`navigator.serviceWorker.addEventListener('message', event => {
             if (event.data?.type !== 'VERIFY_WORKOUT_RESUME') return
@@ -2022,7 +2112,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
             if (count === 1) { event.stopImmediatePropagation(); event.ports[0].postMessage({ ready: false }) }
           }, { capture: true })`)
           const before = await evaluate('performance.timeOrigin')
-          await button('지금 업데이트')
+          await button('업데이트')
           try { await afterNavigation(before) }
           catch (error) { throw new Error('One-click update did not navigate: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
           await ready()
@@ -2048,8 +2138,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
           && !!navigator.serviceWorker.controller`, returnByValue: true }, peer)).result.value, 'controlled peer')
         await send('Page.bringToFront')
         const before = await evaluate('performance.timeOrigin')
-        await button('지금 업데이트')
-        try { await until(() => textIs('다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.'), 'other window prevents protected handoff') }
+        await button('업데이트')
+        try { await until(() => textIs('다른 창을 닫고 다시 시도해 주세요'), 'other window prevents protected handoff') }
         catch (error) { throw new Error('Expected the separate-window block: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
         assert.equal(await evaluate('performance.timeOrigin'), before)
         const deferred = await idbRequest('localWorkouts', 'get', localKey(saved))
@@ -2057,7 +2147,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.deepEqual(deferred.snapshot.performedSets, saved.snapshot.performedSets)
         await send('Target.closeTarget', { targetId: other.targetId })
         await until(async () => !(await send('Target.getTargets')).targetInfos.some(target => target.targetId === other.targetId), 'other tab has closed')
-        await button('업데이트 다시 시도')
+        await button('다시 시도')
         try { await afterNavigation(before) }
         catch (error) { throw new Error('Workout update did not navigate: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
         await ready()
@@ -2097,21 +2187,21 @@ async function runSettingsBrowser(t, mode = 'reload') {
         latestVersion = nextVersion
         minimumSupportedVersion = nextVersion
         await refresh()
-        await until(() => textIs('업데이트가 필요해요.'), 'required update visible')
+        await until(() => textIs('업데이트가 필요해요'), 'required update visible')
         const confirmation = '이 기기의 작업을 지우고 업데이트할까요?'
         const before = await evaluate('performance.timeOrigin')
-        await until(() => textIs('업데이트 다시 시도'), 'automatic update defers when another account has protected work')
+        await until(() => textIs('다시 시도'), 'automatic update defers when another account has protected work')
         assert.equal(await textIs(confirmation), false)
         assert.deepEqual(await idbRequest('localWorkouts', 'get', localKey(other)), other)
         await idbRequest('localWorkouts', 'delete', localKey(other))
-        await button('업데이트 다시 시도')
+        await button('다시 시도')
         await until(() => textIs(confirmation), 'single scoped discard confirmation')
         assert.ok(await textIs('서버에 저장된 운동 기록은 유지돼요.'))
         await button('취소')
         await until(async () => !await textIs(confirmation), 'cancel closes confirmation')
         assert.deepEqual(await idbRequest('localWorkouts', 'get', local), unreadable)
         assert.equal(await evaluate('performance.timeOrigin'), before)
-        await button('업데이트 다시 시도')
+        await button('다시 시도')
         await until(() => textIs(confirmation), 'explicit confirmation is required again')
         await evaluate(`{
           window.phaseGTransaction = IDBDatabase.prototype.transaction
@@ -2122,12 +2212,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
           }
         }`)
         await button('지우고 업데이트')
-        await until(() => evaluate(`[...document.querySelectorAll('dialog[open] button')].some(button => button.textContent.trim() === '업데이트 다시 시도'
+        await until(() => evaluate(`[...document.querySelectorAll('dialog[open] button')].some(button => button.textContent.startsWith('다시 시도')
           && !button.disabled && button.getAttribute('aria-disabled') !== 'true')`), 'failed discard cannot complete activation')
         assert.equal(await evaluate('performance.timeOrigin'), before)
         assert.deepEqual(await idbRequest('localWorkouts', 'get', local), unreadable)
         await evaluate('IDBDatabase.prototype.transaction = window.phaseGTransaction')
-        await button('업데이트 다시 시도')
+        await button('다시 시도')
         await until(() => textIs(confirmation), 'storage recovery allows a new confirmation')
         const beforeDeletes = requests.filter(row => row.method === 'DELETE' && row.path.includes('workout-sessions')).length
         await send('Page.addScriptToEvaluateOnNewDocument', { source: `sessionStorage.setItem('phase-g-document-count', String(1 + Number(sessionStorage.getItem('phase-g-document-count') ?? 0)))` })
@@ -2175,7 +2265,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
           await delay(1200)
           assert.equal(await evaluate('performance.timeOrigin'), before)
           assert.deepEqual(await idbRequest('localWorkouts', 'get', archiveKey), uncertain)
+          assert.equal(await updateOffered(), false)
           await idbRequest('localWorkouts', 'put', unreadable)
+          await pressUpdate()
         }
         await afterNavigation(before)
         await ready()
