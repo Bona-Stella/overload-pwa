@@ -29,15 +29,16 @@ function RestAlertIcon({ name }: { name: IconName }) {
 const alertIcon = (name: AlertIcon, on: boolean) => <RestAlertIcon name={on ? name : inactiveIcons[name]} />
 
 /** One switch with its explanation and detail choices. Shared by the settings screens made of switches. */
-export function ToggleSection({ title, icon, checked, locked, pending, onToggle, onPlay, playing, playDisabled, children }: {
+export function ToggleSection({ title, icon, checked, locked, pending, onToggle, onPlay, playing, playDisabled, action, children }: {
   title: string; icon?: ReactNode; checked: boolean; locked?: boolean; pending?: boolean; onToggle: () => void
-  onPlay?: () => void; playing?: boolean; playDisabled?: boolean; children?: ReactNode
+  onPlay?: () => void; playing?: boolean; playDisabled?: boolean; action?: ReactNode; children?: ReactNode
 }) {
   return <section className={styles.setting} aria-label={`${title} 설정`}>
     <div className={styles.settingHeading}>
       <h2 data-on={checked || undefined}>{icon}{title}</h2>
       {onPlay && <Button shape="control" variant="quiet" className={styles.sample} aria-label={`${title} 미리듣기${playing ? ' 중지' : ''}`}
         disabled={locked || playDisabled} pending={pending} onClick={onPlay}><RestAlertIcon name={playing ? 'pause' : 'play'} /></Button>}
+      {action && <span className={styles.action}>{action}</span>}
       <Switch className={styles.switch} aria-label={title} checked={checked} disabled={locked} pending={pending} onClick={onToggle} />
     </div>
     {children}

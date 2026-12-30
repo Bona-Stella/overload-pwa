@@ -89,7 +89,8 @@ export function SettingsReview({ route, onReturnToWorkout, alerts, onAlerts, onR
     </AccountSettings>}
     {view === 'rest' && <RestSettings settings={rest} onBack={back} onExitGuard={onRestExitGuard} review onRequest={async values => {
       if (takeRestSaveFailure?.()) return { message: '연결을 확인하지 못했어요. 입력을 유지하고 다시 시도해 주세요.' }
-      if (values?.rest) setRest(current => ({ ...current, rest: values.rest ?? current.rest }))
+      if (values) setRest(current => ({ ...current, rest: values.rest ?? current.rest, restMode: values.restMode ?? current.restMode,
+        uniformRestSeconds: values.uniformRestSeconds ?? current.uniformRestSeconds }))
       return null
     }} />}
     {view === 'convenience' && <ConvenienceSettings userId={reviewUserId} onBack={back} />}

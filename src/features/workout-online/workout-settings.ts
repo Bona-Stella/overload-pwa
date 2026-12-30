@@ -30,9 +30,15 @@ export function sameRestPolicy(first: RestPolicy, second: RestPolicy) {
   })
 }
 
+/** The rest times in use, chosen by the account's rest mode. */
+export function activeRestPolicy({ rest, restMode, uniformRestSeconds }: Pick<WorkoutSettingsResponse, 'rest' | 'restMode' | 'uniformRestSeconds'>): RestPolicy {
+  return restMode === 'UNIFORM' ? [{ minReps: 1, maxReps: null, seconds: uniformRestSeconds }] : rest
+}
+
 export function workoutSettings(value: unknown): value is WorkoutSettingsResponse {
   if (!v.object(value) || !v.uuid(value.userId) || !v.counter(value.dataGeneration) || !v.counter(value.version)
-    || !restPolicy(value.rest) || !v.object(value.alerts)) return false
+    || !restPolicy(value.rest) || value.restMode !== 'UNIFORM' && value.restMode !== 'INTERVALS'
+    || !v.restDuration(value.uniformRestSeconds) || !v.object(value.alerts)) return false
   const a = value.alerts
   return (a.visual === 'OFF' || a.visual === 'DIM' || a.visual === 'FLASH')
     && [a.top, a.bottom, a.endSound, a.middleSound].every(field => typeof field === 'boolean')
@@ -74,5 +80,7 @@ function unchanged<T extends object>(current: T, patch?: Partial<T>) {
 }
 
 export function matchesWorkoutSettings(value: WorkoutSettingsResponse, changes: WorkoutSettingsChanges) {
-  return (!changes.rest || sameRestPolicy(value.rest, changes.rest)) && unchanged(value.alerts, changes.alerts)
+  const { rest, alerts, restMode = value.restMode, uniformRestSeconds = value.uniformRestSeconds } = changes
+  return (!rest || sameRestPolicy(value.rest, rest)) && value.restMode === restMode
+    && value.uniformRestSeconds === uniformRestSeconds && unchanged(value.alerts, alerts)
 }

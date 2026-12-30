@@ -22,7 +22,7 @@ import type { RestMiddleSeconds } from '../../../src/features/workout-flow/rest-
 
 export const reviewSettings: WorkoutSettingsResponse = {
   userId: '10000000-1111-4222-8333-000000000001', dataGeneration: '0', version: '0',
-  rest: defaultRestPolicy, alerts: accountAlertPreferences(defaultRestAlerts),
+  rest: defaultRestPolicy, restMode: 'INTERVALS', uniformRestSeconds: 120, alerts: accountAlertPreferences(defaultRestAlerts),
 }
 export const reviewClock = () => Date.now()
 

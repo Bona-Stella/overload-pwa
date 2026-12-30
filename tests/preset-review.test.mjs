@@ -1272,11 +1272,37 @@ async function openPresetReview(entry) {
     }
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${restPage} dt, ${restPage} dd strong')].map(e => e.textContent)`),
       ['1~10회', '03:00', '11~12회', '02:30', '13~15회', '02:00', '16회 이상', '01:30'])
-    const cardAction = restPage + ' form .app-card > div:first-child > button'
+    const cardAction = restPage + ' form button[data-button-size=compact]'
     assert.equal(await evaluate(`document.querySelectorAll('${restPage} header img[alt="OVERLOAD"]').length`), 0)
     assert.equal(await evaluate(`document.querySelectorAll('${restPage} header button').length`), 1)
     const actionStyle = () => evaluate(`(() => { const b = document.querySelector('${cardAction}'), r = b.getBoundingClientRect(), s = getComputedStyle(b);
       return [r.width,r.height,s.backgroundColor,s.borderColor,s.borderRadius,s.padding] })()`)
+    const restSwitches = () => evaluate(`[...document.querySelectorAll('${restPage} [role=switch]')].map(e => e.getAttribute('aria-checked'))`)
+    const openRows = () => evaluate(`[...document.querySelectorAll('${restPage} [data-settings-reveal][data-open=true]')].map(e => e.textContent)`)
+    const uniformTime = restPage + ' [data-rest-field=uniform]'
+    assert.match(await body(), /자동 휴식을 끄려면 0초로 설정해 주세요/)
+    assert.deepEqual(await restSwitches(), ['false', 'true'])
+    assert.equal((await openRows())[0], '저장된 시간 120초')
+    await click('구간별 적용', 'ariaLabel', restPage + ' [role=switch]')
+    await wait(async () => (await restSwitches()).join() === 'true,false', 'turning one off turns the other on')
+    assert.deepEqual(await openRows(), ['모든 운동120초', '저장된 시간 180 · 150 · 120 · 90초'])
+    const nearbyTimes = () => evaluate(`(() => { const rows = [...document.querySelectorAll('dialog[open] [aria-label$="선택값"] button')], i = rows.findIndex(e => e.getAttribute('aria-pressed') === 'true');
+      return rows.slice(i - 2, i + 3).map(e => parseInt(e.textContent)) })()`)
+    await click('모든 운동 휴식 (초)', 'ariaLabel', uniformTime)
+    assert.deepEqual(await nearbyTimes(), [110, 115, 120, 125, 130])
+    await click('직접 입력', 'textContent', 'dialog[open] button')
+    await set('dialog[open] input', '123')
+    await click('확인', 'textContent', 'dialog[open] button')
+    await wait(() => evaluate(`document.querySelector('${uniformTime}').textContent === '123초'`), 'a typed time keeps its seconds')
+    await click('모든 운동 휴식 (초)', 'ariaLabel', uniformTime)
+    assert.deepEqual(await nearbyTimes(), [115, 120, 123, 125, 130])
+    await click('직접 입력', 'textContent', 'dialog[open] button')
+    await set('dialog[open] input', '0')
+    await click('확인', 'textContent', 'dialog[open] button')
+    await wait(() => evaluate(`document.querySelector('${uniformTime}').textContent === '0초'`), 'one time for every exercise')
+    await click('구간별 적용', 'ariaLabel', restPage + ' [role=switch]')
+    await wait(async () => (await restSwitches()).join() === 'false,true', 'the bands return')
+    assert.equal((await openRows())[0], '저장된 시간 0초')
     const editStyle = await actionStyle()
     await click('편집', 'textContent', cardAction)
     assert.deepEqual(await actionStyle(), editStyle)

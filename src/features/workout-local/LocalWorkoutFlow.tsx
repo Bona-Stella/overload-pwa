@@ -31,6 +31,7 @@ import { ExerciseList, WeightChange, ConfirmWorkoutAction, SessionExerciseSearch
 import { exerciseDescription } from '../workout-online/catalog-label.ts'
 import { equipmentLabel } from '../workout-online/equipment.ts'
 import type { CardioActivity, Manufacturer, ProgressAssessment, StandardExercise, WorkoutSettingsResponse } from '../workout-online/types.ts'
+import { activeRestPolicy } from '../workout-online/workout-settings.ts'
 import { decimalDraft } from '../workout-online/validation.ts'
 import type { EditorState, LocalWorkoutController } from './controller.ts'
 import type { CancelResult } from './sync.ts'
@@ -441,7 +442,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       }
       model.editDraft(w, id, ordinal, draft)
       const testMode = readRestTestMode(w, authController?.getSnapshot())
-      model.completeSet(w, id, ordinal, at, createSetId, { ...alerts, testMode }, preferences?.rest)
+      model.completeSet(w, id, ordinal, at, createSetId, { ...alerts, testMode }, preferences && activeRestPolicy(preferences))
     }, ordinal).then(saved => {
       if (saved && controller.getSnapshot().workout?.currentExerciseId === id) setCompletedScroll({ exerciseId: id, top: completionTop })
     })

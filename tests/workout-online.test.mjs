@@ -1,5 +1,6 @@
 import { rememberWorkoutGeneration } from '../src/features/workout-online/workout-generation.ts'
-import { cacheWorkoutSettings, cachedWorkoutSettings } from '../src/features/workout-online/workout-settings.ts'
+import { activeRestPolicy, cacheWorkoutSettings, cachedWorkoutSettings, matchesWorkoutSettings } from '../src/features/workout-online/workout-settings.ts'
+import { restSeconds } from '../src/features/workout-local/model.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AuthApi, AuthError } from '../src/features/auth/api.ts'
@@ -457,9 +458,9 @@ test('API rejects wrong outer/nested owner, generation, IDs, nullable omissions 
   data={...scope,session:session({userId:OTHER})};await assert.rejects(()=>api.active(scope,signal),{code:'OWNER_MISMATCH'})
 })
 test('workout settings use a scope and version with strict nested response validation', async () => {
-  const changes = { rest: [{ minReps: 1, maxReps: 7, seconds: 0 }, { minReps: 8, maxReps: null, seconds: 3600 }], alerts: { volume: 0, visual: 'OFF' } }
+  const changes = { rest: [{ minReps: 1, maxReps: 7, seconds: 0 }, { minReps: 8, maxReps: null, seconds: 3600 }], restMode: 'UNIFORM', uniformRestSeconds: 0, alerts: { volume: 0, visual: 'OFF' } }
   const requests = []
-  let response = { ...bootstrap.settings, version: '1', rest: structuredClone(changes.rest),
+  let response = { ...bootstrap.settings, version: '1', rest: structuredClone(changes.rest), restMode: 'UNIFORM', uniformRestSeconds: 0,
     alerts: { ...bootstrap.settings.alerts, ...changes.alerts } }
   const api = new WorkoutApi({ workoutRequest: async (user, path, method, body) => {
     requests.push([user, path, method, body]); return { status: 200, data: response }
@@ -482,10 +483,23 @@ test('workout settings use a scope and version with strict nested response valid
     response = { ...valid, alerts }
     await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'RESPONSE_INVALID' })
   }
+  for (const mode of [{ restMode: 'OFF' }, { restMode: undefined }, { uniformRestSeconds: 3601 }, { uniformRestSeconds: 1.5 }, { uniformRestSeconds: undefined }]) {
+    response = { ...valid, ...mode }
+    await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'RESPONSE_INVALID' })
+  }
   response = { ...valid, userId: OTHER }
   await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'OWNER_MISMATCH' })
   response = { ...valid, dataGeneration: '0' }
   await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'DATA_GENERATION_MISMATCH' })
+})
+test('the timer uses the rest time of the mode in use and keeps the other one', () => {
+  const both = { ...bootstrap.settings, uniformRestSeconds: 45 }
+  const seconds = (settings, reps) => restSeconds(activeRestPolicy(settings), reps)
+  assert.deepEqual([1, 8, 40].map(reps => seconds(both, reps)), [210, 180, 90])
+  assert.deepEqual([1, 8, 40].map(reps => seconds({ ...both, restMode: 'UNIFORM' }, reps)), [45, 45, 45])
+  assert.equal(seconds({ ...both, restMode: 'UNIFORM', uniformRestSeconds: 0 }, 8), 0)
+  assert.equal(matchesWorkoutSettings(both, { restMode: 'UNIFORM' }), false)
+  assert.equal(matchesWorkoutSettings(both, { uniformRestSeconds: 45, restMode: 'INTERVALS' }), true)
 })
 test('offline settings restore only the latest validated response in the same account and generation', t => {
   const data = new Map()

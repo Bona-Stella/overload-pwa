@@ -35,7 +35,7 @@ const server = (deload ? deloadSession : session)({ startedAt, lastWorkoutSynced
   workoutDate: dateInZone(new Date(startedAt), 'Asia/Seoul') })
 if (!deload) server.initialPlan.weightExercises[0].exerciseName = longName
 const settings = { ...bootstrap.settings, alerts: { ...bootstrap.settings.alerts, visual: 'DIM' },
-  rest: bootstrap.settings.rest.map(row => ({ ...row, seconds: 6 })) }
+  restMode: 'UNIFORM', uniformRestSeconds: 6 }
 const store = new WorkoutStore(indexedDB, () => crypto.randomUUID(), 'exercise-detail-' + crypto.randomUUID())
 const editor = new LocalWorkoutController(store, () => true)
 const memo = new CombinationMemoSession(scope, {}, () => true, () => false, () => {})

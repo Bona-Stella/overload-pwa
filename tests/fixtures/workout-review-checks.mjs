@@ -416,9 +416,10 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
     assert.deepEqual(await evaluate(`(() => {
       const button = document.querySelector('[data-rest-row] button[aria-label$="구간 삭제"]');
       const { width, height } = button.getBoundingClientRect(), icon = button.querySelector('svg');
-      const line = document.getElementById(button.getAttribute('aria-describedby')).querySelector('br');
-      return [getComputedStyle(button).backgroundColor, width, height, icon.getAttribute('width'), line.nextSibling.textContent];
-    })()`), ['rgba(0, 0, 0, 0)', 44, 44, '16', '해당 구간에서 자동으로 쉬지 않아요.'])
+      const hint = document.getElementById(button.getAttribute('aria-describedby')).textContent;
+      return [getComputedStyle(button).backgroundColor, width, height, icon.getAttribute('width'), hint];
+    })()`), ['rgba(0, 0, 0, 0)', 44, 44, '16', '구간은 1회부터 이어져요.'])
+    assert.match(await body(), /자동 휴식을 끄려면 0초로 설정해 주세요/)
     await click('1~10회 구간 삭제', 'ariaLabel')
     assert.equal(await rows(), initialRows - 1)
     await click('변경 사항 저장')

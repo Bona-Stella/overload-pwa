@@ -68,7 +68,7 @@
 
 ### 두 휴식 설정의 저장 경계
 
-세트 사이 휴식과 시각·오디오 설정은 하나의 [버전이 있는 계정 설정 API](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)를 사용합니다. 목표 반복 상한의 가변 구간 목록을 조회하며, 편집 저장은 순서가 있는 전체 배열을 교체합니다. 신규 가입과 전체 초기화의 기본값 및 기존 설정의 보존 범위는 [V61 설정 계약](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)을 따릅니다. 생략한 알림 보존, 충돌 후 재조회, 계정·세대별 캐시 및 실제 타이머 선택은 [L-02 구현](frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다. 활성 오디오와 가상 미리보기는 현재 기기 및 화면 상태입니다.
+세트 사이 휴식과 시각·오디오 설정은 하나의 [버전이 있는 계정 설정 API](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)를 사용합니다. `restMode`가 모든 운동에 같은 `uniformRestSeconds`와 목표 반복 상한의 가변 구간 목록 `rest` 중 사용할 쪽을 정하고, 두 값을 모두 보관합니다. 구간의 편집 저장은 순서가 있는 전체 배열을 교체합니다. 신규 가입과 전체 초기화의 기본값 및 기존 설정의 보존 범위는 [V61 설정 계약](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)을 따릅니다. 생략한 알림 보존, 충돌 후 재조회, 계정·세대별 캐시 및 실제 타이머 선택은 [L-02 구현](frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다. 활성 오디오와 가상 미리보기는 현재 기기 및 화면 상태입니다.
 
 ## 로그인된 기기 관리 연동 경계
 

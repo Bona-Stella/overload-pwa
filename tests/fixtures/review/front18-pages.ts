@@ -147,7 +147,8 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
       if (settings.version !== values.expectedVersion) throw new WorkoutApiError('WRITE_CONFLICT', 409)
       if (fault === 'failed') throw netError()
       settings = { ...settings, version: String(BigInt(settings.version) + 1n),
-        rest: values.rest ?? settings.rest, alerts: { ...settings.alerts, ...values.alerts } }
+        rest: values.rest ?? settings.rest, restMode: values.restMode ?? settings.restMode,
+        uniformRestSeconds: values.uniformRestSeconds ?? settings.uniformRestSeconds, alerts: { ...settings.alerts, ...values.alerts } }
       return settings
     },
     getWorkoutSettings: async () => settings,

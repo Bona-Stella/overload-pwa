@@ -114,7 +114,8 @@ export default function ControlFoundationPreview() {
           {future && <GoalRangesPreview />}
         </details>
       </Card>
-      <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next?.rest) setRest(current => ({ ...current, rest: next.rest ?? current.rest })); return null }} />
+      <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next) setRest(current => ({ ...current, rest: next.rest ?? current.rest, restMode: next.restMode ?? current.restMode,
+        uniformRestSeconds: next.uniformRestSeconds ?? current.uniformRestSeconds })); return null }} />
       <Card data-control-example="rest-four">
         <h2>휴식 설정 · 4열 표시 예시</h2>
         <RestTimeColumns rest={rest.rest} />

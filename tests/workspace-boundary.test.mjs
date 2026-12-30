@@ -539,7 +539,7 @@ async function workspaceBoundary(t, scenario) {
       await wait(async () => !(await catalogVisible()))
       await openSettings('휴식 화면 열기')
       await wait(() => evaluate(`!!document.querySelector('${restPage}')`))
-      await evaluate(`window.restPage=document.querySelector('${restPage}');window.restPage.querySelector('form button').click()`)
+      await evaluate(`window.restPage=document.querySelector('${restPage}');Array.from(window.restPage.querySelectorAll('form button')).find(button=>button.textContent==='편집').click()`)
       await wait(() => evaluate('typeof window.settingsExitGuard === "function"'))
       await evaluate('history.back()')
       await wait(() => evaluate(`!history.state.overloadNavigation.values['boundary-settings']`))
