@@ -33,8 +33,7 @@ Resend의 개별 발송 메일은 일반적으로 설정된 보존 기간이 끝
 ## 최초 공개 전 운영 체크리스트
 
 - [ ] Caddy·Spring의 HTTPS와 프록시 헤더, Cloudflare의 DNS only 설정과 인증서 갱신, 인터넷에서 원본·DB·원장·관리 포트 직접 접근 거절을 실제 업스트림과 외부 위치에서 확인한다.
-- [ ] 공개일이 정해지면 약관·처리방침의 시행일, 앱의 `legal-document.ts`, 서버의 초기 공지에 적힌 시행일을 같은 날짜로 맞추고 “공개 전 검수용” 문장을 지운다. 초기 공지의 데모 시작 방법도 현재 화면(`데모 체험하기`)과 맞춘다.
-- [ ] 약관 제10조와 처리방침 제3·11조의 공개 데모 설명을 조회 전용, 저장하지 않는 체험 운동, 로그인부터 최대 2시간에 맞춘다. 지금 문구는 [이전 동작](../Overload_UI_Decision_Log_v0.9.md#demo-local-workout-decision)을 설명한다.
+- [ ] 공개일이 정해지면 약관·처리방침의 시행일, 앱의 `legal-document.ts`, 서버의 초기 공지에 적힌 시행일을 같은 날짜로 맞추고 “공개 전 검수용” 문장을 지운다.
 - [ ] 처리방침의 “공개 전에 확인” 문구를 확인한 내용으로 바꾼다. 관리자 처리 기록의 보관 기간은 정리 작업(`OVERLOAD_ADMIN_RETENTION_ENABLED`)을 켜야 지켜진다.
 - [ ] 이전 Cloudflare 프록시 로그의 보관과 파기를 확인한다. 처리방침 제7·8조는 DNS only 경로를 기준으로 적었다. [DNS-only 전환](../../../../overload-server/deploy/production/PRIVACY-AND-RECOVERY.md#dns-only-전환과-외부-공급자-고지)
 - [ ] 이미지 digest, JDK·Tomcat·PostgreSQL·백업 도구 및 Worker를 확인한다. 앱 쓰기·읽기와 마이그레이션·백업·복원·운영자 역할의 최소 권한과 비밀 및 독립 키의 위치·교체·복구를 점검한다.
