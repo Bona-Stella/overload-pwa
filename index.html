@@ -166,8 +166,14 @@
       (() => {
         const app = document.getElementById('root')
         const fallback = document.getElementById('startup-error')
+        const starting = () => fallback.hidden && document.getElementById('startup-splash')
+        const retryKey = 'overload.startupRetry'
+        let failure
+        // The app sends this to the server the next time it starts.
+        const keep = () => { try { localStorage.setItem('overload.startupFailure', JSON.stringify(failure)) } catch { /* Optional. */ } }
         const show = () => {
-          if (!fallback.hidden || app.firstChild || !document.getElementById('startup-splash')) return
+          if (!starting() || app.firstChild) return
+          try { sessionStorage.removeItem(retryKey) } catch { /* Optional. */ }
           document.getElementById('startup-splash').hidden = true
           document.documentElement.removeAttribute('data-settings-reload')
           const time = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date())
@@ -175,8 +181,10 @@
           const version = document.querySelector('meta[name="overload-release"]')?.content
           const execution = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches ? '설치 앱' : '브라우저'
           const info = document.getElementById('startup-error-information')
-          info.textContent = ['앱 화면을 열지 못했어요', '발생 시각 · ' + time + ' (' + zone + ')', '기능 · 앱 화면',
-            version && /^v\d+\.\d+\.\d+$/.test(version) ? '앱 버전 · ' + version : '', '실행 유형 · ' + execution].filter(Boolean).join('\n')
+          info.textContent = ['앱 화면을 열지 못했어요', '오류 코드 · ' + failure.code, '이벤트 · client.boot.failed', '발생 시각 · ' + time + ' (' + zone + ')', '기능 · 앱 화면',
+            version && /^v\d+\.\d+\.\d+$/.test(version) ? '앱 버전 · ' + version : '', '실행 유형 · ' + execution,
+            failure.cause ? '원인 · ' + failure.cause : '', failure.file ? '파일 · ' + failure.file : '',
+            failure.status ? 'HTTP 상태 · ' + failure.status : failure.file ? '연결 · ' + (navigator.onLine ? '응답 없음' : '오프라인') : ''].filter(Boolean).join('\n')
           info.style.whiteSpace = 'pre-line'
           fallback.hidden = false
           document.getElementById('startup-error-copy').onclick = async () => {
@@ -192,14 +200,54 @@
             }
           }
         }
+        // A first visit has no installed files, so one dropped download would otherwise end the start.
+        // Nothing has run yet: fetch the file again, then reload once when the server answers.
+        const recover = async file => {
+          if (failure || !starting()) return
+          failure = { code: 'ASSET', at: Date.now(), file: file.split(/[?#]/)[0].split('/').pop() }
+          keep()
+          let retried = true
+          try {
+            retried = !!sessionStorage.getItem(retryKey)
+            sessionStorage.setItem(retryKey, '1')
+          } catch { /* Without storage a reload could repeat. */ }
+          for (const wait of [300, 1500]) {
+            await new Promise(done => setTimeout(done, wait))
+            delete failure.status
+            try {
+              const response = await fetch(file, { cache: 'reload' })
+              await response.arrayBuffer()
+              failure.status = response.status
+            } catch { /* No complete answer. */ }
+            if (failure.status < 500) break
+          }
+          keep()
+          if (!retried && failure.status < 500 && starting()) window.location.reload()
+          else show()
+        }
         window.addEventListener('error', event => {
-          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') show()
+          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') void recover(event.target.src)
         }, true)
-        window.addEventListener('overload-startup-failed', show, { once: true })
-        const timer = setTimeout(show, 15000)
+        window.addEventListener('load', () => {
+          const styles = document.querySelector('link[rel=stylesheet]')
+          // A failed style file still leaves an empty sheet.
+          if (styles && !styles.sheet?.cssRules.length) void recover(styles.href)
+        })
+        window.addEventListener('overload-startup-failed', event => {
+          failure = { code: 'STARTUP', cause: event.detail }
+          show()
+        }, { once: true })
+        const timer = setTimeout(() => {
+          if (!failure) {
+            failure = { code: 'STARTUP', at: Date.now(), cause: '시작 시간 초과' }
+            keep()
+          }
+          show()
+        }, 15000)
         const mounted = new MutationObserver(() => {
           if (!app.firstChild) return
           clearTimeout(timer)
+          if (!failure) try { sessionStorage.removeItem(retryKey) } catch { /* Optional. */ }
           fallback.hidden = true
           const splash = document.getElementById('startup-splash')
           if (splash) splash.hidden = false

@@ -5,10 +5,12 @@ import { AuthProvider } from './features/auth/AuthProvider'
 import { AuthApp } from './features/auth/AuthApp'
 import { returnFlow } from './features/auth/controller'
 import { registerPwa } from './pwa/registration.ts'
-import { recordDiagnostic, startDiagnostics } from './diagnostics/client.ts'
+import { recordDiagnostic, reportStartupFailure, startDiagnostics } from './diagnostics/client.ts'
 import { RenderBoundary } from './diagnostics/RenderBoundary.tsx'
 
 startDiagnostics()
+// The first confirmed account clears earlier diagnostics, so report once the start has finished.
+document.getElementById('startup-splash')?.addEventListener('startup-finished', () => reportStartupFailure(), { once: true })
 if (import.meta.env.PROD) registerPwa()
 
 try {
@@ -19,6 +21,6 @@ try {
   )
 } catch (error) {
   recordDiagnostic('client.boot.failed', 'app', 'STARTUP', undefined, error)
-  window.dispatchEvent(new Event('overload-startup-failed'))
+  window.dispatchEvent(new CustomEvent('overload-startup-failed', { detail: error instanceof Error ? error.name : undefined }))
   throw error
 }

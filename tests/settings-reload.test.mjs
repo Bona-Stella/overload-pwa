@@ -130,6 +130,7 @@ test('A same-origin Common UI Preview does not block the common review app updat
 test('PWA reveals recoverable startup errors without clearing the workout generation fence', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-generation'))
 test('Phase B keeps auth startup and the settings version row stable across temporary failures', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-version'))
 test('the terms and privacy pages open directly whatever the login check answers', { timeout: 60_000 }, t => runSettingsBrowser(t, 'startup-legal'))
+test('the first start fetches a dropped app file again and otherwise explains what failed', { timeout: 60_000 }, t => runSettingsBrowser(t, 'startup-asset'))
 test('PWA continues on a server restored to an older backup after the device records are discarded', { timeout: 90_000 }, t => runSettingsBrowser(t, 'restored-server'))
 test('PWA recovery entry loads the new shell and safely replaces the old controller in the same profile', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-recovery'))
 test('PWA hands a protected workout over after its other window closes', { timeout: 100_000 }, t => runSettingsBrowser(t, 'app-update-resume'))
@@ -205,6 +206,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   let guideFileMissing = false, missingGuideReads = 0
   let startupSessionFailures = 0
   let releaseReads = 0
+  let assetFailure
   let recoveryReads = 0
   let activationStarted = false
   let assetUnavailable = failedAssetUpdate
@@ -296,7 +298,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         return res.writeHead(200, { 'content-type': 'application/json', 'x-request-id': diagnosticRequestId })
           .end('{"internal":"synthetic-response-marker"}')
       }
-      if (diagnosticTest && path === api + 'diagnostics/client') {
+      if ((diagnosticTest || mode === 'startup-asset') && path === api + 'diagnostics/client') {
         diagnostics.push({ cookie: req.headers.cookie, origin: req.headers.origin,
           body: JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8')) })
         return res.writeHead(204).end()
@@ -629,6 +631,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
       missingGuideReads++
       return res.writeHead(404).end()
     }
+    if (assetFailure?.pattern.test(path) && assetFailure.times-- > 0) {
+      if (assetFailure.status) return res.writeHead(assetFailure.status).end()
+      return req.socket.destroy()
+    }
     const file = path === '/' || path === '/auth/failed' || mode === 'startup-legal' && (path === '/terms' || path === '/privacy') || updateMode && path === '/account' ? '/index.html' : path
     try {
       let bytes = await readFile(join(served, file))
@@ -749,7 +755,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   try {
     if (evidence) await mkdir(evidence, { recursive: true })
     if (localSupport) assert.ok(expectedSupportAddress, 'Set VITE_SUPPORT_EMAIL in the local build configuration')
-    served = diagnosticTest
+    served = diagnosticTest || mode === 'startup-asset'
         ? await fixtureRelease('diagnostics', { ...overloadViteConfig({ command: 'build', mode: 'production' }, currentVersion, true), configFile: false })
         : localSupport
           ? await fixtureRelease('local-support-email', { configFile: false, mode: 'ui-review', envDir: false, plugins: [react(), appShell(currentVersion, true)] })
@@ -1260,6 +1266,43 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.equal(await back(), label)
         await evaluate(`[...document.querySelectorAll('button')].find(node => (node.ariaLabel ?? node.textContent) === '${label}' && node.checkVisibility()).click()`)
         await until(() => evaluate(`location.pathname === '/' && !!document.querySelector('${destination}')?.checkVisibility()`), 'the screen behind the document')
+      })
+      return
+    }
+    if (mode === 'startup-asset') {
+      const script = /^\/assets\/index-[^/]+\.js$/, styles = /^\/assets\/index-[^/]+\.css$/
+      const failed = () => evaluate(`(() => { const node = document.querySelector('#startup-error'); return !node.hidden && node.querySelector('#startup-error-information').textContent })()`)
+      for (const [name, pattern, status] of [['script', script, undefined], ['styles', styles, 503]]) await t.test('a failed ' + name + ' file', async () => {
+        const before = documents
+        assetFailure = { pattern, times: 1, status }
+        await nav()
+        await until(() => documents === before + 2, 'one automatic reload')
+        await ready()
+        assert.equal(await failed(), false)
+        assert.equal(await evaluate(`sessionStorage.getItem('overload.startupRetry')`), null)
+        assert.equal(await evaluate(`localStorage.getItem('overload.startupFailure')`), null)
+        await until(() => diagnostics.length, 'the server is told after the app starts')
+        const { event, component, errorCode, status: answered } = diagnostics.splice(0)[0].body.events[0]
+        assert.deepEqual({ event, component, errorCode, status: answered }, { event: 'client.boot.failed', component: 'app', errorCode: 'ASSET', status: 200 })
+        assert.equal(await evaluate(`[...document.styleSheets].some(sheet => sheet.href?.includes('/assets/index-'))`), true)
+      })
+      for (const [name, status, reloads, expected] of [
+        ['a server that keeps failing', 502, 0, /HTTP 상태 · 502/], ['a file the server no longer has', 404, 1, /HTTP 상태 · 404/],
+        ['no answer', undefined, 0, /연결 · 응답 없음/],
+      ]) await t.test(name, async () => {
+        const before = documents
+        assetFailure = { pattern: script, times: Infinity, status }
+        await nav()
+        const report = await until(failed, 'the start-up error')
+        assert.equal(documents, before + 1 + reloads)
+        assert.match(report, /^앱 화면을 열지 못했어요\n오류 코드 · ASSET\n이벤트 · client\.boot\.failed\n발생 시각 · /)
+        assert.match(report, /\n파일 · index-[^/\n]+\.js(\n|$)/)
+        assert.match(report, expected)
+        await delay(1500)
+        assert.equal(documents, before + 1 + reloads, 'the error stays without reloading again')
+        assetFailure = undefined
+        await nav()
+        await ready()
       })
       return
     }

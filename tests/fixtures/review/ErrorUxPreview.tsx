@@ -178,7 +178,10 @@ function WorkoutExample({ scenario }: { scenario: WorkoutScenario }) {
 function StartupExample() {
   // Reuse the shipped HTML and styles without running its bootstrap or importing its entry script.
   const style = appDocument.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? ''
-  const content = appDocument.match(/<main id="startup-error" hidden>([\s\S]*?)<\/main>/)?.[1] ?? ''
+  const content = (appDocument.match(/<main id="startup-error" hidden>([\s\S]*?)<\/main>/)?.[1] ?? '')
+    .replace('<p id="startup-error-information">앱 화면을 열지 못했어요', `<p id="startup-error-information" style="white-space: pre-line">${[
+      '앱 화면을 열지 못했어요', '오류 코드 · ASSET', '이벤트 · client.boot.failed', '발생 시각 · 2026. 12. 30. 오후 10:02:46 (Asia/Seoul)',
+      '기능 · 앱 화면', '앱 버전 · v0.16.1', '실행 유형 · 설치 앱', '파일 · index-a1b2c3d4.js', '연결 · 응답 없음'].join('\n')}`)
   return <>
     <style>{style}</style>
     <main id="startup-error" dangerouslySetInnerHTML={{ __html: content }} />

@@ -213,9 +213,8 @@ export function diagnosticRelease(id: string) {
 
 export function clearDiagnostics() { active?.clear() }
 
-export function recordDiagnostic(event: EventName, component: Component, errorCode: string, http?: HttpEvidence, failure?: unknown): DiagnosticReference | undefined {
+export function recordDiagnostic(event: EventName, component: Component, errorCode: string, http?: HttpEvidence, failure?: unknown, timestamp = Date.now()): DiagnosticReference | undefined {
   if (!includes(events[event], errorCode)) return
-  const timestamp = Date.now()
   const details = { event, errorCode, occurredAt: new Date(timestamp).toISOString() }
   if (!active || !appVersion) return details
   try {
@@ -226,6 +225,18 @@ export function recordDiagnostic(event: EventName, component: Component, errorCo
     return { ...details, receipt }
   } catch { /* Diagnostics must never change the caller's outcome. */ }
   return details
+}
+
+/** index.html keeps a failed start because this module had not loaded yet. */
+export function reportStartupFailure(now = Date.now()) {
+  try {
+    const saved = localStorage.getItem('overload.startupFailure')
+    if (!saved) return
+    localStorage.removeItem('overload.startupFailure')
+    const { code, at, status } = JSON.parse(saved) as { code?: unknown; at?: unknown; status?: unknown }
+    if (typeof code !== 'string' || typeof at !== 'number' || at > now || now - at > ttl) return
+    recordDiagnostic('client.boot.failed', 'app', code, { component: 'app', status: statusCode(status) ? status : undefined }, undefined, at)
+  } catch { /* A damaged or unavailable record must not stop the app. */ }
 }
 
 function httpComponent(path: string): Component {
