@@ -487,7 +487,7 @@ export const categories: Category[] = [
     { title: '서버에 저장하지 못한 운동', situations: [
       at('kept', '홈 안내', 'errorFrame=kept', '저장하지 못한 운동 2건'),
       at('kept-list', '내용 확인', 'errorFrame=kept', '내용을 읽을 수 없는 기록', press('확인하기')),
-      at('kept-delete', '지우기 확인', 'errorFrame=kept', '이 운동 기록을 지울까요?', press('확인하기'), press('이 기기에서 지우기')),
+      at('kept-delete', '지우기 확인', 'errorFrame=kept', '이 기기에서 지울까요?', press('확인하기'), press('이 기기에서 지우기')),
       at('kept-failed', '지우기 실패', 'errorFrame=kept-failed', '기록을 지우지 못했어요.', press('확인하기'), press('이 기기에서 지우기'), press('지우기')),
     ] },
     { title: '서버가 이전 상태로 돌아갔을 때', situations: [
