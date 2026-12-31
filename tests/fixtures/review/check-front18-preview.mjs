@@ -1,7 +1,7 @@
 import { chooseDropdown, dropdownOptions } from '../dropdown-driver.mjs'
 import assert from 'node:assert/strict'
 import { auditMessageDialog } from './modal-audit.mjs'
-import { auditRefreshMotion } from './refresh-audit.mjs'
+import { auditRefreshMotion, shortRefresh } from './refresh-audit.mjs'
 import { scope } from './routine-samples.ts'
 
 export async function checkFront18Preview({ click, evaluate, send, waitFor, modalClosed, capture, dialogs, section, layouts }) {
@@ -50,7 +50,9 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   const beginSet = () => click('1세트 완료', 'footer button')
   const menu = () => click('검수 분류로 돌아가기')
   const refreshCases = {}
+  const answerSoon = soon => evaluate(`void (window.reviewResponseDelay = ${soon ? shortRefresh.answerAfter : undefined})`)
   const fresh = async (name, selector = 'main [data-refresh]', checkDelay = false) => {
+    await answerSoon(!checkDelay)
     const visibleRetry = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(b => b.getClientRects().length)`
     await waitFor(() => evaluate(`!!(${visibleRetry}) && !(${visibleRetry}).disabled`), name + ' ready')
     const idle = await evaluate(`(() => {
@@ -77,7 +79,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       return {size: [width, height], appearance};
     })()`)
     await waitFor(() => evaluate(`(${visibleRetry})?.disabled`), name + ' pending')
-    refreshCases[name] = await auditRefreshMotion(evaluate, selector, false, idle.size[1])
+    refreshCases[name] = await auditRefreshMotion(evaluate, selector, false, idle.size[1], checkDelay ? undefined : shortRefresh.times)
     assert.deepEqual(refreshCases[name][0].button.slice(2), idle.size, name + ' retains its existing size')
     if (checkDelay) {
       const { earlyAnimation, delay } = await evaluate('window.routineRefreshProgress')
@@ -87,6 +89,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
         name + ' retains text color, background, border and opacity throughout the request')
     }
     await waitFor(() => evaluate(`!(${visibleRetry})?.disabled`), name + ' settled')
+    await answerSoon(false)
     if (process.env.OVERLOAD_CAPTURE_COMMON_UI) console.log('Preview refresh:', name)
   }
   const input = async (selector, value) => {
@@ -493,14 +496,16 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       delete window.previousRecordRetry;
       return true;
     })()`), 'fresh record read error')
+    await answerSoon(true)
     await click('다음 새로고침 실패 예약')
     await click('다시 시도', readRetry)
-    await auditRefreshMotion(evaluate, readRetry)
+    await auditRefreshMotion(evaluate, readRetry, false, 44, shortRefresh.times)
     await toast('인터넷 연결을 확인해 주세요.', 'error')
     await click('알림 닫기')
     await click('다음 새로고침 성공 예약')
     await click('다시 시도', readRetry)
-    await auditRefreshMotion(evaluate, readRetry)
+    await auditRefreshMotion(evaluate, readRetry, false, 44, shortRefresh.times)
+    await answerSoon(false)
     await shown('상체 푸시 + 러닝')
     await toast('운동 기록을 불러왔어요.', 'success')
     assert.equal(await evaluate("document.querySelectorAll('[data-tone=success]').length"), 1)

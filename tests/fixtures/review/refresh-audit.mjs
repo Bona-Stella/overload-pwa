@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 
-export async function auditRefreshMotion(evaluate, selector, reduced = false, minimumHeight = 44) {
+// The full measurement follows two rotations. A short one is enough where the same control is only used again.
+export const shortRefresh = { answerAfter: 1200, times: [550, 850] }
+
+export async function auditRefreshMotion(evaluate, selector, reduced = false, minimumHeight = 44, times = [690, 1360, 2100, 2510]) {
   const samples = await evaluate(`(async () => {
     const button = [...document.querySelectorAll(${JSON.stringify(selector)})].find(node => node.getClientRects().length);
     const icon = button.querySelector('svg'), slot = icon.parentElement;
@@ -29,14 +32,14 @@ export async function auditRefreshMotion(evaluate, selector, reduced = false, mi
       }
       sample();
     }
-    for (const time of [690, 1360, 2100, 2510]) {
+    for (const time of ${JSON.stringify(times)}) {
       await new Promise(resolve => setTimeout(resolve, Math.max(0, started + time - performance.now())));
       sample();
     }
     return samples;
   })()`)
   const first = samples[0]
-  assert.ok(samples.at(-1).elapsed >= 2500)
+  assert.ok(samples.at(-1).elapsed >= times.at(-1) - 10)
   assert.ok(first.button[3] >= minimumHeight)
   const announcement = { '새로고침': '새로고침 중', '다시 시도': '다시 불러오는 중' }[first.label]
   assert.ok(announcement, first.label)
@@ -54,7 +57,7 @@ export async function auditRefreshMotion(evaluate, selector, reduced = false, mi
   }
   if (!reduced) {
     const moving = samples.slice(1)
-    assert.ok(new Set(moving.map(sample => sample.angle)).size >= 4, 'rendered rotation changes across frames')
+    assert.ok(new Set(moving.map(sample => sample.angle)).size >= times.length, 'rendered rotation changes across frames')
     const delta = ((moving[1].angle - moving[0].angle + 540) % 360) - 180
     assert.ok(delta > 0, 'the measured SVG moves clockwise')
   }

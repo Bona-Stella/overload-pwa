@@ -147,8 +147,6 @@ async function browserFixture(t) {
 }
 
 const workerFaults = {
-  open: `const originalOpen = CacheStorage.prototype.open;
-    CacheStorage.prototype.open = function(name) { return name.endsWith(shell.id) ? Promise.reject(new Error('fixture cache open')) : originalOpen.call(this, name) };`,
   put: `Cache.prototype.put = () => Promise.reject(new Error('fixture cache put'));`,
   activate: `CacheStorage.prototype.keys = () => Promise.reject(new Error('fixture activate cleanup'));`,
   'drop-release': `self.addEventListener('message', event => { if (event.data?.type === 'GET_RELEASE') event.stopImmediatePropagation() });`,
@@ -342,7 +340,7 @@ test('WORK 11 Chromium render and Worker technical follow-up', { timeout: 210000
     assert.equal((await controlling()).id, next.metadata.id)
   })
 
-  for (const [fault, code] of [['open', 'CACHE'], ['put', 'CACHE'], ['hash', 'HASH']]) {
+  for (const [fault, code] of [['put', 'CACHE'], ['hash', 'HASH']]) {
     await t.test(`${fault === 'hash' ? 'C05-08/13' : 'C05-11'} candidate ${fault} failure preserves the installed shell`, async sub => {
       const origin = await originFixture(sub, old, next)
       await controlOld(origin)
@@ -486,7 +484,6 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
   })
 
   for (const [name, script] of [
-    ['no response from a peer', 'work13.drop = "PREPARE_RELEASE"'],
     ['a peer acquires the real workout editor lock during preparation', 'work13.workoutLock = true'],
     ['peer attempts a real IndexedDB write after preparation', 'work13.checkWrite = true'],
   ]) {

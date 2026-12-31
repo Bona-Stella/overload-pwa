@@ -352,7 +352,8 @@ async function openPreview() {
             motions: card.getAnimations({subtree:true}).filter(animation => animation.playState === 'paused')
               .map(animation => ({ time: animation.currentTime, duration: animation.effect.getTiming().duration })), visual }
         })()`)
-        const freezeAndResume = async (name, index, hold = 5300, label = name) => {
+        // One hold outlasts the five seconds of a slide. The others only prove that their own motion freezes.
+        const freezeAndResume = async (name, index, hold = 800, label = name) => {
           await delay(100)
           await click('자동 슬라이드 멈추기')
           await waitFor(() => evaluate(`document.querySelector('[data-paused=true]') !== null`), 'paused ' + name)
@@ -415,13 +416,13 @@ async function openPreview() {
         await phase('routine', 'complete')
         await navigate('pause')
         await phase('routine', 'rotate')
-        await freezeAndResume('routine', 0)
+        await freezeAndResume('routine', 0, 5300)
         await phase('routine', 'complete')
         await settled(1)
         await waitFor(async () => (await workoutState()).reps === '9회', 'pause in workout')
         await freezeAndResume('workout', 1)
         await waitFor(async () => { const s = await workoutState(); return s.checked === 3 && s.filled === 3 }, 'pause while completion segment fills')
-        await freezeAndResume('workout', 1, 5300, 'workout-completion')
+        await freezeAndResume('workout', 1, 800, 'workout-completion')
         await phase('workout', 'complete')
         await settled(2)
         await waitFor(async () => (await growthValue()) >= 52, 'pause in growth')

@@ -990,7 +990,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.deepEqual(await evaluate(`(()=>{
       const button=document.querySelector('[aria-label="1세트 완료"]'), mark=button.firstElementChild
       const {width,height}=button.getBoundingClientRect(), circle=mark.getBoundingClientRect()
-      return [width,height,circle.width,circle.height,getComputedStyle(mark).fontSize]
+      // The browser adds a few hundred-thousandths of a pixel at some scroll positions.
+      return [...[width,height,circle.width,circle.height].map(size => Math.round(size * 100) / 100),getComputedStyle(mark).fontSize]
     })()`),[44,44,21,21,'14px'],'the shared set completion check keeps its original size')
     assert.equal(await plate(),null,'the exercise start clears the plate weight')
     const memoExpansion=()=>evaluate(`document.querySelector('[data-workout-memo-card] button').getAttribute('aria-expanded')`)

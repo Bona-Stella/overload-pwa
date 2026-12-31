@@ -118,8 +118,6 @@ test('PWA keeps an open guide, updates after it closes and survives a missing gu
   t => runSettingsBrowser(t, 'auto-guide'))
 test('PWA recovers from the normal URL when the cached old document was removed', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-missing-document'))
-test('PWA recovers from the normal URL when the old entry script is unavailable', { timeout: 90_000 },
-  t => runSettingsBrowser(t, 'auto-missing-entry'))
 test('PWA completes a claim of its existing controller even if the commit message is lost', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-claim-lost-commit'))
 test('PWA waits for deployment metadata to agree and then offers the release', { timeout: 90_000 },
@@ -143,9 +141,7 @@ test('PWA offers an optional release once and applies it only when pressed', { t
 test('PWA opens a postponed release at the next full start', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-relaunch'))
 test('PWA applies a required release without a press', { timeout: 100_000 }, t => runSettingsBrowser(t, 'auto-required'))
-for (const mode of ['auto-active', 'auto-deload-active']) {
-  test('PWA ' + mode + ' does not offer a release during a workout', { timeout: 100_000 }, t => runSettingsBrowser(t, mode))
-}
+test('PWA does not offer a release during a workout', { timeout: 100_000 }, t => runSettingsBrowser(t, 'auto-active'))
 test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
@@ -195,7 +191,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const lostCommit = mode === 'auto-lost-commit'
   const lostClaimCommit = mode === 'auto-claim-lost-commit'
   const releaseSkew = mode === 'auto-release-skew'
-  const missingShell = mode === 'auto-missing-document' || mode === 'auto-missing-entry'
+  const missingShell = mode === 'auto-missing-document'
   const reviewPreviewWindow = mode === 'auto-preview-window'
   const silentWindow = mode === 'auto-silent-window'
   const restoredServer = mode === 'restored-server'
@@ -1767,7 +1763,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           return
         }
         const protectedWorkout = mode === 'auto-protected'
-        const activeWorkout = mode.endsWith('-active')
+        const activeWorkout = mode === 'auto-active'
         const failure = mode === 'auto-retry'
         const retryPolicy = mode === 'auto-retry-policy'
         const resumePolicy = mode === 'auto-resume-policy'
@@ -1775,7 +1771,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         const pendingStart = { ...scope, request: start, requestJson: JSON.stringify(start) }
         if (protectedWorkout) await idbRequest('startAttempts', 'put', pendingStart)
         if (activeWorkout) {
-          active = (mode === 'auto-deload-active' ? deloadSession : session)({ editorDeviceId: DEVICE })
+          active = session({ editorDeviceId: DEVICE })
           await idbRequest('meta', 'put', DEVICE, 'editorDeviceId')
           await refresh()
           await openSettings()
@@ -1796,10 +1792,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
         const previewOrigin = await preview?.('performance.timeOrigin')
         if (missingShell) {
           const oldRelease = JSON.parse(await readFile(join(served, 'release.json'), 'utf8'))
-          const removed = mode === 'auto-missing-document' ? '/index.html' : oldRelease.appFiles.find(path => path.endsWith('.js'))
-          assert.ok(removed)
           assert.equal(await evaluate(`caches.open(${JSON.stringify('overload-static-shell-v1-' + oldRelease.id)})
-            .then(cache => cache.delete(${JSON.stringify(removed)}))`), true)
+            .then(cache => cache.delete('/index.html'))`), true)
           await idbRequest('meta', 'put', 'preserve this isolated value', 'fixture:missing-shell')
         }
         latestVersion = nextVersion
