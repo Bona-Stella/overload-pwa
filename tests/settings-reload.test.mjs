@@ -21,6 +21,7 @@ import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout
 import { acceptFinish, intendFinish, sealFinish, sealSnapshot } from '../src/features/workout-local/sync-state.ts'
 import { localKey } from '../src/features/workout-local/types.ts'
 import { supportAddressLink, supportRecipient } from '../src/features/support/support-email.ts'
+import { releaseHistory } from '../src/pwa/release-notes.ts'
 import { appRecoveryPath } from '../src/pwa/version-policy.ts'
 
 const marker = 'overload:settings-reload'
@@ -1206,8 +1207,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await evaluate('history.back()')
         await until(() => evaluate("document.activeElement.querySelector('strong')?.textContent === '오픈소스 라이선스'"), 'support focus restored')
         await openDocument('업데이트 내역')
-        assert.match(await evaluate(`document.querySelector('dialog[open]').textContent`), /v0\.9\.3\s*2026\.12\.14[\s\S]*v0\.9\.2\s*2026\.12\.13[\s\S]*버그 수정/)
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('dialog[open] section, dialog[open] details')].map(node => node.querySelector('h3, summary').textContent)`),
+          releaseHistory.map((release, index) => 'v' + release.version + (index ? '' : '최신') + release.date.replaceAll('-', '.')))
         assert.equal(await evaluate(`document.querySelectorAll('dialog[open] section > dl').length === 1 && !document.querySelector('dialog[open] details[open]')`), true, 'only the newest version starts open')
+        await capture('release-history')
         await closeDocument('업데이트 내역')
       }
       await evaluate(`document.querySelector(${JSON.stringify(support + ' button[aria-label="설정으로"]')}).click()`)

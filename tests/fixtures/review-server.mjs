@@ -28,9 +28,12 @@ export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
   }
 }
 
+/** Previews get their version from package.json, as the product build does in scripts/pwa-build.ts. */
+const readAppVersion = async () => JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version
+
 export async function buildReviewHtml(outDir, pages) {
   const root = resolve('scripts/review')
-  const previewVersion = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version
+  const previewVersion = await readAppVersion()
   return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react(), reviewPreferences, {
     name: 'overload-preview-version', transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'overload-preview-release', content: `v${previewVersion}` }, injectTo: 'head' }],
   }],
@@ -49,8 +52,9 @@ const types = {
 }
 
 export async function createReviewFixtureServer(entry, { plugins = [], extraHtml = [] } = {}) {
-  const compile = () => build({
+  const compile = async () => build({
     configFile: false, envDir: false, publicDir: false, logLevel: 'error',
+    define: { __OVERLOAD_APP_VERSION__: JSON.stringify(await readAppVersion()) },
     plugins: [react(), reviewPreferences, reviewFixtureEntry(entry), ...plugins],
     build: {
       write: false, minify: false, cssMinify: false,

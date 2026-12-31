@@ -33,6 +33,7 @@ registerHooks({
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 globalThis.__OVERLOAD_APP_VERSION__ = version
 const { SettingsMain } = await import('../src/features/settings/SettingsMain.tsx')
+const { ReleaseHistory } = await import('../src/features/settings/SupportSettings.tsx')
 const noop = () => {}
 const html = (Component, props) => renderToStaticMarkup(React.createElement(Component, props))
 
@@ -54,6 +55,18 @@ test('settings main starts with the account summary and keeps unsupported action
   assert.doesNotMatch(markup, /최신 버전 미확인|\(최신\)/)
   assert.doesNotMatch(markup, /오프라인 준비/)
   assert.doesNotMatch(markup, /합성 데이터|검토용 예시|r\*\*\*@example/)
+})
+
+test('the update history stays readable without entries and marks only the running latest version', () => {
+  const release = (version, title) => ({ version, date: '2027-01-02', notes: [{ title, items: [title + ' 내용'] }] })
+  const one = [release('0.17.0', '첫 배포')], two = [release('0.17.1', '수정'), ...one]
+  assert.match(html(ReleaseHistory, { releases: [], latestVersion: '0.17.0' }), /아직 업데이트 내역이 없어요/)
+  assert.match(html(ReleaseHistory, { releases: one, latestVersion: '0.17.0' }), /^<section><h3.*v0\.17\.0.*최신.*2027\.01\.02.*첫 배포 내용.*<\/section>$/s)
+  // The app does not call its own entry the latest while a newer version waits, or when its version has no entry.
+  for (const latestVersion of [undefined, '0.17.1']) assert.doesNotMatch(html(ReleaseHistory, { releases: one, latestVersion }), /최신/)
+  const markup = html(ReleaseHistory, { releases: two, latestVersion: '0.17.1' })
+  assert.equal(markup.split('최신').length, 2)
+  assert.match(markup, /<section>.*최신.*수정 내용.*<\/section><details>.*v0\.17\.0.*첫 배포 내용.*<\/details>/s)
 })
 
 test('settings account summary renders provided identity data and an uppercase email initial', () => {
