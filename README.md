@@ -346,6 +346,14 @@ GitHub Actions가 검사와 빌드를 마친 뒤 Caddy에 정적 파일을 담�
 
 ---
 
+## ©️ 저작권
+
+© 2026 Bona Stella. All rights reserved.
+
+저장소를 공개했지만 코드의 복제, 수정, 배포를 허락하는 것은 아닙니다. 포함된 오픈소스에는 각자의 라이선스가 적용됩니다.
+
+---
+
 <div align="center">
   <strong>Overload — Track your lifts. Own your progress. 💪</strong>
 </div>
