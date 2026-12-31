@@ -64,6 +64,7 @@ const cancelIssues: Record<Exclude<CancelResult, 'cancelled'>, string> = {
   failed: '취소 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
 }
 const FINAL_SET_REVIEW_WINDOW_MS = 750
+const readOnlyReason = '지금은 보기만 할 수 있어요.'
 export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, equipmentApi, onInvalidEquipment, visible = true, timingVisible = visible, currentCardioReference, onHome = () => {}, onSettings, openingSettings, backLabel, statusMessage, pausedReason, notices, progressAssessment, progressAssessmentPending = false, readRecovery, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, accountIssue, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
   settings?: WorkoutSettingsResponse; state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
   timingVisible?: boolean
@@ -81,11 +82,6 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
 }) {
   const [now, setNow] = useState(Date.now), [modal, setModal] = useState<Modal | null>(null), [editing, setEditing] = useState(false)
   const demo = usePublicDemo()
-  const [openPickers, setOpenPickers] = useState(0)
-  const entryPause = useMemo(() => ({ reason: pausedReason ?? null, hold: () => {
-    setOpenPickers(count => count + 1)
-    return () => setOpenPickers(count => count - 1)
-  } }), [pausedReason])
   const [saveDetailsOpen, setSaveDetailsOpen] = useState(false)
   const [openedError, setOpenedError] = useState<ErrorDetailsData>()
   const syncCoolingDown = useRetryDelay(state.syncRetryAt)
@@ -111,6 +107,13 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const [finishRetryIssue, setFinishRetryIssue] = useState<string>()
   const [finishAssessment, setFinishAssessment] = useState<ProgressAssessment>()
   const finishInFlight = finishing || preparingSummary || confirmingFinish || retryingFinish
+  // An open dialog explains why its entry cannot be applied. It still closes.
+  const entryReason = pausedReason ?? (!state.writable && !state.workout?.finish && !finishInFlight && !cancelling ? readOnlyReason : null)
+  const [openPickers, setOpenPickers] = useState(0)
+  const entryPause = useMemo(() => ({ reason: entryReason, hold: () => {
+    setOpenPickers(count => count + 1)
+    return () => setOpenPickers(count => count - 1)
+  } }), [entryReason])
   const [completion, setCompletion] = useState<{ exerciseId: string; ordinal?: number; saving: boolean } | null>(null)
   const [footerRepeatGuard] = useState(createRepeatPointerGuard)
   const [guardedSet, setGuardedSet] = useState<string | null>(null)
@@ -503,14 +506,19 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const referenceKg=advice?.comparisonContext?.approvedWeightKg??prior?.kg
   const recommendation=weight&&!changedCombination&&direction&&!hiddenRecommendations.has(workout.sessionId+':'+id)?<WeightRecommendation provisional={!prior} source={advice?.advice==='INCREASE'||advice?.advice==='DECREASE'?'current':'benchmark'} direction={direction} kg={referenceKg} loadType={weight.loadType} loadSemantics={weight.loadSemantics} onDismiss={()=>setHiddenRecommendations(ids=>new Set(ids).add(workout.sessionId+':'+id))}/>:null
 
+  // The header of the weight screen moves between exercises. A locked screen has no other way back.
+  const weightExit = !!weight && !warmup
   let actions: ReactNode
   if (keepFinalActions) actions = finalActions
   else if (finishRecovery) actions = finishAction
-  else if (pausedReason) actions = weight && !warmup && <Button onClick={onHome}>{(backLabel ?? '홈') + '으로 돌아가기'}</Button>
+  else if (pausedReason) actions = weightExit && <Button onClick={onHome}>{(backLabel ?? '홈') + '으로 돌아가기'}</Button>
   else if (blocked && !finishInFlight) {
     const recheck = localOnly ? onReconnect : onReopenLocal ?? onRecheckSession
-    actions = recheck && <Button loading={reopeningLocal} onClick={recheck}>{localOnly ? '로그인 상태 확인'
-      : waitingForEditor ? '편집 권한 다시 확인' : '서버 저장 상태 다시 확인'}</Button>
+    actions = (weightExit || recheck) && <div className={styles.actions}>
+      {weightExit && <Button onClick={onHome}>{(backLabel ?? '홈') + '으로'}</Button>}
+      {recheck && <Button className={styles.mainAction} loading={reopeningLocal} onClick={recheck}>{localOnly ? '로그인 상태 확인'
+        : waitingForEditor ? '편집 권한 다시 확인' : '서버 저장 상태 다시 확인'}</Button>}
+    </div>
   }
   else if (warmup) actions = <Button variant="primary" data-click-action="warmup" onClick={() => {
     void unlock()
@@ -565,7 +573,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const timer = allDone ? undefined : showingRest ? remaining * 1000 : performingWeight ? clocks.currentWeightMs
     : moving ? clocks.phaseMs : preparedFrom ? Math.max(0, now - Date.parse(preparedFrom))
     : activity && activity.phase !== 'skipped' ? activity.activeMs : undefined
-  const issue = pausedReason ? <StatusNotice>{pausedReason}</StatusNotice> : modal && modal === modalFailure?.target ? <StatusNotice error>{modalFailure.message}</StatusNotice> : null
+  const issue = entryReason ? <StatusNotice>{entryReason}</StatusNotice> : modal && modal === modalFailure?.target ? <StatusNotice error>{modalFailure.message}</StatusNotice> : null
   const dataStatus = workoutSaveStatus(state, finishInFlight)
   const draftRecovery = draftSaveFailed(state)
   const localIssue = (state.unsavedDrafts ? navigationIssue : undefined) ?? recheckIssue ?? state.issue
@@ -703,7 +711,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         {state.lastSyncFailure && <ErrorDetailsLine details={state.lastSyncFailure} title="최근 재시도 오류" onOpen={setOpenedError} />}
         <FootNote>{draftRecovery ? draftSaveFailure.next : hasApprovalForm ? '완료한 세트와 이전 기록은 그대로예요.' : '미완료 입력은 이 기기에만 남아요.'}</FootNote>
       </section>}>
-      <fieldset inert={finishInFlight} disabled={blocked && !finishInFlight && !(pausedReason && openPickers)} className={styles.controls}>
+      <fieldset inert={finishInFlight} disabled={blocked && !finishInFlight && !(entryReason && openPickers)} className={styles.controls}>
         {warmup ? <Warmup next={weight ? { name: weight.name, target: `${weight.working || '중량 미지정'}kg · ${weight.min}–${weight.max}회 × ${weight.plannedCount ?? weight.sets.length}세트`,
           equipment: equipmentLabel(weight, manufacturers) } : { name: activity!.plan.name, target: '목표 ' + formatDuration(activity!.plan.targetSeconds * 1000) }} /> : renderExercise(index)}
         {warmup && <WorkoutExit {...exit} />}

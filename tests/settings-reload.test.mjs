@@ -16,7 +16,7 @@ import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewF
 import { checkCompletedEligibility } from './fixtures/review/check-completed-eligibility.mjs'
 import { checkManufacturerSettings, manufacturerFixture } from './fixtures/review/check-manufacturer-settings.mjs'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
-import { applyLocalChange, completeSet, createLocalWorkout, editDraft } from '../src/features/workout-local/model.ts'
+import { addCardio, applyLocalChange, completeSet, completeWarmup, createLocalWorkout, editDraft, reviewCardio, startExercise, timerAction } from '../src/features/workout-local/model.ts'
 import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout-local/validation.ts'
 import { acceptFinish, intendFinish, sealFinish, sealSnapshot } from '../src/features/workout-local/sync-state.ts'
 import { localKey } from '../src/features/workout-local/types.ts'
@@ -94,6 +94,8 @@ test('WORK 15 mandatory update confirms an existing START without submitting it 
 test('WORK 15 mandatory update coordinates two idle windows from one application click', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-idle-windows'))
 test('WORK C-R1 partial multi-window update reports counts only in developer logs', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-partial-windows'))
 test('a second workout window explains its read-only state and regains editing after the owner closes', { timeout: 90_000 }, t => runSettingsBrowser(t, 'editor-window-recovery'))
+test('a number picker closes without a change after another device takes the workout', { timeout: 90_000 }, t => runSettingsBrowser(t, 'editor-lost'))
+test('an open number picker leaves with a workout that moved to another device', { timeout: 90_000 }, t => runSettingsBrowser(t, 'editor-lost-read'))
 test('a running workout opens Settings and returns to the same place', { timeout: 90_000 }, t => runSettingsBrowser(t, 'workout-settings'))
 test('WORK 15 mandatory update asks once before discarding an unrecoverable local workout', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-discard'))
 test('WORK 11 collects a startup DTO failure and uncaught browser errors without credentials or source text',
@@ -175,6 +177,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE
         : mode === 'analysis-time-zone' ? process.env.OVERLOAD_TIME_ZONE_EVIDENCE
           : mode === 'demo-trial' ? process.env.OVERLOAD_DEMO_EVIDENCE
+          : mode.startsWith('editor-lost') || mode === 'support' ? process.env.OVERLOAD_SCREEN_EVIDENCE
             : makerReview ? process.env.OVERLOAD_MANUFACTURER_EVIDENCE : undefined
   const recoveryUpdate = mode === 'app-update-recovery'
   const resumeUpdate = mode === 'app-update-resume'
@@ -198,6 +201,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
   const editorWindowRecovery = mode === 'editor-window-recovery'
   const workoutSettings = mode === 'workout-settings'
+  const editorLost = mode.startsWith('editor-lost')
+  // What the server answers once another device has taken the workout: nothing, an unreadable workout or its new state.
+  let takenBy = null
+  const workoutSaves = []
   const updateMode = optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate || resumeUpdate || automaticUpdate || editorWindowRecovery || workoutSettings
   let nextDirectory
   const { version: currentVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
@@ -542,6 +549,15 @@ async function runSettingsBrowser(t, mode = 'reload') {
         return res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({
           routineIds: [routineFiles.copyId], memoStatus: 'SKIPPED_UNVERIFIED', restoredMemoCount: 0, preservedMemoCount: 0,
         }))
+      }
+      if (editorLost && path === api + 'workout-sessions/' + session().id + '/snapshot') {
+        workoutSaves.push(JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8')))
+        if (takenBy === 'offline') return res.destroy()
+        if (typeof takenBy === 'object') active = takenBy
+        return res.writeHead(409, { 'content-type': 'application/json' }).end('{"code":"EDITOR_OWNERSHIP_LOST"}')
+      }
+      if (editorLost && workoutSaves.length && takenBy === 'unreadable' && path === api + 'workout-sessions/' + session().id) {
+        return res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"TEMPORARILY_UNAVAILABLE"}')
       }
       const now = Date.now()
       if ((workoutUpdate || discardUpdate || resumeUpdate) && (req.method === 'PUT' && path === api + 'workout-sessions/' + session().id + '/snapshot'
@@ -2931,20 +2947,188 @@ async function runSettingsBrowser(t, mode = 'reload') {
       return
     }
 
+    const sees = text => until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`), text)
+    const has = text => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`)
+    const find = (label, within) => `[...document.querySelectorAll(${JSON.stringify(within)})].flatMap(root => [...root.querySelectorAll('button')])
+      .find(node => node.checkVisibility() && (node.getAttribute('aria-label') === ${JSON.stringify(label)} || node.textContent.trim().startsWith(${JSON.stringify(label)})))`
+    const click = (label, within = 'main') => until(() => evaluate(`(() => {
+      const node = ${find(label, within)}
+      if (!node || node.disabled || node.closest('[inert]')) return false
+      node.click(); return true
+    })()`), label)
+    const disabled = (label, within = 'main') => evaluate(`(${find(label, within)})?.disabled`)
+    const dialog = 'dialog[open]'
+    const noDialog = () => until(() => evaluate(`!document.querySelector('dialog[open]')`), 'the dialog closes')
+
+    if (editorLost) {
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      const savePath = api + 'workout-sessions/' + session().id + '/snapshot'
+      const frame = '[data-workout-frame]', reps = '2세트 이번 반복 횟수', reason = '지금은 보기만 할 수 있어요.'
+      const top = `[...document.querySelectorAll('dialog[open]')].at(-1)`
+      const inWorkout = () => evaluate(`!!document.querySelector('${frame}')?.checkVisibility()`)
+      const dialogs = () => evaluate(`document.querySelectorAll('dialog[open]').length`)
+      const shown = label => evaluate(`document.querySelector('${frame} [role="group"][aria-label=${JSON.stringify(label)}] [data-wheel-value]')?.textContent`)
+      const press = async (key, windowsVirtualKeyCode) => {
+        for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode })
+      }
+      let epoch = 0
+      // The first save of the opened workout waits, so a picker can be open when its answer arrives.
+      const openWorkout = async cardio => {
+        takenBy = null
+        workoutSaves.length = 0
+        epoch++
+        active = session({ editorDeviceId: DEVICE, version: String(epoch), writerEpoch: String(epoch) })
+        const workout = applyLocalChange(createLocalWorkout(active, bootstrap.settings), w => {
+          const id = w.currentExerciseId, at = Date.parse(active.startedAt) + 1000
+          completeWarmup(w, at)
+          startExercise(w, id, at)
+          editDraft(w, id, 1, { weight: '20', reps: '8' })
+          completeSet(w, id, 1, at + 1000)
+          if (!cardio) return
+          addCardio(w, { kind: 'TREADMILL', name: '실내 러닝', targetSeconds: 600, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null })
+          timerAction(w, w.currentExerciseId, 'start', at + 2000)
+          reviewCardio(w, w.currentExerciseId, at + 122_000)
+        })
+        for (const store of ['localWorkouts', 'sessionCopies']) await idbRequest(store, 'clear')
+        await idbRequest('meta', 'put', DEVICE, 'editorDeviceId')
+        await idbRequest('localWorkouts', 'put', workout)
+        const release = hold('PUT ' + savePath), before = (await snapshot()).origin
+        await nav()
+        await afterNavigation(before)
+        await ready()
+        // A document that left from a workout opens it again by itself.
+        await until(async () => await inWorkout() || await evaluate(`(${find('운동 이어가기', 'main')})?.click()`), 'the workout opens')
+        await until(() => requests.some(request => request.path === savePath && request.document === documents), 'its save is on the way')
+        return release
+      }
+      const openReps = async () => {
+        await click(reps, frame)
+        await until(dialogs, 'the picker opens')
+      }
+      await nav()
+      await ready()
+
+      if (mode === 'editor-lost-read') {
+        const home = () => until(async () => !await inWorkout() && await evaluate(`document.querySelector('nav [data-tab="home"]')?.getAttribute('aria-current') === 'page'`), 'the app returns to Home')
+        const elsewhere = { editorDeviceId: OTHER, version: '90', writerEpoch: '90' }
+        const closedAt = new Date().toISOString()
+        for (const [name, change] of Object.entries({ moved: {}, closed: { status: 'AUTO_CLOSED', closedAt, endedAt: closedAt } })) {
+          const release = await openWorkout()
+          await openReps()
+          takenBy = { ...active, ...elsewhere, ...change }
+          release()
+          await home()
+          assert.equal(await dialogs(), 0, name + ': the picker leaves with its workout')
+          assert.equal(workoutSaves.length, 1, name)
+          await capture('read-' + name)
+        }
+        const release = await openWorkout()
+        await openReps()
+        takenBy = 'offline'
+        await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+        release()
+        await until(() => evaluate(`['waiting', 'recovering'].includes(document.querySelector('[data-workout-save-status]').dataset.workoutSaveStatus)`), 'the save waits for the connection')
+        assert.equal(await disabled('확인', dialog), false, 'a workout without a connection still takes entries')
+        await capture('offline-open')
+        await click('직접 입력', dialog)
+        await evaluate(`${top}.querySelector('input').select()`)
+        await send('Input.insertText', { text: '11' })
+        await press('Enter', 13)
+        await noDialog()
+        assert.equal(await shown(reps), '11회')
+        await openReps()
+        active = takenBy = { ...active, ...elsewhere }
+        // Chromium itself repeats a request whose connection was dropped.
+        const sent = workoutSaves.length
+        await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+        await home()
+        assert.equal(await dialogs(), 0, 'the connection shows the other device')
+        assert.equal(workoutSaves.length, sent, 'nothing is sent over the other device')
+        await capture('offline-returned')
+        return
+      }
+
+      const direct = async () => {
+        await openReps()
+        await click('직접 입력', dialog)
+        await evaluate(`${top}.querySelector('input').select()`)
+        await send('Input.insertText', { text: '12' })
+      }
+      const closes = {
+        '닫기': () => evaluate(`${top}.querySelector('[data-dialog-close]').click()`),
+        '취소': () => evaluate(`[...${top}.querySelectorAll('button')].find(node => node.textContent.trim() === '취소').click()`),
+        '바깥': async () => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: 196, y: 12, button: 'left', clickCount: 1 }) },
+        Esc: async () => {
+          // Without a user gesture on the page, Chromium closes a dialog by itself and never asks the app.
+          await send('Runtime.evaluate', { expression: '0', userGesture: true })
+          await press('Escape', 27)
+        },
+        '뒤로': () => evaluate('history.back()'),
+      }
+      const cases = [
+        ['reps', openReps, '닫기'], ['reps', openReps, '바깥'], ['reps', openReps, 'Esc'], ['reps', openReps, '뒤로'],
+        ['direct', direct, '취소'], ['direct', direct, '닫기'],
+        ['weight', async () => {
+          await click('중량 변경', frame)
+          await click('변경 중량', dialog)
+          await until(async () => await dialogs() === 2, 'the weight picker opens')
+        }, '닫기'],
+        ['time', async () => {
+          await click('실제 활동 시간 수정', frame)
+          await click('실제 활동 분', frame)
+        }, '닫기'],
+        ['distance', () => click('실제 거리 수정', frame), '닫기'],
+      ]
+      const outcomes = {}, expected = {}
+      for (const [name, open, way] of cases) {
+        const cardio = name === 'time' || name === 'distance', key = name + ' · ' + way
+        const release = await openWorkout(cardio)
+        await open()
+        await until(dialogs, key)
+        const values = () => evaluate(`[...document.querySelectorAll('${frame} [data-wheel-value], ${frame} [data-numeric-value]')].map(node => node.textContent).join('|')`)
+        const before = await values(), count = await dialogs()
+        takenBy = 'unreadable'
+        release()
+        await until(() => evaluate(`document.querySelector('[data-workout-save-status]').dataset.workoutSaveStatus === 'failed'`), 'the workout becomes read-only')
+        await delay(100)
+        await capture(key.replace(' · ', '-') + '-open')
+        const outcome = outcomes[key] = { confirm: await evaluate(`[...${top}.querySelectorAll('button')].find(node => node.textContent.trim() === '확인').matches(':disabled')`) ? 'blocked' : 'usable',
+          explained: await evaluate(`${top}.innerText.includes(${JSON.stringify(reason)})`) }
+        if (name === 'direct') {
+          await evaluate(`${top}.querySelector('input').focus()`)
+          await press('Enter', 13)
+        }
+        // Nothing behind the picker can be reached, and a step pressed by a script is refused.
+        outcome.behind = await evaluate(`(() => {
+          const steps = [...document.querySelectorAll('${frame} fieldset button')].filter(node => !node.closest('dialog') && node.checkVisibility())
+          const reached = steps.filter(node => { const box = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) })
+          steps.filter(node => / (증가|감소)$/.test(node.ariaLabel ?? '')).forEach(node => node.click())
+          return steps.length > 3 && !reached.length ? 'unreachable' : reached.map(node => node.ariaLabel ?? node.textContent).join()
+        })()`)
+        await delay(100)
+        outcome.kept = await dialogs() === count && await values() === before
+        await closes[way]()
+        await delay(200)
+        outcome.closed = await dialogs() < count
+        await capture(key.replace(' · ', '-') + '-after')
+        if (outcome.closed && count > 1) {
+          outcome.confirm += ', ' + (await disabled('확인', dialog) ? 'blocked' : 'usable')
+          await closes['취소']()
+          await noDialog()
+        }
+        outcome.locked = await evaluate(`document.querySelector('${frame} fieldset').disabled`) && await values() === before
+        outcome.leaves = outcome.closed && await evaluate(`(() => { const node = ${find('홈', frame)}; if (!node || node.disabled) return false; node.click(); return true })()`)
+          && await until(async () => !await inWorkout(), 'leaving the workout')
+        outcome.saves = workoutSaves.length
+        expected[key] = { confirm: name === 'weight' ? 'blocked, blocked' : 'blocked', explained: true, behind: 'unreachable', kept: true, closed: true, locked: true, leaves: true, saves: 1 }
+      }
+      if (evidence) await writeFile(join(evidence, 'outcomes.json'), JSON.stringify(outcomes, null, 2))
+      assert.deepEqual(outcomes, expected)
+      return
+    }
+
     if (demoTrial) {
       await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
-      const sees = text => until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`), text)
-      const has = text => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`)
-      const find = (label, within) => `[...document.querySelectorAll(${JSON.stringify(within)})].flatMap(root => [...root.querySelectorAll('button')])
-        .find(node => node.checkVisibility() && (node.getAttribute('aria-label') === ${JSON.stringify(label)} || node.textContent.trim().startsWith(${JSON.stringify(label)})))`
-      const click = (label, within = 'main') => until(() => evaluate(`(() => {
-        const node = ${find(label, within)}
-        if (!node || node.disabled || node.closest('[inert]')) return false
-        node.click(); return true
-      })()`), label)
-      const disabled = (label, within = 'main') => evaluate(`(${find(label, within)})?.disabled`)
-      const dialog = 'dialog[open]'
-      const noDialog = () => until(() => evaluate(`!document.querySelector('dialog[open]')`), 'the dialog closes')
       const tab = name => click(name, 'nav')
       const inWorkout = () => until(() => evaluate(`!!document.querySelector('[data-workout-frame]')?.checkVisibility() && !document.querySelector('nav[aria-label="기본 탐색"]')`), 'the trial fills the screen')
       const startTrial = async () => {
