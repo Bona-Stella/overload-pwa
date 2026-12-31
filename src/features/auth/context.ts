@@ -8,6 +8,6 @@ export function useAccountTier() {
 }
 export function useAuth() {
   const value = useContext(AuthContext)
-  if (!value) throw new Error('AuthProvider가 필요합니다.')
+  if (!value) throw new Error('AuthProvider가 필요해요.')
   return value
 }

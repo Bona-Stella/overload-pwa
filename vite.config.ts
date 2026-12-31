@@ -31,7 +31,7 @@ function reviewAccess(lanIp: string | undefined, hasBackend: boolean): Plugin {
         const address = req.socket.remoteAddress?.replace(/^::ffff:/, '')
         if (!address || !addresses.check(address, 'ipv4')) { res.writeHead(403).end(); return }
         const path = new URL(req.url ?? '/', 'http://localhost').pathname
-        if (/^\/(tests|__review|routine-preview|rest-audio-preview|common-ui-preview|auth-preview|ui-foundation|demo)(\/|$)/.test(path)) {
+        if (/^\/(tests|__review|routine-preview|rest-audio-preview|common-ui-preview|auth-preview|demo)(\/|$)/.test(path)) {
           res.writeHead(404).end(); return
         }
         if (!hasBackend && /^\/(api|oauth2)(\/|$)/.test(path)) {
@@ -73,7 +73,6 @@ export function overloadViteConfig({ command, mode, isPreview }: ConfigEnv, vers
   const proxy = target ? {
     '/api': options,
     '/oauth2/authorization/google': options,
-    '/oauth2/contact/google': options,
     '/oauth2/link/google': options,
   } : undefined
   return {

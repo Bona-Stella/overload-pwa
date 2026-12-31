@@ -12,6 +12,8 @@ import { uuid } from '../workout-online/validation.ts'
 import { workoutWithdrawalEvent } from '../workout-online/workout-generation.ts'
 import { accountCleanupChanged, accountWithdrawalConfirmed, retryAccountWorkoutCleanup } from '../workout-online/account-workout-cleanup.ts'
 
+const DEMO_RECHECK_MS = 15_000
+
 export function AuthProvider({ children, flow = 'none' }: { children: ReactNode; flow?: ReturnFlow }) {
   const [controller] = useState(() => new AuthController(undefined, undefined, undefined, changeScreenPath, offlineAccess))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
@@ -19,7 +21,7 @@ export function AuthProvider({ children, flow = 'none' }: { children: ReactNode;
   const observed = useRef<{ userId: string; environment: ExecutionEnvironment } | null>(null)
   useEffect(() => {
     void controller.start(flow)
-    if (flow !== 'none' && flow !== 'account') changeScreenPath(flow.startsWith('contact-') || flow.startsWith('link-') ? '/account' : '/', true)
+    if (flow !== 'none' && flow !== 'account') changeScreenPath(flow.startsWith('link-') ? '/account' : '/', true)
     const restore = (event: PageTransitionEvent) => { if (event.persisted) controller.resume(returnFlow(window.location.pathname)) }
     const stop = observeNavigation(() => {
       const route = returnFlow(window.location.pathname)
@@ -30,6 +32,31 @@ export function AuthProvider({ children, flow = 'none' }: { children: ReactNode;
     window.addEventListener('pageshow', restore)
     return () => { window.removeEventListener('pageshow', restore); stop() }
   }, [controller, flow])
+  const demoDevice = state.status === 'authenticated' ? state.publicDemoDeviceId : undefined
+  useEffect(() => {
+    if (!demoDevice) return
+    const check = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void controller.checkDemo()
+    }
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('online', check)
+    return () => {
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('online', check)
+    }
+  }, [controller, demoDevice])
+  useEffect(() => {
+    if (!demoDevice || !state.demoDeadline) return
+    let timer: ReturnType<typeof setTimeout>
+    let stopped = false
+    // A failed read leaves the login as it was, so the limit is checked again until the server answers.
+    const check = async () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) await controller.checkDemo()
+      if (!stopped) timer = setTimeout(check, DEMO_RECHECK_MS)
+    }
+    timer = setTimeout(check, Math.max(1000, state.demoDeadline - Date.now()))
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [controller, demoDevice, state.demoDeadline])
   useEffect(() => {
     if (!environmentOwner) { observed.current = null; return }
     const abort = new AbortController()

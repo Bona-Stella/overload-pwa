@@ -1,5 +1,5 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import type { LoadSemantics } from '../workout-online/types.ts'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigationGuard } from '../../app/navigation.ts'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
@@ -24,10 +24,10 @@ export function ReviewWeightChange({ previous, next, loadSemantics, confirmed = 
   const directionLabel = (assisted ? (direction === 'increase' ? '보조 중량 증가' : '보조 중량 감소') : direction === 'increase' ? '증량' : '감량') + (confirmed ? '' : ' 검토')
   return <span className={`${styles.reviewChange} approval-values`}>
     <span>{assisted && '보조 중량 '}{previous}kg</span>
-    {next !== undefined && <>{' '}<span>{iconGlyphs.forward}</span>{' '}
+    {next !== undefined && <>{' '}<span>→</span>{' '}
       <span className={styles.reviewResult} data-approval-direction={tone}>
         <strong>{next}kg</strong>
-        {direction !== 'same' && <>{' '}<b role="img" aria-label={directionLabel}>{direction === 'increase' ? iconGlyphs.up : iconGlyphs.down}</b></>}
+        {direction !== 'same' && <>{' '}<b role="img" aria-label={directionLabel}>{direction === 'increase' ? <Glyph name="up" /> : <Glyph name="down" />}</b></>}
       </span>
     </>}
   </span>
@@ -59,7 +59,7 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
   const nextWeight = (weight: WeightSummary) => drafts[weight.id] ?? defaultWeight(weight)!
   const hasDraft = !!onApprove && !readOnly && !preview && pendingReviews.some(w => drafts[w.id] !== undefined && drafts[w.id] !== defaultWeight(w))
   const [confirm, confirmation] = useConfirmation()
-  useNavigationGuard(() => !hasDraft || confirm({ title: '승인 중량 초안을 버릴까요?',
+  useNavigationGuard(() => !hasDraft || confirm({ title: '고친 승인 중량을 버릴까요?',
     description: <p>루틴에 이미 저장한 승인 중량은 유지돼요.</p>,
     confirmLabel: '버리기', destructive: true, duringTraversal: true,
   }))
@@ -80,8 +80,8 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
         {approvalLabel}
       </Button>}
     </div>
-    {readOnly&&<p className="muted small">운동 종료 당시 저장된 평가와 승인 기록입니다.</p>}
-    {!readOnly&&!preview&&!onApprove && <p className="muted small" role="status">선택·무게 수정은 승인 초안입니다. 현재는 검토만 가능하며 공식 승인 중량은 저장되지 않습니다.</p>}{!readOnly&&preview&&!onApprove&&<p className="muted small">합성 승인 시연 · 서버에는 저장하지 않습니다. 실제 계정 승인과 별개입니다.</p>}
+    {readOnly&&<p className="muted small">운동 종료 당시 저장된 평가와 승인 기록이에요.</p>}
+    {!readOnly&&!preview&&!onApprove && <p className="muted small" role="status">지금은 살펴보기만 할 수 있어요. 선택하거나 고친 중량은 저장되지 않아요.</p>}{!readOnly&&preview&&!onApprove&&<p className="muted small">합성 승인 시연 · 서버에는 저장하지 않아요. 실제 계정 승인과 별개예요.</p>}
     {pendingReviews.map(weight => {
       const review = weight.review!
       const previous = (readOnly ? review.approval?.previousWeightKg : undefined) ?? review.referenceKg
@@ -116,9 +116,9 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
         if (!onApprove || await onApprove(confirmedTargets.map(w => ({ id:w.id, nextKg:nextWeight(w) })))) {
           if (preview) setApproved(ids => [...ids,...confirmedTargets.map(w => w.id)])
           setConfirming([])
-        } else setConfirmationIssue('승인 저장을 확인하지 못했습니다. 최신 이력을 확인한 뒤 다시 시도해 주세요.')
+        } else setConfirmationIssue('승인한 중량이 저장됐는지 확인하지 못했어요. 최근 이력을 확인한 뒤 다시 시도해 주세요.')
       }
-      catch{setConfirmationIssue('승인 저장을 확인하지 못했습니다. 연결 상태와 최신 이력을 확인해 주세요.')}
+      catch{setConfirmationIssue('승인한 중량이 저장됐는지 확인하지 못했어요. 연결 상태와 최근 이력을 확인해 주세요.')}
       finally{submitting.current=false;setSaving(false)}
     }}>{preview?'시연 확인':'승인 확인'}</Button></div></Dialog>}
     {current && <ApprovalWeightDialog weight={current} value={nextWeight(current)} closePointerGuard={closePointerGuard}

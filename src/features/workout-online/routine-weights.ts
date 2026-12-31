@@ -41,7 +41,7 @@ export function changeWeightCombination(current: WeightDraft, next: WeightCombin
 export function newWeights(weights: WeightDraft[]): WeightNew[] {
   return weights.map(w => {
     const setCount = countDraft(w.setCount, MAX_SETS), minReps = countDraft(w.minReps, MAX_REPS), maxReps = countDraft(w.maxReps, MAX_REPS)
-    if (minReps > maxReps) throw new Error('최소 반복 수는 최대 반복 수를 넘을 수 없습니다.')
+    if (minReps > maxReps) throw new Error('최소 반복 수는 최대 반복 수를 넘을 수 없어요.')
     return { id: w.id, standardExerciseId: w.standardExerciseId, manufacturerId: w.manufacturerId, loadType: w.loadType,
       setCount, minReps, maxReps, initialWeightKg: weightDraft(w.initialWeightKg) }
   })

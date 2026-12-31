@@ -2,13 +2,13 @@ import { LocalWorkoutController } from '../../../src/features/workout-local/cont
 import { changeWeight, completeCardio, completeSet, completeWarmup, createLocalWorkout, draftFor, editDraft, emptyTimer, startExercise } from '../../../src/features/workout-local/model.ts'
 import type { LocalWorkout } from '../../../src/features/workout-local/types.ts'
 import { LocalStoreError } from '../../../src/features/workout-online/storage.ts'
-import type { ProgressAssessment, Session, SnapshotRequest } from '../../../src/features/workout-online/types.ts'
+import type { ProgressAssessment, Session, SessionBenchmarks, SnapshotRequest } from '../../../src/features/workout-online/types.ts'
 import { newId } from '../../../src/id.ts'
 import { reviewSample } from './routine-samples.ts'
 import { reviewRead } from './review-read.ts'
 
 export type WorkoutExample = 'reps' | 'weight' | 'reps-range' | 'weight-range' | 'extra' | 'time' | 'time-range'
-  | 'distance' | 'speed' | 'speed-only' | 'estimated-speed' | 'derived-distance' | 'motion' | 'bpm'
+  | 'distance' | 'speed' | 'speed-only' | 'estimated-speed' | 'derived-distance' | 'motion'
   | 'undo' | 'cardio-undo' | 'done' | 'assessment' | 'future-finish' | 'warmup' | 'read-only' | 'offline' | 'offline-error' | 'offline-empty' | 'open-error' | 'approval'
 
 export function createWorkoutExample(example: WorkoutExample) {
@@ -16,7 +16,7 @@ export function createWorkoutExample(example: WorkoutExample) {
   if (sample.initialPlan.routineId === null) throw new Error('Expected a regular workout fixture')
   const now = Date.now()
   const startedAt = new Date(now - 120_000).toISOString()
-  const cardio = ['time', 'time-range', 'distance', 'speed', 'speed-only', 'estimated-speed', 'derived-distance', 'motion', 'bpm', 'cardio-undo'].includes(example)
+  const cardio = ['time', 'time-range', 'distance', 'speed', 'speed-only', 'estimated-speed', 'derived-distance', 'motion', 'cardio-undo'].includes(example)
   const first = { ...sample.initialPlan.weightExercises[0], setCount: 3, minReps: 7, maxReps: 9,
     ...(example === 'extra' ? { loadType: 'BODYWEIGHT' as const } : {}) }
   const second = { ...first, exerciseName: '덤벨 프레스', sessionExerciseId: newId(), sourcePlacementId: newId() }
@@ -49,7 +49,6 @@ export function createWorkoutExample(example: WorkoutExample) {
       ...(example === 'estimated-speed' ? { distance: '1', distanceSource: 'estimated' as const, speed: '10', speedSource: 'manual' as const } : {}),
       ...(example === 'derived-distance' ? { distance: '1', distanceSource: 'derived' as const, speed: '10' } : {}),
       ...(example === 'motion' ? { distance: '1' } : {}),
-      ...(example === 'bpm' ? { bpm: '301' } : {}),
     }
     if (example === 'cardio-undo') completeCardio(local, id, now, newId)
   } else {
@@ -69,7 +68,7 @@ export function createWorkoutExample(example: WorkoutExample) {
   let offline = example === 'offline', readFailed = false, failedWrite = false, openFailure = example === 'open-error'
   let snapshotFault: 'none' | 'reject' | 'once' = 'none'
   let lostSnapshots = 0, failReadAfterSnapshot = false, failNextRead = false
-  let finishFault: 'none' | 'lost' | 'reject' = 'none'
+  let finishFault: 'none' | 'lost' | 'reject' | 'reject-record' = 'none'
   let release: (() => void) | undefined, hold: Promise<void> | undefined
   let deliveryRelease: (() => void) | undefined, deliveryHold: Promise<void> | undefined
   let summaryFault = false, assessmentFault = example === 'assessment'
@@ -114,12 +113,13 @@ export function createWorkoutExample(example: WorkoutExample) {
       if (deliveryHold) await deliveryHold
       if (finishFault === 'lost') unavailable()
       if (finishFault === 'reject') throw { status: 422, code: 'CLOCK_CONTEXT_INVALID' }
+      if (finishFault === 'reject-record') throw { status: 422, code: 'INVALID_SNAPSHOT' }
       const ack = acknowledged(request)
       const completionAssessment = { schemaVersion: 2 as const, ruleVersion: 'task009-completion-v1' as const,
         sessionVersion: ack.version, assessedAt: ack.snapshotSavedAt, overallWeightPlanComplete: null, exercises: [] }
       remote = { ...remote, status: 'FINISHED', endedAt: request.endedAt, closedAt: ack.snapshotSavedAt, completionAssessment }
       return { ...ack, status: 'FINISHED', currentVersion: ack.version, deletedAt: null, endedAt: request.endedAt,
-        closedAt: ack.snapshotSavedAt, completionAssessment }
+        closedAt: ack.snapshotSavedAt, completionAssessment, achievement: null }
     },
   } })
   const draft = () => controller.draft(id, 1, { ...draftFor(local, id, 1), weight: '31' })
@@ -130,7 +130,10 @@ export function createWorkoutExample(example: WorkoutExample) {
       const { userId, dataGeneration, writerEpoch, localRevision, version } = remote
       return { userId, dataGeneration, writerEpoch, localRevision, version, sessionId: remote.id,
         status: 'ACTIVE', kind: 'PROVISIONAL', reasonCodes: [], evaluation: null }
-    }) } : undefined,
+    }), benchmarks: async (): Promise<SessionBenchmarks> => ({ userId: remote.userId, dataGeneration: remote.dataGeneration,
+      sessionId: remote.id, version: remote.version, writerEpoch: remote.writerEpoch,
+      items: remote.initialPlan.weightExercises.map(exercise => ({ sessionExerciseId: exercise.sessionExerciseId,
+        context: null, reasonCode: 'NO_BENCHMARK', benchmark: null })) }) } : undefined,
     failWrite: () => { failedWrite = true },
     holdWrite: () => { if (!hold) hold = new Promise(resolve => { release = resolve }) },
     releaseWrite: () => { hold = undefined; release?.(); release = undefined },
@@ -139,7 +142,7 @@ export function createWorkoutExample(example: WorkoutExample) {
     setOffline: (value: boolean) => { offline = value },
     setReadFailed: (value: boolean) => { readFailed = value },
     setSnapshotFault: (value: typeof snapshotFault) => { snapshotFault = value },
-    loseSnapshotResponses: () => { lostSnapshots = 2 },
+    loseSnapshotResponses: () => { lostSnapshots = Infinity },
     failSnapshotReadback: () => { failReadAfterSnapshot = true },
     setFinishFault: (value: typeof finishFault) => { finishFault = value },
     failSummary: () => { summaryFault = true },

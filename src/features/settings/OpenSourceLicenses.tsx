@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
+import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { Card, StatusNotice } from '../../components/ui.tsx'
 import { SettingsRow } from './SettingsMain.tsx'
 import settings from './SettingsMain.module.css'
@@ -12,8 +14,8 @@ export type LicenseEntry = {
   documents: { file: string; text: string }[]
 }
 
-export function OpenSourceLicenses({ entries, selected, onOpen, onBack }: {
-  entries: LicenseEntry[] | null; selected?: number; onOpen: (index: number) => void; onBack: () => void
+export function OpenSourceLicenses({ entries, selected, onOpen, onBack, onRetry }: {
+  entries: LicenseEntry[] | null; selected?: number; onOpen: (index: number) => void; onBack: () => void; onRetry?: () => void
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const rows = useRef(new Map<number, HTMLButtonElement>())
@@ -38,12 +40,13 @@ export function OpenSourceLicenses({ entries, selected, onOpen, onBack }: {
         <pre>{document.text}</pre>
       </section>)}
     </Card> : <>
-      <p className="muted small">OVERLOAD에서 사용하는 오픈소스의 저작권 및 이용 조건입니다.</p>
+      <p className="muted small">OVERLOAD에서 사용하는 오픈소스의 저작권 및 이용 조건이에요.</p>
       {entries ? <Card className={settings.rows}>{entries.map(({ name, version, license }, index) =>
         <SettingsRow key={name + '@' + version} title={name} description={version ? license + ' · ' + version : license} wrapDescription
           ref={node => { if (node) rows.current.set(index, node); else rows.current.delete(index) }}
           onClick={() => onOpen(index)} />)}</Card>
-        : <StatusNotice>라이선스 목록을 불러오고 있어요.</StatusNotice>}
+        : onRetry ? <ReadError layout="page" title="라이선스를 불러오지 못했어요" action={<RefreshButton appearance="retry" onRefresh={onRetry} />} />
+          : <StatusNotice>라이선스 목록을 불러오고 있어요.</StatusNotice>}
     </>}
   </section>
 }

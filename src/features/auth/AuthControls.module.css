@@ -1,0 +1,53 @@
+.actionPair {
+  composes: actionPair from '../../components/ui.module.css';
+  gap: var(--card-gap-dense);
+}
+
+.codeField {
+  text-align: center;
+  font-size: 14px;
+  font-weight: var(--type-button-weight);
+  line-height: var(--type-caption-line);
+}
+
+.codeField input.code {
+  text-align: center;
+  letter-spacing: .2em;
+  font-variant-numeric: tabular-nums;
+}
+.codeField input.code::placeholder { text-align: center; }
+
+.timing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: var(--type-caption-line);
+}
+
+.remaining { display: inline-flex; align-items: center; gap: 4px; }
+.remaining svg { flex: none; }
+.remaining strong {
+  color: var(--text-primary);
+  font-weight: var(--type-button-weight);
+  font-variant-numeric: tabular-nums;
+}
+.remaining[data-expired] { color: var(--status-danger-text); }
+
+.resend {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  text-align: center;
+  font-size: 12px;
+  line-height: var(--type-caption-line);
+  color: var(--text-muted);
+}
+.resend > button {
+  min-height: 48px;
+  font-size: inherit;
+  line-height: inherit;
+}

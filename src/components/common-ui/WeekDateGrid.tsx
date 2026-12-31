@@ -1,6 +1,6 @@
+import { Glyph } from '../icons/Glyph.tsx'
 import { useRef } from 'react'
 import type { ReactNode } from 'react'
-import { iconGlyphs } from '../icons/glyphs.ts'
 import achievementStyles from './AchievementMark.module.css'
 import styles from './WeekDateGrid.module.css'
 import { useWeekSwap } from './useWeekSwap.ts'
@@ -68,7 +68,7 @@ export function WeekDateGrid({ days, today, selected = null, previousSelected, s
         <strong className={`${styles.mark} ${achievementStyles.mark}`} data-state={markStatus}
           data-week-active={dateDot && showDot && !disabled || undefined}
           data-week-previous={dateDot && date === previousSelected && !showDot || undefined} aria-hidden={checkSelection || undefined}>
-          {checkSelection && isSelected ? iconGlyphs.check : mark ?? weekday}
+          {checkSelection && isSelected ? <Glyph name="check" /> : mark ?? weekday}
         </strong>
         {info !== undefined && <span className={`${styles.info} ${achievementStyles.mark}`} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-state={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>}
         {counts}

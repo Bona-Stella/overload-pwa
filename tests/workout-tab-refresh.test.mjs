@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'vite'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
 async function runFixture(t, mobilePath = '', desktop = false, width = 393, reducedMotion = false) {
@@ -39,10 +39,9 @@ async function runFixture(t, mobilePath = '', desktop = false, width = 393, redu
   const profile = await mkdtemp(join(tmpdir(), 'overload-tab-refresh-'))
   try {
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
-    const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking',
+    const browser = spawn(executable, [...(reducedMotion ? ['--headless', '--force-prefers-reduced-motion'] : headless), '--disable-gpu', '--disable-background-networking',
       '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', desktop ? '--window-size=1280,900' : '--window-size=660,640',
-      ...(reducedMotion ? ['--force-prefers-reduced-motion'] : []),
-      '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port + (desktop ? mobilePath : '')], { windowsHide: true, stdio: 'ignore' })
+            '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port + (desktop ? mobilePath : '')], { windowsHide: true, stdio: 'ignore' })
     const closed = new Promise(done => browser.once('close', done))
     browser.once('error', result.reject)
     browser.once('exit', code => result.reject(Error('Chromium exited: ' + code)))
@@ -74,16 +73,20 @@ test('G-01 screen stability in 393px Chromium', { timeout: 60_000 }, t => runFix
 test('F-59 tab publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/f59'))
 test('Phase D page fades on the desktop shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d', true))
 test('Phase D page fades on the 393px shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d'))
+test('Phase D page fades in a simulated standalone shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d-standalone'))
+test('routine creation motion waits for schedule protection and enters assignment atomically', { timeout: 60_000 }, t => runFixture(t, '/routine-motion'))
+test('deload routine creation shares the Phase D page fade', { timeout: 60_000 }, t => runFixture(t, '/deload-motion'))
 test('Phase D skips page fades with reduced motion', { timeout: 60_000 }, t => runFixture(t, '/phase-d', false, 393, true))
 test('F-60 and F-61 candidate publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/r02'))
 test('PHASE 2-04-B deload screens in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-desktop', true))
-test('PHASE 2-04-B deload screens in 393px Chromium with public login', { timeout: 60_000 }, t => runFixture(t, '/deload-mobile'))
+test('PHASE 2-04-B deload screens in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-mobile'))
 test('PHASE 2-04-C workout, period completion and records in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-desktop', true))
-test('PHASE 2-04-C public editor and empty cancellation in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-mobile'))
+test('PHASE 2-04-C overdue period and empty cancellation in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-mobile'))
 test('WORK H home START slide in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-arrival', true))
 test('WORK H home START slide in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-arrival'))
 test('WORK H home START skips the slide with reduced motion', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-arrival', false, 393, true))
 test('WORK H general home START slide in Chromium', { timeout: 60_000 }, t => runFixture(t, '/workout-arrival'))
+test('the routine guide opens with its tab before the guide request returns', { timeout: 60_000 }, t => runFixture(t, '/guide-tab'))
 test('WORK H workout FINISH slide in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary', true))
 test('WORK H workout FINISH slide in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary'))
 test('WORK H workout FINISH respects reduced motion', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary', false, 393, true))

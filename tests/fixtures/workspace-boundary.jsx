@@ -3,6 +3,7 @@ import { emptyOverviewGroups } from './review/overview-groups.ts'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthContext } from '../../src/features/auth/context.ts'
+import { emptyAccount } from '../../src/features/auth/account.ts'
 import { WorkoutWorkspace } from '../../src/features/workout-online/WorkoutWorkspace.tsx'
 import { navigateTabRoot, useScreenHistory } from '../../src/app/navigation.ts'
 import { AppShell } from '../../src/app/AppShell.tsx'
@@ -17,7 +18,7 @@ const overviewData = (scope, period) => {
   const count = scope.userId === USER && scope.dataGeneration === '0' ? 7 : 0
   return { statistics: { ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
     summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs: '0', cardio: [] },
-    effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
+    hasCompletedWorkout: true, completedSessions: 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
 }
 window.boundaryOverview = (scope, period, signal) => {
   const value = overviewData(scope, period)
@@ -47,6 +48,7 @@ window.boundaryWeightReview = (scope, id) => new Promise((resolve, reject) => {
 const authentication = {
   getSnapshot: () => window.boundaryAuth,
   invalidateLocalWorkoutAccess() {},
+  setDemoWorkout() {},
   async readDevices(userId, signal) {
     signal.throwIfAborted()
     if (userId !== window.boundaryAuth.userId) throw Error('Device fixture account changed')
@@ -101,10 +103,14 @@ function FinishRouteHarness() {
 }
 window.renderBoundary = (owner = 'A', generation = '0', active = false, finishFlow = false, tab = 'history', refreshing = false) => {
   const userId = owner === 'A' ? USER : OTHER, scope = { userId, dataGeneration: generation }
-  window.boundaryAuth = { status: owner === 'logout' ? 'anonymous' : owner === 'expired' ? 'unavailable' : 'authenticated', pending: null, userId, accountOpen: false, localWorkoutUserId: null }
+  window.boundaryAuth = { status: owner === 'logout' ? 'anonymous' : owner === 'expired' ? 'unavailable' : 'authenticated', pending: null, userId, account: emptyAccount(), accountOpen: false, localWorkoutUserId: null }
   const detail = active ? session({ ...scope, editorDeviceId: DEVICE, ...(active === 'finished'
     ? { status: 'FINISHED', endedAt: '2026-10-31T12:30:00Z', closedAt: '2026-10-31T12:30:01Z' } : {}) }) : null
-  if (finishFlow && active === 'finished' && window.boundaryState?.detail?.status === 'ACTIVE') window.commitBoundaryFinish?.(detail)
+  if (finishFlow && active === 'finished' && window.boundaryState?.detail?.status === 'ACTIVE') {
+    // The product publishes the finished session first, then marks it as finished on this device.
+    window.boundaryState = { ...window.boundaryState, detail }
+    window.commitBoundaryFinish?.(detail)
+  }
   window.boundaryState = { userId, scope, data: { ...bootstrap, scope, routines: [] }, selected: null,
     active: detail?.status === 'ACTIVE' ? detail : null, detail, deviceId: DEVICE,
     attempt: null, status: refreshing ? 'loading' : 'ready', busy: refreshing, localReady: true, copySaved: finishFlow && !!detail, issue: null, notice: '' }
@@ -112,13 +118,28 @@ window.renderBoundary = (owner = 'A', generation = '0', active = false, finishFl
     {finishFlow ? <FinishRouteHarness /> : tab === 'settings' ? <SettingsRouteHarness /> : <WorkoutWorkspace tab={tab} />}
   </AuthContext>)
 }
+window.closeActiveBoundary = async (editorDeviceId, cancelled = false) => {
+  const frame = () => new Promise(requestAnimationFrame)
+  window.resetBoundary()
+  window.renderBoundary('A', '0', true, true)
+  await frame()
+  navigateTabRoot('boundary-tab', 'routines')
+  await frame()
+  document.querySelector('#test-open-workout').click()
+  await frame()
+  const { detail } = window.boundaryState
+  const closedAt = new Date().toISOString()
+  const closed = { ...detail, editorDeviceId, status: 'AUTO_CLOSED', version: '1', closedAt, ...(cancelled && { deletedAt: closedAt }) }
+  window.boundaryState = { ...window.boundaryState, active: null, detail: closed }
+  root.render(<AuthContext value={{ state: { ...window.boundaryAuth }, controller: authentication }}><FinishRouteHarness /></AuthContext>)
+}
 window.startBoundary = () => {
   window.resetBoundary()
   window.recordScenario = null
   navigateTabRoot('boundary-tab','home')
   const scope = {userId:USER,dataGeneration:'0'}
   const selected = {...routine,...scope}
-  window.boundaryAuth = {status:'authenticated',pending:null,userId:USER,accountOpen:false,localWorkoutUserId:null}
+  window.boundaryAuth = {status:'authenticated',pending:null,userId:USER,account:emptyAccount(),accountOpen:false,localWorkoutUserId:null}
   window.boundaryState = {userId:USER,scope,data:{...bootstrap,scope},selected,active:null,detail:null,
     deviceId:DEVICE,attempt:null,status:'ready',busy:false,localReady:true,copySaved:false,issue:null,notice:'',routineRefreshes:new Map()}
   window.startScenario = {listeners:new Set(),routine:selected,session:session({...scope,editorDeviceId:DEVICE}),posts:0}

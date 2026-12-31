@@ -32,7 +32,7 @@ test('review sessions independently preserve initial plan, actual equipment and 
 })
 
 test('review rest uses goal bands and final sets stop countdown while cancellation restores drafts', () => {
-  for (const [max, seconds] of [[5, 210], [6, 180], [10, 180], [11, 120], [15, 120], [16, 90]]) {
+  for (const [max, seconds] of [[5, 180], [10, 180], [11, 150], [12, 150], [15, 120], [16, 90]]) {
     const session = initial(), weight = { ...session.weights[0], max }
     const updated = model.finishSet(session, weight, weight.sets[0], 2000, false)
     assert.equal(model.restRemaining(updated.weights[0], 2000), seconds)

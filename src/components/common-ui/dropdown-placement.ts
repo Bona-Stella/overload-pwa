@@ -1,4 +1,5 @@
 import { editorViewport } from '../editorViewport.ts'
+import { onToastChange, toastCeiling } from './toast-stack.ts'
 
 type Space = { above: number; below: number }
 
@@ -16,7 +17,7 @@ export function revealDropdownItem(list: HTMLElement, item: HTMLElement) {
   else if (rect.top < area.top) list.scrollTop += rect.top - area.top
 }
 
-export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HTMLElement, connected: boolean, preferBelow: boolean, alignEnd: boolean, popover = false) {
+export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HTMLElement, connected: boolean, preferBelow: boolean, alignEnd: boolean, popover = false, hasFooterAction = false) {
   const dialog = root.closest('dialog[open]')
   const shell = root.closest('.app-shell')
   const chrome = dialog ? [] : [...(shell?.querySelectorAll<HTMLElement>('main ~ nav, main footer, main [data-keyboard-header], main header') ?? [])]
@@ -30,6 +31,7 @@ export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HT
   }
   const gap = popover ? 6 : connected ? 0 : 4
   let previous: 'above' | 'below' | undefined
+  let triggerShown = false
   function bounds() {
     const viewport = editorViewport()
     const visualLeft = window.visualViewport?.offsetLeft ?? 0
@@ -55,6 +57,7 @@ export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HT
         right = Math.min(right, rect.left + element.clientLeft + element.clientWidth)
       }
     }
+    bottom = Math.min(bottom, toastCeiling(root) - 8)
     return { top, bottom, left, right }
   }
   function measure(allowScroll = false) {
@@ -80,6 +83,7 @@ export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HT
       }
     }
     previous = side
+    triggerShown = rect.bottom > top && rect.top < bottom
     root.dataset.placement = side
     panel.dataset.placement = side
     panel.style.setProperty('--dropdown-available', `${Math.max(0, Math.floor(space[side]))}px`)
@@ -89,13 +93,18 @@ export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HT
     return true
   }
   const update = () => { measure() }
-  measure(!popover)
+  measure(!popover || hasFooterAction)
   const list = panel.querySelector<HTMLElement>('[data-dropdown-scroll][role="listbox"]')
   const current = list?.querySelector<HTMLElement>('[aria-selected="true"]')
   if (list && current) revealDropdownItem(list, current)
-  const resize = () => { measure(!popover) }
+  const resize = () => {
+    // Rotation and height changes can leave the trigger behind a fixed bar. Follow it unless the user had scrolled it away.
+    previous = undefined
+    measure(triggerShown)
+  }
   const observer = new ResizeObserver(update)
   for (const element of [trigger, root.parentElement, panel, ...chrome, ...clipped]) if (element) observer.observe(element)
+  const stopToasts = onToastChange(update)
   const viewport = window.visualViewport
   window.addEventListener('scroll', update, { capture: true, passive: true })
   window.addEventListener('resize', resize)
@@ -103,6 +112,7 @@ export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HT
   viewport?.addEventListener('resize', resize)
   return () => {
     observer.disconnect()
+    stopToasts()
     window.removeEventListener('scroll', update, true)
     window.removeEventListener('resize', resize)
     viewport?.removeEventListener('scroll', update)

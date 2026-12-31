@@ -1,10 +1,13 @@
-import { iconGlyphs } from './icons/glyphs.ts'
+import { Glyph } from './icons/Glyph.tsx'
+import { Icon } from './icons/Icon.tsx'
+import { cardioEdit } from './icons/workout.tsx'
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
-import { Button } from './ui.tsx'
+import { Button, StatusNotice } from './ui.tsx'
 import { Dialog } from './Dialog.tsx'
+import { useHeldEntryDialog } from './entry-pause.ts'
 import { extendWheelOptions, numericStateDescription, wheelOptions } from './wheel-options.ts'
 import type { NumericValueState, WheelAdjust } from './wheel-options.ts'
 import styles from './NumberWheel.module.css'
@@ -24,7 +27,10 @@ type Props = {
   valueState?: NumericValueState
   valueNote?: string
   stableValue?: boolean
-  prominent?: boolean
+  /** The steps and the value share one surface. */
+  boxed?: 'large' | 'compact'
+  /** The value opens with a pencil, inside a tile of its own. */
+  tile?: boolean
   renderTrigger?: (open: (() => void) | undefined, disabled: boolean | undefined) => React.ReactNode
 }
 
@@ -53,7 +59,7 @@ export function NumberWheelReadout({ value, unit, plainSteps, label }: { value: 
   </div>
 }
 
-function NumberWheelControls({ label, value, onChange, disabled, pending, unit, adjust, stepLabel = '', plainSteps, hideSteps, compactStepper, displayValue, describeBlank, showEmptyUnit, valueState, valueNote, stableValue, prominent, renderTrigger, open, children }:
+function NumberWheelControls({ label, value, onChange, disabled, pending, unit, adjust, stepLabel = '', plainSteps, hideSteps, compactStepper, displayValue, describeBlank, showEmptyUnit, valueState, valueNote, stableValue, boxed, tile, renderTrigger, open, children }:
   Omit<Props, 'onChange' | 'validate' | 'start'> & { onChange?: Props['onChange']; open?: () => void; children?: React.ReactNode }) {
   const change = (direction: -1 | 1) => {
     const next = adjust(value, direction)
@@ -65,19 +71,21 @@ function NumberWheelControls({ label, value, onChange, disabled, pending, unit, 
   const description = state === 'empty' ? numericStateDescription.empty
     : [shownValue === '—' ? numericStateDescription.empty : shownValue, showUnit, numericStateDescription[state], valueNote].filter(Boolean).join(' ')
   if (renderTrigger) return <>{renderTrigger(open, disabled || pending)}{children}</>
-  return <div className={`${styles.control} ${stepLabel ? styles.weightControl : ''} ${plainSteps ? styles.plainSteps : ''} ${hideSteps ? styles.hideSteps : ''} ${compactStepper ? styles.compactStepper : ''} ${stableValue || prominent ? styles.stable : ''} ${prominent ? styles.prominent : ''}`} role="group" aria-label={label} aria-busy={pending || undefined}>
-    {!hideSteps&&<Button shape="control" aria-label={label + ' 감소'} pending={pending} disabled={disabled || adjust(value, -1) === null} onClick={onChange && (() => change(-1))}>{iconGlyphs.subtract}{stepLabel}</Button>}
+  return <div className={`${styles.control} ${stepLabel ? styles.weightControl : ''} ${plainSteps ? styles.plainSteps : ''} ${hideSteps ? styles.hideSteps : ''} ${compactStepper ? styles.compactStepper : ''} ${stableValue || boxed ? styles.stable : ''} ${boxed ? styles.boxed : ''}`} data-boxed={boxed} role="group" aria-label={label} aria-busy={pending || undefined}>
+    {!hideSteps&&<Button shape="control" aria-label={label + ' 감소'} pending={pending} disabled={disabled || adjust(value, -1) === null} onClick={onChange && (() => change(-1))}>{stepLabel ? '−' + stepLabel : <Glyph name="subtract" />}</Button>}
     <Button shape="control" className={compactStepper ? styles.valueButton : undefined} aria-label={label} aria-description={description}
       data-wheel-value data-wheel-empty={state === 'empty' || undefined} pending={pending} disabled={disabled} onClick={open}>
-      <WheelValue stable={stableValue || prominent} value={shownValue} unit={showUnit || undefined} state={valueState} />
+      {tile ? <><span className={styles.tileValue}><WheelValue value={shownValue} unit={showUnit || undefined} state={valueState} /></span><Icon icon={cardioEdit} /></>
+        : <WheelValue stable={stableValue || !!boxed} value={shownValue} unit={showUnit || undefined} state={valueState} />}
     </Button>
-    {!hideSteps&&<Button shape="control" aria-label={label + ' 증가'} pending={pending} disabled={disabled || adjust(value, 1) === null} onClick={onChange && (() => change(1))}>{iconGlyphs.add}{stepLabel}</Button>}
+    {!hideSteps&&<Button shape="control" aria-label={label + ' 증가'} pending={pending} disabled={disabled || adjust(value, 1) === null} onClick={onChange && (() => change(1))}>{stepLabel ? '+' + stepLabel : <Glyph name="add" />}</Button>}
     {children}
   </div>
 }
 
-function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelection = validate, onChange, disabled, inputMode, formatOption, directHint, onClose }:
+function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelection = validate, onChange, disabled: unavailable, inputMode, formatOption, directHint, onClose }:
   Pick<Props, 'label' | 'value' | 'unit' | 'adjust' | 'validate' | 'validateSelection' | 'onChange' | 'disabled' | 'inputMode' | 'formatOption' | 'directHint'> & { seed: string; onClose: () => void }) {
+  const paused = useHeldEntryDialog(), disabled = unavailable || paused !== null
   const [direct, setDirect] = useState(false)
   const [draft, setDraft] = useState(value)
   const [selected, setSelected] = useState(seed)
@@ -147,7 +155,7 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
         <input ref={directInput} className={ui.input} inputMode={inputMode ?? (unit === 'kg' ? 'decimal' : 'numeric')} value={draft} onChange={event => setDraft(event.target.value)} />
         {directHint && <small>{directHint}</small>}
       </label>
-      {issue && <p className="notice error" role="alert">{issue}</p>}
+      {paused ? <StatusNotice>{paused}</StatusNotice> : issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.actions}>
         <Button onClick={onClose}>취소</Button>
         <Button variant="primary" disabled={disabled} onClick={confirmDirect}>확인</Button>
@@ -181,7 +189,7 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
           })}
         </div>
       </div>
-      {issue && <p className="notice error" role="alert">{issue}</p>}
+      {paused ? <StatusNotice>{paused}</StatusNotice> : issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.footer}>
         <div className={styles.actions}>
           <Button onClick={() => {

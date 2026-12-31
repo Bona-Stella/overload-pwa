@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { useAccountTier } from '../auth/context.ts'
+import { useAccountTier, usePublicDemo } from '../auth/context.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import { usePageRead } from '../../app/usePageRead.ts'
 import { navigateBack, useNavigationGuard, useScreenHistory } from '../../app/navigation.ts'
 import { newId } from '../../id.ts'
@@ -8,14 +9,14 @@ import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
-import { WarningNotice } from '../../components/common-ui/ContentFeedback.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { periodCalendar } from '../../components/icons/period.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
-import { SwitchMark } from '../settings/RestAlertSettings.tsx'
+import { Switch } from '../../components/common-ui/Switch.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { addDays } from '../home/model.ts'
 import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
@@ -23,7 +24,7 @@ import type { Scope, Session } from '../workout-online/types.ts'
 import { presetNumber } from '../workout-online/preset-schedule.ts'
 import { DeloadEndRetry, DeloadLifecycle, DeloadStartRetry } from './DeloadLifecycle.tsx'
 import type { Choice, Eligibility, MethodOptions, MethodPreview, Options, Preview } from './api.ts'
-import { choiceReady, completedTodayNotice, datesBetween, deloadProgress, issueLabel, weeksLabel } from './presentation.ts'
+import { choiceReady, completedTodayNotice, datesBetween, deloadProgress, deloadStatusLabel, issueLabel, weeksLabel } from './presentation.ts'
 import { DeloadGauge } from './DeloadGauge.tsx'
 import { DeloadPlanMethods, DeloadPlanPresets } from './DeloadPlanning.tsx'
 import { DeloadPreview, DeloadStartNotes } from './DeloadPreview.tsx'
@@ -34,17 +35,11 @@ import { deloadIssue } from './useDeloadControls.ts'
 import styles from './Deload.module.css'
 import previewStyles from './DeloadPreview.module.css'
 
-const statusLabel = {
-  DISABLED: '분석 꺼짐', AWAITING_TIME_ZONE: '시간대 미확정', INITIAL: '초기 누적',
-  PAUSED: '누적 일시 정지', CONFIRMED: '누적 확정', AWAITING_REVIEW: '주간 판정 대기',
-  PENDING: '누적 미확정', RECALCULATING: '다시 계산 중',
-}
-
 const eligibilityChecks = [
   { field: 'recentActual', reason: 'RECENT_GENERAL_ACTIVITY_REQUIRED', title: '최근 7일 내 실제 일반 운동 수행', detail: '오늘을 제외한 최근 7일의 운동 기록을 확인해요.' },
   { field: 'afterPreviousCompletion', reason: 'POST_COMPLETION_ACTIVITY_REQUIRED', title: '이전 디로딩 완료 이후 일반 운동 기록', detail: '이전 디로딩 완료 이력이 없다면 적용되지 않아요.' },
   { field: 'todayClear', reason: 'TODAY_GENERAL_ACTIVITY', title: '오늘 실제 일반 운동 수행 기록 없음', detail: '오늘의 실제 일반 운동 기록을 확인해요.' },
-  { field: 'activeSessionClear', reason: 'ACTIVE_GENERAL_SESSION', title: '진행 중인 일반 운동 세션 없음', detail: '아직 수행 기록이 없는 세션도 확인해요.' },
+  { field: 'activeSessionClear', reason: 'ACTIVE_GENERAL_SESSION', title: '진행 중인 일반 운동 없음', detail: '아직 기록이 없는 운동도 확인해요.' },
 ] as const
 
 type PlanningRoute = { id: string; step: 'choice' | 'preview' }
@@ -57,6 +52,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   startHomeReady?: boolean
 }) {
   const testAccount = useAccountTier() === 'TEST'
+  const demo = usePublicDemo()
   const planningKey = `deload-planning:${scope.userId}:${scope.dataGeneration}`
   const [planningRoute, setPlanningRoute] = useScreenHistory<PlanningRoute | null>(planningKey, null)
   const [draft, setDraft] = useState<Flow | null>(null)
@@ -220,10 +216,11 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
       onBack={preview ? backToChoice : flow ? backToDetail : controls.close}
       backLabel={preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
       backDisabled={!!request || !!write || controls.startUncertain || controls.preparingStartHome || controls.changeUncertain === 'method'} />
+    <DemoReadOnlyNotice>데모에서는 디로딩 분석과 추천을 확인할 수만 있어요.</DemoReadOnlyNotice>
     {issue && !controls.startUncertain && !previewStartIssue && <StatusNotice error>{issue}</StatusNotice>}
     {!preview && startRetry}
     {!period && <DeloadEndRetry controls={controls} />}
-    {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
+    {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!demo && !training.loading && training.protection === 'ACTIVE'}
       controls={controls} periodDay={periodDay} opening={request === 'options'} onMethod={openMethod}
       returnAction={<ReturnToGeneral training={training} controls={controls} onAutomatic={controls.returnHome} />} /> : <>
         <DeloadAnalysisCard training={training} controls={controls} entry />
@@ -237,19 +234,14 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
             <li><Icon icon={restAlertIcons.pause} size={16} /><p>운동량을 줄이거나 완전히 쉴 수 있어요.</p></li>
             <li><Icon icon={recordIcons.plan} size={16} /><p>계획된 운동을 반드시 완료할 필요는 없어요.</p></li>
           </ul>
-          <p className={`${styles.recoveryNote} muted small`}>원본 루틴과 공식 승인 중량은 그대로 유지됩니다.</p>
+          <p className={`${styles.recoveryNote} muted small`}>원본 루틴과 공식 승인 중량은 그대로 유지돼요.</p>
         </Card>
-        {awaitingTimeZone && !activePeriod ? <Card>
-          <div className={styles.entryHeading}><h2>운동 날짜 설정이 필요해요.</h2>
-            <span role="status"><StatusTag kind="warning" label="시간대 미확정" /></span>
-          </div>
-          <WarningNotice>운동 날짜 설정을 위해 현재 기기의 시간 설정을 저장해야 해요.</WarningNotice>
-          {controls.issue?.action === 'time-zone' && <StatusNotice error>설정하지 못했어요. 다시 시도해 주세요.</StatusNotice>}
-          <Button variant="primary" loading={write === 'time-zone'} pending={!!write && write !== 'time-zone'}
-            onClick={() => void controls.setTimeZone(training.analysis)}>현재 기기 시간으로 설정</Button>
-        </Card> : <DeloadEligibilityCard eligibility={latestEligibility} loading={eligibilityPending} activePeriod={activePeriod} completedToday={completedToday} />}
+        <DeloadEligibilityCard eligibility={latestEligibility} loading={eligibilityPending} activePeriod={activePeriod}
+          completedToday={completedToday} initializing={training.analysis?.calculationStatus === 'INITIAL'}
+          timeZonePending={awaitingTimeZone && !activePeriod ? training.analysisPending || timeZoneJustAvailable : undefined}
+          recheckTimeZone={training.recheckTimeZone} />
         <div className={styles.startPlan}>
-          <Button variant="primary" disabled={!canPlan} pending={!!write} loading={request === 'options'}
+          <Button variant="primary" disabled={demo || !canPlan} pending={!!write} loading={request === 'options'}
             keepLabelDuringLoading onClick={() => openOptions()}>디로딩 시작 계획</Button>
           <p className="muted small">방식·요일 선택 → 일정 미리보기 → 바로 시작</p>
         </div>
@@ -299,18 +291,23 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   }
 }
 
-function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedToday }: {
+function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedToday, initializing, timeZonePending, recheckTimeZone }: {
   eligibility?: Eligibility; loading: boolean; activePeriod: boolean; completedToday: boolean
+  initializing: boolean; timeZonePending?: boolean; recheckTimeZone: () => void
 }) {
   const primaryReason = !activePeriod && eligibility?.eligible === false
     ? eligibility.reasons.find(code => eligibilityChecks.some(check => check.reason === code)) : undefined
+  const noRecentWorkout = initializing && primaryReason === 'RECENT_GENERAL_ACTIVITY_REQUIRED'
   const [kind, label, message] = completedToday ? ['warning', '시작 불가', null] as const
     : activePeriod ? ['error', '시작 불가', '현재 디로딩 기간이 적용되어 있어요.'] as const
+      : timeZonePending !== undefined ? ['neutral', timeZonePending ? '확인 중' : '확인 필요',
+        timeZonePending ? '운동 날짜를 확인하고 있어요.' : '운동 날짜를 확인하지 못했어요. 기기 시간 설정과 연결을 확인해 주세요.'] as const
       : !eligibility ? ['neutral', loading ? '확인 중' : '확인 불가', loading ? '시작 자격을 확인하고 있어요.' : '시작 자격을 확인하지 못했어요.'] as const
         : eligibility.eligible ? ['success', '시작 가능', '오늘 디로딩을 시작할 수 있어요.'] as const
-          : ['error', '시작 불가', primaryReason ? issueLabel(primaryReason) : '오늘은 디로딩을 시작할 수 없어요.'] as const
+          : ['error', '시작 불가', noRecentWorkout ? '최근 일반 운동 기록이 없어요.'
+            : primaryReason ? issueLabel(primaryReason) : '오늘은 디로딩을 시작할 수 없어요.'] as const
   const otherReasons = eligibility?.reasons.filter(code => code !== 'AWAITING_TIME_ZONE' && !eligibilityChecks.some(check => check.reason === code))
-  return <Card aria-busy={loading && !completedToday}>
+  return <Card aria-busy={(loading || timeZonePending) && !completedToday}>
     <div className={styles.entryHeading}>
       <h2>디로딩 시작 자격</h2><span role="status"><StatusTag kind={kind} label={label} /></span>
     </div>
@@ -320,9 +317,13 @@ function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedTo
         <h3>{completedTodayNotice.title}</h3>
         <p className="muted small">{completedTodayNotice.description}</p>
       </div>
-    </div> : <>
+    </div> : timeZonePending !== undefined ? <>
       <p className={styles.eligibilityMessage}>{message}</p>
-      <p className="muted small">디로딩 시작 가능 여부는 분석 ON/OFF 및 누적 주수와 별개로 확인합니다.</p>
+      {!timeZonePending && <NoticeButton icon onClick={recheckTimeZone}>운동 날짜 다시 확인</NoticeButton>}
+    </> : <>
+      <p className={styles.eligibilityMessage}>{message}</p>
+      {noRecentWorkout && <p className="muted small">일반 운동을 시작하면 유효 훈련 주수가 자동으로 집계돼요.</p>}
+      <p className="muted small">디로딩을 시작할 수 있는지는 분석을 켰는지, 몇 주를 쌓았는지와 관계없이 확인해요.</p>
       {!!otherReasons?.length && <p className="muted small">{otherReasons.map(issueLabel).join(' ')}</p>}
       <ul className={styles.checklist} aria-label="시작 자격 체크리스트">
         {eligibilityChecks.map(check => {
@@ -351,18 +352,17 @@ function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedTo
 function DeloadAnalysisCard({ training, controls, entry = false }: {
   training: TrainingSchedule; controls: DeloadControls; entry?: boolean
 }) {
+  const demo = usePublicDemo()
   const analysis = training.analysis
   const gauge = analysis?.enabled ? deloadProgress(analysis) : null
   const [accumulatedWeeks, targetWeeks] = gauge?.label?.split('/') ?? []
   return <Card hero={!entry} className={entry ? styles.entryAnalysis : 'stack'}>
     <div className={styles.analysisHeading}>{!entry && <DeloadMoon />}<h2>디로딩 분석</h2>
-      {analysis && <Button variant="quiet" className={styles.analysisToggle} role="switch" aria-checked={analysis.enabled}
-        aria-label="디로딩 분석" pending={!!controls.busy} onClick={() => void controls.setting(analysis, !analysis.enabled)}>
-        <SwitchMark on={analysis.enabled} />
-      </Button>}
+      {analysis && <Switch className={styles.analysisToggle} checked={analysis.enabled} aria-label="디로딩 분석" disabled={demo} pending={!!controls.busy}
+        onClick={() => void controls.setting(analysis, !analysis.enabled)} />}
     </div>
     {entry && analysis && !analysis.enabled && <div className={styles.analysisOff}>
-      <strong>분석이 꺼져 있습니다.</strong>
+      <strong>분석이 꺼져 있어요.</strong>
       <p className="muted small">디로딩 시작 자격은 아래에서 확인할 수 있어요.</p>
     </div>}
     {entry && analysis?.enabled && <>
@@ -372,19 +372,20 @@ function DeloadAnalysisCard({ training, controls, entry = false }: {
       {gauge?.label ? <>
         <p className={styles.analysisValue}><span style={{ color: gauge.color }}>{accumulatedWeeks}</span>{' / '}{targetWeeks}</p>
         <DeloadGauge {...gauge} />
-      </> : <p className="muted small">{statusLabel[analysis.calculationStatus]}</p>}
+      </> : analysis.calculationStatus !== 'AWAITING_TIME_ZONE' && <p className="muted small">{deloadStatusLabel[analysis.calculationStatus]}</p>}
       <p className="muted small">실제 일반 운동의 확정 기록을 기준으로 집계한 유효 훈련 주수예요.</p>
     </>}
     {!entry && analysis && gauge && <>
-      <p>{statusLabel[analysis.calculationStatus]} · {gauge.label ?? '확정 누적 없음'}</p>
+      <p>{deloadStatusLabel[analysis.calculationStatus]} · {gauge.label ?? '확정 누적 없음'}</p>
       <DeloadGauge {...gauge} />
       {analysis?.recommendationReady && <p className={styles.recommended}>디로딩을 추천해요.</p>}
     </>}
-    {!analysis && <Button loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</Button>}
+    {!analysis && <NoticeButton icon loading={training.analysisPending} onClick={training.recheckTimeZone}>분석 다시 확인</NoticeButton>}
   </Card>
 }
 
 export function ReturnToGeneral({ training, controls, onAutomatic }: { training: TrainingSchedule; controls: DeloadControls; onAutomatic?: () => void }) {
+  const demo = usePublicDemo()
   const period = training.period
   if (period?.status !== 'COMPLETED' || period.returnedToGeneral) return null
   if (period.endReason === 'AUTOMATIC_COMPLETION' && onAutomatic) {
@@ -394,6 +395,6 @@ export function ReturnToGeneral({ training, controls, onAutomatic }: { training:
   return <>
     {controls.issue?.action === 'return' && <StatusNotice error>{controls.issue.text}</StatusNotice>}
     <Button variant="primary" loading={controls.busy === 'return'} pending={training.loading || !!controls.busy && controls.busy !== 'return'}
-      disabled={!!controls.changeUncertain} onClick={() => void controls.returnToGeneral(period)}>일반 모드로 복귀</Button>
+      disabled={demo || !!controls.changeUncertain} onClick={() => void controls.returnToGeneral(period)}>일반 모드로 복귀</Button>
   </>
 }

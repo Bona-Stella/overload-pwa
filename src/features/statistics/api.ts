@@ -3,6 +3,8 @@ import { WorkoutApiError } from '../workout-online/api.ts'
 import type { Equipment, PlannedRoutine, RegionCode, Scope } from '../workout-online/types.ts'
 import * as v from '../workout-online/validation.ts'
 import { GrowthApi } from './growth.ts'
+import { routineTags } from '../home/tags.ts'
+import type { RoutineTag } from '../home/tags.ts'
 
 export type WeightStats = { plannedSets: string; completedSets: string; reps: string; volumeLoadKg: string | null; setsWithoutVolume: string }
 export type Statistics = Scope & { fromDate: string; toDateExclusive: string; planCoverage: 'FULL_SCHEDULE_HISTORY' | 'PARTIAL_SCHEDULE_HISTORY'; plannedWorkoutDays: number | null; routineAchievementPercent: string | null;
@@ -33,7 +35,8 @@ export type ActivityTrend = Scope & { range: Period; dimension: TrendSelection['
 export type PlannedDay = { date: string; status: 'UNKNOWN' | 'BEFORE_REGISTRATION' | 'REST' | 'PLANNED' | 'UNVERIFIABLE' | 'PENDING'; scheduleVersion: string | null;
   plan: PlannedRoutine | null; reviewStatus: string | null; reviewRevision: string | null;
   achievement: { plannedExercises: number | null; completedExercises: number | null; selectedSessionId: string | null;
-    displayStatus: import('../workout-online/types.ts').AchievementStatus | 'REST' | 'PENDING' | 'MISSED' | 'SCHEDULED';
+    displayStatus: import('../workout-online/types.ts').AchievementStatus | 'REST' | 'PENDING' | 'MISSED' | 'SCHEDULED' | 'MADE_UP';
+    performedRoutine: { id: string; name: string; tag: RoutineTag | null } | null;
     officialFraction: { numerator: string; denominator: string } | null } }
 export type CardioTotal = { kind: string; activeMs: string; distanceKm: string | null; manualDistanceKm: string | null; calculatedDistanceKm: string | null; unknownSourceDistanceKm: string | null; manualRecords: string; calculatedRecords: string; unknownSourceRecords: string; recordsWithoutDistance: string }
 type UnknownByDimension = { frontBack: string; ppl: string; region: string; muscles: string }
@@ -43,6 +46,7 @@ type ActualBucket = { code: string; completedSets: string; volumeKg: string | nu
 type MuscleSets = { muscleId: string; participatingSets: string; contributionSets: string }
 export type ActualMuscle = MuscleSets & { groupCode: RegionCode; name: string; volumeKg: string | null }
 export type Overview = { statistics: Statistics; effectiveWorkoutDays: string | null; unknownPlanDays: number; unverifiableDays: number;
+  hasCompletedWorkout: boolean; completedSessions: number; noPlannedWorkouts: boolean;
   plannedDays: PlannedDay[]; cardioByKind: CardioTotal[]; plannedCardioMs: string | null;
   plannedGroups: { byDimension: Dimensions<PlannedBucket, MuscleSets>; unknownByDimension: UnknownByDimension };
   actualGroups: { byDimension: Dimensions<ActualBucket, ActualMuscle>; unknownByDimension: UnknownByDimension } }
@@ -82,7 +86,8 @@ function classifiedGroups(value: unknown, actual: boolean) {
 }
 function dayAchievement(value: unknown) {
   return v.object(value) && v.nullable(value.plannedExercises, nonnegative) && v.nullable(value.completedExercises, nonnegative)
-    && v.nullable(value.selectedSessionId, v.uuid) && (v.achievementStatus(value.displayStatus) || ['REST','PENDING','MISSED','SCHEDULED'].includes(String(value.displayStatus)))
+    && v.nullable(value.selectedSessionId, v.uuid) && (v.achievementStatus(value.displayStatus) || ['REST','PENDING','MISSED','SCHEDULED','MADE_UP'].includes(String(value.displayStatus)))
+    && v.nullable(value.performedRoutine, r => v.object(r) && v.uuid(r.id) && v.name(r.name) && v.nullable(r.tag, tag => routineTags.includes(tag as RoutineTag)))
     && v.nullable(value.officialFraction, f => v.object(f) && v.counter(f.numerator) && v.counter(f.denominator)
       && f.denominator !== '0' && BigInt(f.numerator) <= BigInt(f.denominator))
 }
@@ -97,6 +102,10 @@ function facts(x: unknown): x is Statistics {
 }
 export function overview(x: unknown, sessionScope?: RecordSessionScope): x is Overview {
   return v.object(x) && facts(x.statistics) && ['FULL_SCHEDULE_HISTORY', 'PARTIAL_SCHEDULE_HISTORY'].includes(x.statistics.planCoverage)
+    && typeof x.hasCompletedWorkout === 'boolean' && nonnegative(x.completedSessions)
+    && (x.hasCompletedWorkout || x.completedSessions === 0)
+    && typeof x.noPlannedWorkouts === 'boolean'
+    && (x.statistics.plannedWorkoutDays === null || x.noPlannedWorkouts === (x.statistics.plannedWorkoutDays === 0))
     && v.nullable(x.statistics.plannedWorkoutDays, n => nonnegative(n) && n <= 366)
     && v.nullable(x.statistics.routineAchievementPercent, n => fraction(n, 100))
     && v.nullable(x.effectiveWorkoutDays, n => fraction(n, 366)) && nonnegative(x.unknownPlanDays) && x.unknownPlanDays <= 366

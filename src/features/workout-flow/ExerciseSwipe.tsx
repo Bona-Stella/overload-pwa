@@ -23,7 +23,8 @@ const settleTime = 220
 const directionOf = (distance: number): Direction => distance < 0 ? 'next' : 'previous'
 
 function blocksSwipe(target: Element, viewport: HTMLElement) {
-  if (target.closest(interactive)) return true
+  const control = target.closest(interactive)
+  if (control && !control.hasAttribute('data-workout-title-detail')) return true
   for (let element: Element | null = target; element && element !== viewport; element = element.parentElement) {
     if (element.scrollWidth > element.clientWidth && /^(auto|scroll)$/.test(getComputedStyle(element).overflowX)) return true
   }
@@ -103,8 +104,8 @@ export function ExerciseSwipe({ options, cardio, position, skipSlide, children }
     const release = (gesture: Drag, eventTime: number, cancelled = false) => {
       drag = undefined
       if (!gesture.horizontal) return
-      if (!gesture.offset) { reset(); return }
       blockClickUntil = performance.now() + settleTime
+      if (!gesture.offset) { reset(); return }
       const direction = directionOf(gesture.distance)
       const target = latest.current[direction]
       const fast = Math.abs(gesture.distance) >= 24 && eventTime - gesture.lastAt <= 100 &&

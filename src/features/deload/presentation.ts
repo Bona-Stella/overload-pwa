@@ -36,6 +36,12 @@ export function analysisWeeks(analysis?: HomeAnalysis) {
   return analysis?.confirmedWeeks ?? (analysis?.calculationStatus === 'INITIAL' ? analysis.epochInitialWeeks : null)
 }
 
+export const deloadStatusLabel: Record<HomeAnalysis['calculationStatus'], string> = {
+  DISABLED: '분석 꺼짐', AWAITING_TIME_ZONE: '운동 날짜 확인 중', INITIAL: '초기 누적',
+  PAUSED: '누적 일시 정지', CONFIRMED: '누적 확정', AWAITING_REVIEW: '주간 판정 대기',
+  PENDING: '집계 대기', RECALCULATING: '다시 계산 중',
+}
+
 export function deloadProgress(analysis?: HomeAnalysis) {
   if (!analysis || !analysis.enabled && !analysis.displayWeeks) return null
   const weeks = analysis.displayWeeks ?? analysisWeeks(analysis)
@@ -51,7 +57,6 @@ export function deloadProgress(analysis?: HomeAnalysis) {
   return { label: weeksLabel(weeks) + '/' + weeksLabel(threshold) + '주', fill, color, aboveHalf }
 }
 
-export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', FREE: '자율 구성', REST: '완전 휴식' }
 export const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', FREE: '자율 구성', REST: '완전 휴식' }
 export const splitLabel: Record<Split, string> = { ORIGINAL: '원본 요일·분할', PPL: '밀기·당기기·하체', FRONT_BACK: '전면·후면', UPPER_LOWER: '상체·하체', EQUAL: '균등 분배', FREE: '자율 구성', REST: '휴식' }
 export const completedTodayNotice = {
@@ -66,8 +71,8 @@ export const reasonLabel: Record<string, string> = {
   ACTIVE_GENERAL_SESSION: '진행 중인 일반 운동을 먼저 종료해 주세요.',
   AWAITING_TIME_ZONE: '시간대가 확정된 뒤 시작할 수 있어요.',
   CLASSIFICATION_REQUIRED: '일부 운동의 분류가 확인되지 않았어요.',
-  SPLIT_UNAVAILABLE: '원본 운동으로 이 분할을 만들 수 없어요.',
-  SPLIT_ORDER_UNRESOLVED: '원본에서 분할 순서를 확정할 수 없어요.',
+  SPLIT_UNAVAILABLE: '선택한 일정의 운동으로는 이 분할을 만들 수 없어요.',
+  SPLIT_ORDER_UNRESOLVED: '선택한 일정에서 분할 순서를 정할 수 없어요.',
   DELOAD_INSUFFICIENT_DATES: '권장 기간 안에 이 방식으로 운동일을 배치할 수 없어요.',
   CARDIO_TIME_ROUNDS_TO_ZERO: '일부 유산소의 감량 시간이 0분이에요.',
   CARDIO_TARGET_OUT_OF_RANGE: '감량한 유산소 목표가 운동별 입력 범위를 벗어나요.',

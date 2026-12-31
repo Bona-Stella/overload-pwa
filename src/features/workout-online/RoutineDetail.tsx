@@ -1,5 +1,6 @@
 import { Icon } from '../../components/icons/Icon.tsx'
-import { routineDelete } from '../../components/icons/common.tsx'
+import { chevronRight, routineDelete } from '../../components/icons/common.tsx'
+import { useExerciseDetails } from '../../components/search-detail-context.ts'
 import { settingsIcons } from '../../components/icons/settings.tsx'
 import { removeRetention } from '../../components/icons/routine.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -16,6 +17,7 @@ import type { SchedulePreset } from './preset-schedule.ts'
 import { dayNames } from './routine-schedule.ts'
 import type { CardioActivity, Manufacturer, Routine, StandardExercise } from './types.ts'
 import styles from './RoutineDetail.module.css'
+import commonUi from '../../components/ui.module.css'
 
 type Metric = { label: string; value: string | number | null; unit?: string; highlighted?: boolean }
 
@@ -35,12 +37,23 @@ export function ExerciseHeading({ index, name, as: Heading = 'h3' }: { index: nu
   </Heading>
 }
 
+function RoutineExerciseHeading({ index, name, exerciseId }: { index: number; name: string; exerciseId?: string }) {
+  const open = useExerciseDetails()
+  return <div className={styles.exerciseTitleRow}>
+    <ExerciseHeading index={index} name={name} />
+    {exerciseId && open && <Button type="button" variant="quiet" shape="control" className={`${commonUi.detailAction} ${styles.exerciseDetailAction}`}
+      aria-label={`${name} 상세보기`} onClick={event => open({ exerciseId, name }, event.currentTarget, 'routine')}>
+      상세보기<Icon icon={chevronRight} />
+    </Button>}
+  </div>
+}
+
 type RoutineScheduleEntry = { id: string; name: string; number: string; days: number[] }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleEntries, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retention, retry, showSchedule = true, temporary = false }: {
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleEntries, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, onDuplicate, retention, retry, showSchedule = true, temporary = false }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
   scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; managementPending?: boolean; memoActive?: boolean; memosPrepared?: boolean
-  onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode; showSchedule?: boolean
+  onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; onDuplicate?: () => void; deleting?: boolean; retry?: ReactNode; showSchedule?: boolean
   retention?: { retained: boolean; toggle: () => void };
   temporary?: boolean; scheduleEntries?: RoutineScheduleEntry[]
 }) {
@@ -64,6 +77,12 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
     </span>
     {retention.retained ? '보관 취소' : '보관'}
   </Button>
+  const duplicateAction = onDuplicate && <Button variant="secondary" className={styles.duplicate}
+    disabled={managementBlocked && !managementPending} pending={managementPending} onClick={onDuplicate}>
+    <Icon icon={settingsIcons.copy} size={16} />
+    루틴 복제
+  </Button>
+  const besideDelete = retentionAction ?? duplicateAction
   return <section className={styles.detail} aria-label="루틴 상세">
     <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel} action={editAction} />
     <Card hero className={styles.summary}>
@@ -91,7 +110,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
         const manufacturer = placement.manufacturerId && (manufacturers.find(item => item.id === placement.manufacturerId)?.name ?? '현재 목록에 없는 제조사')
         const equipment = [placement.loadType && LOAD_LABELS[placement.loadType], manufacturer].filter(Boolean).join(' · ')
         return <Card key={placement.id} className={styles.exercise} aria-label={`웨이트 ${index + 1}`}>
-          <ExerciseHeading index={index} name={placement.exerciseName} />
+          <RoutineExerciseHeading index={index} name={placement.exerciseName} exerciseId={placement.standardExerciseId} />
           <div className={styles.metadata}>
             <span title={muscle}>{muscle}</span>
             {equipment && <span title={equipment}>{equipment}</span>}
@@ -113,7 +132,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
       {cardio.map(({ id, plan }, index) => {
         const description = cardioDescription(plan, activities)
         return <Card key={id} className={styles.exercise} aria-label={`유산소 ${index + 1}`}>
-          <ExerciseHeading index={index} name={plan.name} />
+          <RoutineExerciseHeading index={index} name={plan.name} exerciseId={plan.standardExerciseId} />
           <div className={styles.metadata}><span title={description}>{description}</span></div>
           <CardioGoalRows plan={plan} className={styles.cardioGoals} />
         </Card>
@@ -129,12 +148,12 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
             {days.toSorted((a, b) => a - b).map(day => <span key={day}>{dayNames[day - 1]}</span>)}
           </span>
         </li>)}</ol>
-      </Card> : <p className={styles.empty} aria-busy={!entries && scheduleLoading}>{entries ? '배정된 주간 일정 없음' : scheduleLoading ? '' : '주간 일정을 확인하지 못했습니다.'}</p>}
+      </Card> : <p className={styles.empty} aria-busy={!entries && scheduleLoading}>{entries ? '배정된 주간 일정 없음' : scheduleLoading ? '' : '주간 일정을 확인하지 못했어요.'}</p>}
     </section>}
-    {(retry || onDelete || retention) && <div className={styles.actions}>
+    {(retry || deleteAction || besideDelete) && <div className={styles.actions}>
       {retry}
-      {deleteAction && retentionAction ? <div className={styles.actionPair}>{deleteAction}{retentionAction}</div>
-        : deleteAction ?? retentionAction}
+      {deleteAction && besideDelete ? <div className={styles.actionPair}>{deleteAction}{besideDelete}</div>
+        : deleteAction ?? besideDelete}
     </div>}
   </section>
 }

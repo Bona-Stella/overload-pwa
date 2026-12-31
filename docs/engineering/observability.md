@@ -2,23 +2,6 @@
 
 공통 검수 로그와 V1 운영 연계의 기준이다. 서버·게이트웨이·브라우저의 실제 처리 경계를 기록하고 기존 업무 API와 운동 저장 계약을 적용한다.
 
-## WORK 11 진행 상태
-
-**2026-12-14 KST · WORK 11 기술 구현 COMPLETE.** [최종 기술 마감 및 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
-
-| 단계 | 상태 | 근거 |
-|---|---|---|
-| Phase A · 관측성 조사 | COMPLETE | [조사 및 발견 사항](reports/WORK11-PHASE-A-OBSERVABILITY-AUDIT.md) |
-| Phase B · 구조화 로그 및 장애 추적 기반 | COMPLETE | [구현과 검증](reports/WORK11-PHASE-B-OBSERVABILITY.md) · [R01 라이브러리 검토](reports/WORK11-PHASE-B-R01-LIBRARY-ADOPTION-REVIEW.md) · [R02 표준 라이브러리 적용](reports/WORK11-PHASE-B-R02-LIBRARY-ADOPTION.md) |
-| Phase C · 실제 장애 추적과 수집 검증 | COMPLETE | [최종 추적 보고서](reports/WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md) |
-| Phase C-R01 · 브라우저 진단 배포 | COMPLETE · HIGH RESOLVED | [공통 v0.9.2 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md) |
-| Phase C 후속 · React 및 Worker 장애 검증 | COMPLETE | [격리 Chromium 판정](reports/WORK11-TECHNICAL-CLOSEOUT.md#격리-chromium-판정) |
-| API Docs · 감사 및 보완 | COMPLETE | [제품 HTTP 경로 114/114 및 루프백 관리 경로](../../../overload-server/docs/api/README.md) |
-| Phase D-R01 · 오류 안내와 운동 복구 | IMPLEMENTATION COMPLETE | [구현 및 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증) |
-| Phase D-R02 · 오류 안내 Preview | IMPLEMENTED | [오류 안내 Preview](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md) |
-
-사용자 시각 검수는 **UI PREVIEW REVIEW — DEFERRED**, iPhone Safari·설치형 PWA는 **PENDING — DEVICE VALIDATION**, Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**이다. 과거 서버 중단 원인은 **UNKNOWN**이다. 다음 작업은 WORK 10의 주간 일정 드래그 및 날짜 스와핑이며, 이후 WORK 12에서 설정의 고객지원 및 정보 영역을 다룬다. [후속 검수](reports/WORK11-TECHNICAL-CLOSEOUT.md#후속-검수) · [다음 작업](reports/WORK11-TECHNICAL-CLOSEOUT.md#다음-작업)
-
 ## 구조화 기록
 
 Backend는 SLF4J·Logback과 Spring Boot 4.1의 `StructuredLogFormatter`를 사용한다. 공통 검수의 접근·업무·진단 logger만 INFO로 활성화한다. 일반 프레임워크 경고는 고정 이벤트, logger·예외 클래스와 사용 가능한 Request ID만 출력한다. 프록시와 실행기는 유한 큐를 사용해 JSONL을 기록한다. 구조화 레코드는 한 줄이고 UTF-8을 사용한다. [Spring Boot 로깅](https://docs.spring.io/spring-boot/4.1/reference/features/logging.html)
@@ -54,7 +37,7 @@ Backend는 SLF4J·Logback과 Spring Boot 4.1의 `StructuredLogFormatter`를 사�
 | `workout.read.failed`, `workout.write.failed`, `workout.session.failed`, `routine.request.failed`, `deload.request.failed`, `catalog.video.failed` | 기존 scoped API 응답에서 발생하는 시스템/의존성 이유. HTTP 400 대다수, 401·403·404·일반 409·429에는 전용 시스템 예외 로그를 만들지 않는다 |
 | `auth.storage.failed`, `auth.email.delivery_failed`, `auth.oidc.exchange_failed`, `auth.oidc.callback_failed`, `auth.oidc.session_failed`, `auth.session.cookie_failed`, `account.withdrawal.failed`, `account.withdrawal.session_cleanup_failed` | 인증 접근·외부 서비스·세션·탈퇴 트랜잭션 및 뒤따르는 정리 실패를 구분 |
 | `workout.start.transaction.completed`, `workout.start_deload.transaction.completed`, `workout.snapshot.transaction.completed`, `workout.finish.transaction.completed`, `workout.editor_transfer.transaction.completed`, `workout.abandon.transaction.completed`, `workout.resolution.transaction.completed`, `workout.record_edit.transaction.completed`, `workout.record_delete.transaction.completed`, `account.workout_reset.transaction.completed`, `account.withdrawal.transaction.completed` | transaction synchronization이 확인한 COMMITTED/ROLLED_BACK/UNKNOWN. START·SNAPSHOT·FINISH에서 관측된 반복은 `writeResult:CONFIRMED_EXISTING`, 첫 적용은 `APPLIED`. 작업이 도착했어도 트랜잭션 시작이 실패하면 오류 사건과 HTTP를 확인 |
-| `job.execution.completed`, `job.execution.failed`, `job.execution.recovered`, `job.transaction.rolled_back` | 임시 인증 정리, 운동/디로딩 자동 종료, 주간 확정·순환, 일별 훈련 리뷰. 공회차는 집계에 반영하고 사건은 처리 건수 또는 이상 전이 중심으로 기록. 반복 실패 로그는 작업별 최대 5분마다 |
+| `job.execution.completed`, `job.execution.failed`, `job.execution.recovered`, `job.transaction.rolled_back` | 임시 인증 정리, 운동/디로딩 자동 종료, 주간 확정·순환, 일별 훈련 리뷰, 완료한 문의 삭제. 공회차는 집계에 반영하고 사건은 처리 건수 또는 이상 전이 중심으로 기록. 반복 실패 로그는 작업별 최대 5분마다 |
 | `client.*`, `workout.sync.*`, `pwa.update.*` | [수집 API의 허용 이벤트](../../../overload-server/docs/api/client-diagnostics.md). 서버가 보고를 수신한 사실과 브라우저가 관측한 사건을 함께 확인 |
 
 4176은 요청에 릴레이 UUID를 생성하고 4175는 독립 UUID를 생성한다. 4176의 로그는 4175가 응답한 ID를 `upstreamProxyRequestId`로 기록한다. 브라우저가 받은 `X-Overload-Review-Request`는 요청이 4175에 도달하면 4175 ID, 그 전 연결 거부면 4176 ID다. 게이트웨이는 외부 전달 키·ID를 교체하며 Spring의 검수 전달 ID는 일치하는 실행별 키로만 수락한다. 공개 `X-Request-ID`는 Servlet 진입 시 생성한 별도 UUID이고 REQUEST·ERROR에서 동일하다. MDC는 복원/제거된다. 현재 Servlet 동기 처리와 스케줄러의 독립 작업 UUID가 구현 범위다. 비동기 Servlet 업무를 도입할 때 해당 실행자에서 명시적으로 문맥을 전달한다.
@@ -67,7 +50,7 @@ Servlet 진입 전에 거부된 HTTP/TLS는 앞단에서 확인한다. Security�
 
 브라우저 큐는 탭별 `sessionStorage`를 사용하며 기존 운동 IndexedDB와 수명이 분리된다. 24시간·100건·128KiB, 8건씩, 동시 전송 1개, 실패당 최대 5회, 요청 5초 및 5초 기반 지수 backoff, 429 최대 300초 반영, 30초 중복 억제 정책이다. 계정 변경 및 확인된 운동 초기화에서 큐를 비운다. 저장 공간/전송 실패 시 유한 메모리 큐 또는 폐기가 가능하며 업무 요청을 기다리게 하지 않는다. JavaScript가 실행되지 않으면 이 큐를 사용할 수 없다. Worker의 진단 메시지는 best effort다. 운영에서 Source Map을 사용하면 해당 릴리스의 private artifact에 따로 보관한다.
 
-Phase C에서 공통 검수 v0.9.1의 전용 브라우저 진입점에 초기화가 빠져 있음을 확인했다. C-R01에서 공통 v0.9.2를 적용했고, PC·LAN Chromium의 실제 오류가 Spring 수집 로그에 해당 진단 ID와 함께 남는 것을 확인했다. 부재를 조사할 때는 서버 수신 상태와 브라우저 진입점 및 실제 전송을 함께 확인한다. [C-R01 배포 증거](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md)
+브라우저 진단이 보이지 않으면 서버 수신 상태, 브라우저 진입점의 초기화, 실제 전송을 함께 확인한다.
 
 ## 사용자용 오류 상세
 
@@ -79,7 +62,7 @@ Phase C에서 공통 검수 v0.9.1의 전용 브라우저 진입점에 초기화
 
 관리 응답은 `Cache-Control: no-store`를 보낸다. 키·루프백·허용 경로 검사를 통과한 GET만 처리하며 브라우저 쿠키·Origin·Authorization을 인가에 사용하지 않는다. 공개 Spring, PC 4175 및 TLS 4176에서 두 관리 접두사를 차단한다. 운영 배포는 내부 접근 경계를 별도로 적용한다.
 
-Liveness는 Spring의 프로세스 상태, readiness는 Spring 수명주기와 Flyway 성공 이력에 대한 DB 확인을 사용한다. 5초 간격으로 비동기 단일 검사를 실행한다. SQL timeout은 1초다. 검사 진행 및 결과가 2초를 넘기거나 표본이 15초 이상 오래되면 DOWN으로 판정한다. 관리 HTTP가 DB 작업을 기다리지 않는다. 기본 동기 DB indicator는 비활성이고 애플리케이션의 Hikari 정책은 그대로 적용된다.
+Liveness는 Spring의 프로세스 상태, readiness는 Spring 수명주기와 Flyway 성공 이력에 대한 DB 확인을 사용한다. 검사는 정기 작업의 공용 스케줄러와 분리된 전용 스레드에서 한 번에 하나씩, 이전 검사가 끝난 뒤 5초 간격으로 실행한다. 오래 걸리는 정기 작업은 준비 상태에 영향을 주지 않는다. SQL timeout은 1초다. 검사 진행 및 결과가 2초를 넘기거나 표본이 15초 이상 오래되면 DOWN으로 판정한다. 관리 HTTP가 DB 작업을 기다리지 않는다. 기본 동기 DB indicator는 비활성이고 애플리케이션의 Hikari 정책은 그대로 적용된다.
 
 | 지표 | 의미 |
 |---|---|
@@ -94,7 +77,7 @@ HTTP 완료 집계는 서버 응답 처리의 관측이다. 실제 네트워크 
 
 ## 저장 경로와 보존
 
-`logs/common-review/observability/`는 공통 검수에서 실제 수집할 신규 경로다. 기존 gateway.jsonl, TLS·카탈로그·기동 로그는 별도의 과거 근거다.
+`logs/common-review/observability/`는 공통 검수에서 실제 수집할 신규 경로다.
 
 | 디렉터리 / 출처 | 적용 정책 |
 | --- | --- |
@@ -119,7 +102,7 @@ HTTP 완료 집계는 서버 응답 처리의 관측이다. 실제 네트워크 
 | Spring/Node 종료·Windows 재부팅 | 실행 instance + PID를 확인 → `process.stop_requested`, child exit code/signal, timeout → `Get-WinEvent`의 System ID 42/41/1074/6005/6006/6008 및 Application 오류를 timestamp/ID만 조회. 다음 실행이 기록한 종료 공백은 실제 원인 미확정으로 남긴다. |
 | Docker 종료·디스크 | 대상 컨테이너를 확인해 `docker inspect --format '{{.State.ExitCode}} {{.State.OOMKilled}} {{.State.FinishedAt}} {{.RestartCount}}' <container>`와 필요 시 제한된 `docker events --filter type=container --filter event=die`를 사용한다. `Get-PSDrive -PSProvider FileSystem`, OS CPU/메모리 및 프로세스 현재 상태는 시계열과 구분한다. |
 | 운동 저장 미확인 | `workout.*.transaction.completed`→Spring 응답→프록시 close→`workout.sync.failed` ACK_UNKNOWN 및 READBACK/REPLAY의 순서 확인. 동일 업무 요청 보호는 제품 상태로 재확인한다. |
-| 빈 화면·업데이트 | 공개 버전/Health/HTML/worker와 asset의 실제 해시를 확인 → `proxy.asset.failed` 및 `pwa.update.failed` 단계 → 브라우저 형식 오류·렌더 fallback. 모듈 자체 미실행이면 브라우저 진단이 없을 수 있다. 진행 중인 운동에 자동 새로고침을 사용하지 않는다. |
+| 빈 화면·업데이트 | 공개 버전/Health/HTML/worker와 asset의 실제 해시를 확인 → `proxy.asset.failed` 및 `pwa.update.failed` 단계 → 브라우저 형식 오류·렌더 fallback. 앱 파일을 받지 못해 모듈이 실행되지 않으면 `index.html`이 파일을 최대 두 번 다시 받아 보고, 서버가 응답하면 문서를 한 번만 새로 연다. 실패 기록은 기기에 두었다가 다음에 앱이 열릴 때 `client.boot.failed` ASSET 또는 STARTUP으로 보내므로, 다시 열리지 않은 기기의 실패는 서버에 없다. 앱이 실행된 뒤 진행 중인 운동에는 자동 새로고침을 사용하지 않는다. |
 | 진단 자체 실패 | 404 비활성, 403 출처/credential, 429 예산, `log.write.dropped`와 그 건수·디스크 용량을 확인한다. 배포 번들의 진입점과 실제 수신 POST를 대조한다. 204 이후 파일 보존은 별도로 확인한다. |
 
-운영 계획은 Cloudflare → Caddy → Spring·정적 셸, PostgreSQL 내부 연결이다. Cloudflare Ray ID와 Caddy response의 서버 생성 Request ID를 검색 속성에 연결한다. Caddy access·TLS·upstream 이벤트는 분리하되 client IP 전달은 기존 신뢰 경계를 따른다. 쿠키·집계용 IP·User-Agent·CSRF·OAuth 쿼리와 민감한 헤더는 기본 수집에서 제외하고 Docker socket을 외부에 공개하지 않는다. 서비스/환경/레벨/이벤트 분류와 정규화 route의 저카디널리티 필드만 인덱스·메트릭 후보로 사용한다. 운영에서 TTL·접근 권한·유실 시 서비스 독립성·릴리스 매칭을 검증한 뒤 수집 여부를 결정한다. [운영 인증 경계](../../../overload-server/docs/engineering/auth-deployment.md) · [Cloudflare Ray ID](https://developers.cloudflare.com/fundamentals/reference/cloudflare-ray-id/) · [Caddy 접근 로그](https://caddyserver.com/docs/caddyfile/directives/log) · [Docker 보존](https://docs.docker.com/engine/logging/drivers/local/)
+공개 주소는 DNS only이며 요청은 Caddy → Spring·정적 셸로 바로 들어오고 PostgreSQL은 내부에서 연결한다. Caddy response의 서버 생성 Request ID를 검색 속성에 연결한다. Caddy access·TLS·upstream 이벤트는 분리하되 client IP 전달은 기존 신뢰 경계를 따른다. 쿠키·집계용 IP·User-Agent·CSRF·OAuth 쿼리와 민감한 헤더는 기본 수집에서 제외하고 Docker socket을 외부에 공개하지 않는다. 서비스/환경/레벨/이벤트 분류와 정규화 route의 저카디널리티 필드만 인덱스·메트릭 후보로 사용한다. 운영에서 TTL·접근 권한·유실 시 서비스 독립성·릴리스 매칭을 검증한 뒤 수집 여부를 결정한다. [운영 인증 경계](../../../overload-server/docs/engineering/auth-deployment.md) · [Caddy 접근 로그](https://caddyserver.com/docs/caddyfile/directives/log) · [Docker 보존](https://docs.docker.com/engine/logging/drivers/local/)

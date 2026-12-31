@@ -11,8 +11,9 @@ import type { MemoCombination, MemoEdit, MemoResult, MemoView } from './combinat
 import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
+import type { RoutineDeleteTarget } from './types.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, WorkoutSettingsPatch, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
-  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery, ClosedRoutineCandidates, DeloadStart, DeloadAbandon } from './types.ts'
+  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery, ClosedRoutineCandidates, DeloadStart, WorkoutCancel } from './types.ts'
 import * as v from './validation.ts'
 import { matchesWorkoutSettings, workoutSettings } from './workout-settings.ts'
 import type { CardioLookup, RecentCardio, RecentPerformance, WeightLookup } from './recent-performance.ts'
@@ -27,7 +28,7 @@ export class WorkoutApiError extends Error {
   readonly component?: HttpEvidence['component']
   readonly diagnostic?: DiagnosticReference
   constructor(code: string, status = 0, evidence?: HttpEvidence) {
-    super('운동 요청을 완료하지 못했습니다.'); this.code = code; this.status = status
+    super('운동 요청을 완료하지 못했어요.'); this.code = code; this.status = status
     this.requestId = evidence?.requestId; this.proxyRequestId = evidence?.proxyRequestId
     this.component = evidence?.component
     if (code === 'RESPONSE_INVALID' && evidence) this.diagnostic = recordHttpError('dto', evidence)
@@ -134,21 +135,22 @@ export class WorkoutApi {
     envelope(result.data, scope, result.evidence)
     return { scope, routines: result.data.routines }
   }
-  async bootstrap(userId: string, signal: AbortSignal): Promise<{ scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; manufacturerPreferences: ManufacturerPreferences; routines: RoutineList['routines'] }> {
+  async bootstrap(userId: string, signal: AbortSignal): Promise<{ active: Session | null; data: { scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; manufacturerPreferences: ManufacturerPreferences; routines: RoutineList['routines'] } }> {
     const scoped = this.readBootstrapScope(userId, signal).then(async ({ scope, routines }) => {
       if (retiredWorkoutScope(scope)) throw new WorkoutApiError('WORKOUT_GENERATION_UNVERIFIED')
-      const [settings, manufacturerPreferences] = await Promise.all([
+      const [settings, manufacturerPreferences, { session: active }] = await Promise.all([
         this.getWorkoutSettings(scope, signal),
         this.manufacturerPreferences(scope, signal),
+        this.active(scope, signal),
       ])
-      return { scope, routines, settings, manufacturerPreferences }
+      return { active, data: { scope, routines, settings, manufacturerPreferences } }
     })
-    const [data, exercises, manufacturers] = await Promise.all([
+    const [{ active, data }, exercises, manufacturers] = await Promise.all([
       scoped,
       this.catalog(userId, signal),
       this.manufacturers(userId, signal),
     ])
-    return { ...data, exercises, manufacturers }
+    return { active, data: { ...data, exercises, manufacturers } }
   }
   async catalog(userId: string, signal: AbortSignal): Promise<StandardExercise[]> {
     const { status, data, evidence } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/search-data', 'GET', undefined, signal)
@@ -249,6 +251,10 @@ export class WorkoutApi {
     const result = await this.transport.workoutRequest(scope.userId, idPath('/api/v1/routines', id), 'DELETE', { dataGeneration: scope.dataGeneration, expectedVersion }, signal)
     if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
   }
+  async deleteRoutines(scope: Scope, routines: RoutineDeleteTarget[], signal: AbortSignal) {
+    const result = await this.transport.workoutRequest(scope.userId, '/api/v1/routines', 'DELETE', { dataGeneration: scope.dataGeneration, routines }, signal)
+    if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
+  }
   async readCurrentWorkoutSettings(userId: string, signal: AbortSignal) {
     const { status, data, evidence } = await this.transport.workoutRequest(userId, '/api/v1/workout-settings', 'GET', undefined, signal, true)
     if (status !== 200 || !workoutSettings(data)) throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
@@ -280,9 +286,10 @@ export class WorkoutApi {
       && value.workoutDate === request.workoutDate && value.startedTimeZone === request.startedTimeZone
       && Date.parse(value.startedAt) === Date.parse(request.startedAt), request.id, [200, 201])
   }
-  abandonDeload(scope: Scope, session: Session, body: DeloadAbandon, signal: AbortSignal) {
+  /** Discards a workout in progress. The server erases a general workout and closes an unperformed deload one. */
+  cancelWorkout(scope: Scope, session: Session, body: WorkoutCancel, signal: AbortSignal) {
     return this.call<Session>(scope, idPath(root, session.id) + '/abandon', 'POST', body, signal, value => v.session(value)
-      && value.status !== 'ACTIVE' && value.initialPlan.routineId === null && !v.sessionSourceChanged(session, value)
+      && value.status !== 'ACTIVE' && !!value.deletedAt && !v.sessionSourceChanged(session, value)
       && value.editorDeviceId === body.editorDeviceId && value.writerEpoch === body.writerEpoch
       && value.localRevision === body.localRevision && BigInt(value.version) === BigInt(body.expectedVersion) + 1n, session.id)
   }

@@ -5,13 +5,15 @@ import { activeCardio, activeWeights } from '../../../src/features/home/model.ts
 import { actualSetWeight } from '../../../src/features/workout-online/bodyweight-load.ts'
 import { projectCardioResult } from '../../../src/features/workout-online/cardio-measurement.ts'
 import { cardioCompletionInput } from '../../../src/features/workout-local/completion-input.ts'
+import { memoryMemoStore } from '../../../src/features/demo/demo-memos.ts'
 import { CombinationMemoSession } from '../../../src/features/workout-online/combination-memo-session.ts'
+import type { MemoStore } from '../../../src/features/workout-online/combination-memo-session.ts'
 import { CombinationMemoStore } from '../../../src/features/workout-online/combination-memo-storage.ts'
 import type { CardioPlan, Equipment, InitialPlan, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 import { countDraft, decimalDraft } from '../../../src/features/workout-online/validation.ts'
 import { restSeconds } from '../../../src/features/workout-local/model.ts'
 import { suggestedReps } from '../../../src/features/workout/reps.ts'
-import type { ActualCardio, CardioFocusData, SetDraft, SetResult, SetRow, WeightAdvice, WeightFocusData } from '../../../src/features/workout-flow/types.ts'
+import type { ActualCardio, CardioFocusData, SetDraft, SetResult, SetRow, WeightFocusData } from '../../../src/features/workout-flow/types.ts'
 import { defaultRestPolicy } from '../../../src/features/workout-online/workout-settings.ts'
 import type { WorkoutSettingsResponse } from '../../../src/features/workout-online/types.ts'
 import { newId } from '../../../src/id.ts'
@@ -20,15 +22,19 @@ import type { RestMiddleSeconds } from '../../../src/features/workout-flow/rest-
 
 export const reviewSettings: WorkoutSettingsResponse = {
   userId: '10000000-1111-4222-8333-000000000001', dataGeneration: '0', version: '0',
-  rest: defaultRestPolicy, alerts: accountAlertPreferences(defaultRestAlerts),
+  rest: defaultRestPolicy, restMode: 'INTERVALS', uniformRestSeconds: 120, alerts: accountAlertPreferences(defaultRestAlerts),
 }
 export const reviewClock = () => Date.now()
 
-export function reviewCombinationMemos() {
+// A guide owns one disposable session. Its editor must never open the device memo DB.
+export const guideCombinationMemos = () => reviewMemos(memoryMemoStore())
+export const reviewCombinationMemos = () => reviewMemos(new CombinationMemoStore('overload.review-combination-memos.v1'))
+
+function reviewMemos(store: MemoStore) {
   const unavailable = async () => { throw new Error('Review memos are device-local') }
   return new CombinationMemoSession({ userId: newId(), dataGeneration: '0' },
     { combinationMemo: unavailable, saveCombinationMemo: unavailable }, () => true, () => false, () => {},
-    new CombinationMemoStore('overload.review-combination-memos.v1'))
+    store)
 }
 
 export type ReviewWeight = WeightFocusData & { memo: string } & {
@@ -152,9 +158,10 @@ export function nextPending(session: ReviewSession) {
 
 export function recordCardio(cardio: ReviewCardio, estimate = false): ActualCardio {
   const timerMs = cardio.accumulated
-  return projectCardioResult({ timerMs, ...cardioCompletionInput(cardio.draft, cardio.plan.kind, timerMs, estimate) })
+  return projectCardioResult({ ...cardioCompletionInput(cardio.draft, cardio.plan.kind, timerMs, estimate) })
 }
 
+type WeightAdvice = { text: string; advice?: 'increase' | 'decrease' | 'maintain'; kg?: string; reps?: string }
 export function sessionAdvice(session: ReviewSession, weight: ReviewWeight, final = false): WeightAdvice {
   const initial = session.initialPlan.weightExercises.find(p => p.sessionExerciseId === weight.id)
   if (session.deload) return { text: '디로딩 운동 · 검토 제외' }

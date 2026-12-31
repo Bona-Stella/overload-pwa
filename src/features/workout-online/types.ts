@@ -7,10 +7,12 @@ export type Instant = string
 export type Scope = { userId: UUID; dataGeneration: Counter; resetGeneration?: Counter }
 export type RestInterval = Readonly<{ minReps: number; maxReps: number | null; seconds: number }>
 export type RestPolicy = readonly RestInterval[]
+/** Which stored rest time the timer uses. The other one is kept. */
+export type RestMode = 'UNIFORM' | 'INTERVALS'
 export type AccountRestAlerts = { visual: 'OFF' | 'DIM' | 'FLASH'; top: boolean; bottom: boolean; thresholdSeconds: 3 | 5 | 10
   endSound: boolean; middleSound: boolean; middleAtSeconds: 20 | 30 | 60; volume: number }
-export type WorkoutSettingsResponse = Scope & { version: Counter; rest: RestPolicy; alerts: AccountRestAlerts }
-export type WorkoutSettingsChanges = { rest?: RestPolicy; alerts?: Partial<AccountRestAlerts> }
+export type WorkoutSettingsResponse = Scope & { version: Counter; rest: RestPolicy; restMode: RestMode; uniformRestSeconds: number; alerts: AccountRestAlerts }
+export type WorkoutSettingsChanges = { rest?: RestPolicy; restMode?: RestMode; uniformRestSeconds?: number; alerts?: Partial<AccountRestAlerts> }
 export type WorkoutSettingsPatch = WorkoutSettingsChanges & { dataGeneration: Counter; expectedVersion: Counter }
 export type FrontBackSplit = 'FRONT' | 'BACK'
 export type PplSplit = 'PUSH' | 'PULL' | 'LEGS'
@@ -74,7 +76,7 @@ export type UpdateRoutine = { tag?:RoutineTag|null; dataGeneration: Counter; exp
 export type Start = { id: UUID; dataGeneration: Counter; routineId: UUID; editorDeviceId: UUID; startedAt: Instant; workoutDate: string; startedTimeZone: string }
 export type DeloadStart = Omit<Start, 'routineId'> & { planId: UUID; expectedPlanVersion: Counter }
 export type StartRequest = Start | DeloadStart
-export type DeloadAbandon = { dataGeneration: Counter; expectedVersion: Counter; editorDeviceId: UUID;
+export type WorkoutCancel = { dataGeneration: Counter; expectedVersion: Counter; editorDeviceId: UUID;
   writerEpoch: Counter; localRevision: Counter; confirm: true }
 type PlannedWeight = Equipment & { standardExerciseId: UUID; exerciseName: string; setCount: number; minReps: number; maxReps: number; initialWeightKg: Decimal }
 type InitialWeight<Approved> = PlannedWeight & { sessionExerciseId: UUID; sourcePlacementId: UUID; approvedWeightKg: Approved }
@@ -177,3 +179,4 @@ export type ClosedPage = Scope & { range: ClosedRange; sessions: ClosedSummary[]
 
 export type ClosedRoutineCandidate = { key: string; name: string; lastClosedAt: Instant }
 export type ClosedRoutineCandidates = Scope & { items: ClosedRoutineCandidate[]; nextCursor: string | null }
+export type RoutineDeleteTarget = { id: string; expectedVersion: string }

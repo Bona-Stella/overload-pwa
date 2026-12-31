@@ -20,6 +20,7 @@
 .dateSlot { display: grid; place-items: center; height: 14px; }
 .dateSlot[data-week-dot]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .mark { display: block; min-height: 17px; line-height: 17px; margin-top: 5px; font-size: 13px; font-weight: 700; }
+.mark:has(> svg[data-glyph]), .info:has(> svg[data-glyph]) { display: grid; place-items: center; min-height: 1lh; }
 .info { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 7px; font-size: 8px; }
 .grid:not([data-vertical]) > .day > .info[data-state='rest'] { margin-block: auto; text-align: center; }
 .grid > .emptyDay { color: var(--text-muted); opacity: .42; pointer-events: none; }

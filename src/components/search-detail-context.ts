@@ -1,4 +1,5 @@
 import {createContext,useContext} from 'react'
 import type {SearchOption} from './SearchList.tsx'
-export const SearchDetailContext=createContext<((option:SearchOption, trigger:HTMLButtonElement)=>void)|null>(null)
+type DetailSource = 'routine' | 'workout'
+export const SearchDetailContext=createContext<((option:Pick<SearchOption, 'exerciseId' | 'name'>, trigger:HTMLButtonElement, source?: DetailSource)=>void)|null>(null)
 export const useExerciseDetails=()=>useContext(SearchDetailContext)

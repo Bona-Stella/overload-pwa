@@ -31,7 +31,7 @@
 .value small, .limits small { margin-inline-start: .25em; color: var(--text-muted); font-size: var(--font-metadata); }
 .value { color: var(--text-primary); font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); font-variant-numeric: tabular-nums; }
 .value small { font-size: 12px; font-weight: 400; }
-.switch.switch { padding: 0; }
+.line > .switch.switch { justify-items: end; min-height: 48px; padding: 0; }
 .fieldRow { padding: 0; }
 .field.field[data-action-shape] {
   display: block; width: 100%; padding: 7px 0 9px; border-inline-width: 0; border-radius: 0;

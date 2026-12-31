@@ -20,6 +20,7 @@ import { candidateStability } from './record-candidate-stability.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, exerciseFixture, periodFixture, previewFixture } from './deload-ui-data.mjs'
 import { deloadRecordRow } from '../../src/features/deload/presentation.ts'
 import { addDays, dateInZone } from '../../src/features/home/model.ts'
+import { routineSummary } from './review/routine-samples.ts'
 
 const settings = '/api/v1/workout-settings'
 const routines = '/api/v1/routines'
@@ -36,18 +37,50 @@ const schedule = '/api/v1/weekly-schedule'
 const protection = '/api/v1/deload-periods/current'
 const contact = '/api/v1/auth/reauth/email/contact'
 const reauth = '/api/v1/auth/reauth/email'
-const emailLink = '/api/v1/auth/identities/email/link'
 const unlink = '/api/v1/auth/identities/google/unlink'
 const g01 = location.pathname === '/g01'
 const f59 = location.pathname === '/f59'
-const phaseD = location.pathname === '/phase-d'
+const phaseD = location.pathname === '/phase-d' || location.pathname === '/phase-d-standalone'
+const routineMotion = location.pathname === '/routine-motion'
+const deloadMotion = location.pathname === '/deload-motion'
+if (location.pathname === '/phase-d-standalone') Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
 const workoutArrival = location.pathname === '/workout-arrival'
+const guideTab = location.pathname === '/guide-tab'
+const guideRequests = []
+if (guideTab) {
+  const states = { home: 'COMPLETED', routine: 'UNSEEN', workout: 'COMPLETED', records: 'UNSEEN' }
+  const send = window.fetch.bind(window)
+  window.fetch = async (input, options) => {
+    const path = new URL(input, location.origin).pathname
+    if (path === '/api/v1/auth/csrf') return response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
+    if (path !== '/api/v1/guide-states') return send(input, options)
+    const end = options.method === 'PATCH' ? JSON.parse(options.body) : null
+    guideRequests.push(end ? end.guide + ' ' + end.state + ' ' + end.source : 'GET')
+    if (end) states[end.guide] = end.state
+    // The read for the routine tab never returns. The one for records says another device has closed it.
+    else if (guideRequests.length === 2) return new Promise(() => {})
+    else if (guideRequests.length > 2) {
+      states.records = 'COMPLETED'
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    return response({ userId: scope.userId, states: { ...states }, ...(end && { showReplayHint: false }) })
+  }
+}
 const homeWeekReview = location.pathname === '/home-week'
+if (homeWeekReview) {
+  // This review reads Monday as today and Tuesday as a coming day, whatever day it runs on.
+  const RealDate = Date, seoulDay = new RealDate(RealDate.now() + 9 * 3600000).getUTCDay()
+  const sinceMonday = (seoulDay + 6) % 7 * 86400000
+  window.Date = class extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [RealDate.now() - sinceMonday])) }
+    static now() { return RealDate.now() - sinceMonday }
+  }
+}
 const r02 = location.pathname === '/r02'
 const deload = location.pathname.startsWith('/deload-') || homeWeekReview
 const deloadPerform = location.pathname.startsWith('/deload-perform-')
 const deloadTransitions = location.pathname === '/deload-transitions'
-const publicDeload = location.pathname.startsWith('/deload-') && location.pathname.endsWith('-mobile')
+const overdueDeload = location.pathname === '/deload-perform-mobile'
 const deloadRoot = '/api/v1/deload-periods'
 const alternatePreset = '81000000-1111-4222-8333-000000000010'
 const checks = [], measurements = {}, requests = [], holds = new Map()
@@ -63,7 +96,8 @@ const release = (path, method = 'GET', reply) => {
 }
 const store = new WorkoutStore()
 let serverSettings = structuredClone(bootstrap.settings), active = null
-let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
+let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail = 'f•••@e•••.test'
+const createdRoutines = new Map()
 const longRoutineName = '태그 없는 긴 루틴 이름 '.repeat(8).trim()
 const untaggedRoutine = { ...routine, id: OTHER, name: longRoutineName, tag: null }
 const taggedRoutine = { ...routine, tag: 'PUSH' }
@@ -80,15 +114,11 @@ const finishedDeloadSessions = new Map()
 let terminalDeload = null, fixedEnd = null, lostEnd = true
 let completionNoticeId = null
 if (deloadPerform) {
-  deloadPeriod = periodFixture(publicDeload ? addDays(deloadToday(), -7) : deloadToday())
-  if (publicDeload) {
-    const plan = deloadPeriod.plans[0]
-    plan.plannedDate = deloadToday()
-    active = exerciseFixture(deloadPeriod, { id: '81000000-1111-4222-8333-000000000049', planId: plan.id, expectedPlanVersion: plan.version,
-      startedAt: new Date().toISOString(), workoutDate: deloadToday(), startedTimeZone: deloadPeriod.timeZone, editorDeviceId: EXERCISE })
-  }
+  deloadPeriod = periodFixture(overdueDeload ? addDays(deloadToday(), -7) : deloadToday())
+  if (overdueDeload) deloadPeriod.plans[0].plannedDate = deloadToday()
 }
-let benchmarkAvailable = true, emailLoginLinked = false, verifiedAt
+if (deloadMotion) deloadPeriod = periodFixture(deloadToday())
+let benchmarkAvailable = true, verifiedAt
 let candidateRevision = 0
 const candidateDate = '2026-12-04T02:00:00Z'
 function candidateRows(query, region) {
@@ -111,14 +141,13 @@ async function fetcher(input, options) {
   } else if (path === settings) reply = response(serverSettings)
   else if (path === settings + '/manufacturers') reply = response({ ...scope, version: '0', useAll: true,
     selectedIds: [], lockedIds: [], routineCounts: {} })
-  else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId, tier: publicDeload ? 'TEST' : 'FREE', ...(publicDeload ? { publicDemo: true, deviceId: DEVICE } : {}) })
+  else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId, tier: 'FREE' })
   else if (path === '/api/v1/auth/csrf') reply = response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
   else if (path === '/api/v1/auth/identities') reply = response({
-    identities: [...(g01 && emailLoginLinked ? [{ id: EXERCISE, provider: 'email' }] : []),
+    identities: [{ id: EXERCISE, provider: 'email' },
       ...(hasGoogle ? [{ id: OTHER, provider: 'google' }] : [])],
   })
-  else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail, emailLoginLinked, ...(verifiedAt && { emailProof: { verifiedAt: new Date(verifiedAt).toISOString(), checkedAt: new Date().toISOString(), expiresAt: new Date(verifiedAt + 600_000).toISOString(), valid: true } }) } : { status: 'REQUIRED' })
-  else if (path === emailLink) reply = response({ status: 'ALREADY_LINKED', identity: { id: EXERCISE, provider: 'email' } })
+  else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail, ...(verifiedAt && { emailProof: { verifiedAt: new Date(verifiedAt).toISOString(), checkedAt: new Date().toISOString(), expiresAt: new Date(verifiedAt + 600_000).toISOString(), valid: true } }) } : { status: 'REQUIRED' })
   else if (path === reauth + '/request') reply = response({ status: 'ACCEPTED', challengeId: OTHER }, 202)
   else if (path === reauth + '/verify' || path === unlink) {
     if (path.endsWith('/verify')) verifiedAt = Date.now()
@@ -127,24 +156,36 @@ async function fetcher(input, options) {
   else if (path === devices) reply = response({ userId: scope.userId, currentDeviceId: hasDevice ? DEVICE : null,
     devices: hasDevice ? [{ deviceId: DEVICE, current: true, status: 'SIGNED_IN', os: 'macOS', browser: 'Chrome',
       deviceType: 'DESKTOP', executionEnvironment: 'BROWSER', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }] : [] })
+  else if (routineMotion && path === routines && method === 'POST') {
+    const created = { ...scope, id: body.id, name: body.name, tag: body.tag, version: '1', createdAt: new Date().toISOString(),
+      weightPlacements: body.weightPlacements.map(placement => ({ ...placement, exerciseName: '벤치프레스', approvedWeightKg: placement.initialWeightKg, deletedAt: null })),
+      cardioPlacements: body.cardioPlacements.map(placement => ({ ...placement, deletedAt: null })) }
+    createdRoutines.set(created.id, created)
+    routineSummaries = [...routineSummaries, routineSummary(created)]
+    reply = response(created, 201)
+  }
   else if (path === routines) reply = response({ ...scope, routines: routineSummaries })
   else if (path === routines + '/' + routine.id) reply = response(homeWeekReview ? taggedRoutine : routineDetail)
+  else if (routineMotion && path.startsWith(routines + '/')) {
+    const created = createdRoutines.get(path.split('/').at(-1))
+    reply = created ? response(created) : response({ code: 'ROUTINE_NOT_FOUND' }, 404)
+  }
   else if (homeWeekReview && path === routines + '/' + untaggedRoutine.id) reply = response(untaggedRoutine)
   else if (path === '/api/v1/standard-exercises/search-data') reply = response({ schemaVersion: 1, exercises: bootstrap.exercises })
   else if (path === '/api/v1/standard-exercises/catalog') reply = response({ exercises: [] })
   else if (path === '/api/v1/standard-exercises/cardio-choices') reply = response({ activities: [] })
   else if (path === '/api/v1/manufacturers') reply = response({ manufacturers: [] })
-  else if (homeWeekReview && path === schedule) reply = response({ dataGeneration: scope.dataGeneration,
+  else if (homeWeekReview && path === schedule) reply = response({ ...scope,
     stateVersion: appliedScheduleName ? '1' : '0', activePresetId: OTHER, timeZone: 'Asia/Seoul', autoEnabled: false, nextRotationAt: null,
     appliedScheduleVersion: appliedScheduleName ? '1' : null, appliedAt: appliedScheduleName ? '2026-11-06T00:00:00Z' : null,
     presets: [{ id: alternatePreset, name: '다른 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false, assignments: [] },
       { id: OTHER, name: appliedScheduleName ?? '미적용 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
       assignments: appliedScheduleName ? homeWeekRoutines.map(({ id }, i) => ({ dayOfWeek: i + 1, routineId: id })) : [] }] })
-  else if (path === schedule) reply = response({ dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
+  else if (path === schedule) reply = response({ ...scope, stateVersion: '0', activePresetId: OTHER,
     timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
     presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
       assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: routine.id })) },
-    ...(deload ? [{ id: alternatePreset, name: '순환 제외 검수 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
+    ...(deload || routineMotion ? [{ id: alternatePreset, name: '순환 제외 검수 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
       assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: routine.id })) }] : [])] })
   else if (path === protection) reply = response({ ...scope, period: deloadPeriod })
   else if (deload && path === deloadRoot + '/history') reply = response({ ...scope, nextOffset: null,
@@ -266,12 +307,12 @@ async function fetcher(input, options) {
     toDateExclusive: searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
     routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: g01 ? String(rangeDays(searchParams).length) : '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
     officialWorkoutMs: '0', sessionsWithoutCompleteTiming: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
-  effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0,
+  hasCompletedWorkout: g01, completedSessions: g01 ? 1 : 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0,
   plannedDays: homeWeekReview ? rangeDays(searchParams).map((date, i) => {
     const plan = !appliedScheduleName ? null : i === 0 ? { ...taggedRoutine, tag: null }
       : i === 1 ? { ...untaggedRoutine, tag: 'LEGS' } : null
     return { date, plan, status: plan ? 'PLANNED' : 'REST', scheduleVersion: appliedScheduleName ? '1' : null, reviewStatus: null, reviewRevision: null,
-      achievement: { displayStatus: plan ? 'SCHEDULED' : 'REST', plannedExercises: null, completedExercises: null, selectedSessionId: null, officialFraction: null } }
+      achievement: { displayStatus: plan ? 'SCHEDULED' : 'REST', plannedExercises: null, completedExercises: null, selectedSessionId: null, performedRoutine: null, officialFraction: null } }
   }) : [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
   else if (path === trend) {
     const dates = rangeDays(searchParams)
@@ -331,8 +372,7 @@ async function fetcher(input, options) {
     reply = response({ ...scope, sessionId: fadeRecord.id, version: fadeRecord.version, frozen: null, current: [], approvals: [], routineVersion: null })
   else if (path === activePath) reply = response({ ...scope, session: active })
   else if (deloadPerform && path === startPath + '/deload' && method === 'POST') {
-    if (!deloadPeriod?.plans.some(plan => plan.id === body.planId && plan.version === body.expectedPlanVersion && plan.plannedDate === body.workoutDate)
-      || publicDeload && body.editorDeviceId !== DEVICE) return response({ code: 'DELOAD_PLAN_VERSION_CONFLICT' }, 409)
+    if (!deloadPeriod?.plans.some(plan => plan.id === body.planId && plan.version === body.expectedPlanVersion && plan.plannedDate === body.workoutDate)) return response({ code: 'DELOAD_PLAN_VERSION_CONFLICT' }, 409)
     if (active) return response(active, 200)
     active = exerciseFixture(deloadPeriod, body)
     reply = response(active, 201)
@@ -490,7 +530,7 @@ async function inactiveReads() {
   await measure('historyRetap', () => tap('history'))
   await measure('historyToHome', () => tap('home'))
   await measure('unchangedHomeRoundTrip', async () => { await tap('routines'); await tap('home') })
-  check('A-04 unchanged home round trip reuses its current data', homeReads(measurements.unchangedHomeRoundTrip), [0, 0])
+  check('A-04 returning Home checks recent workouts and the schedule result once', homeReads(measurements.unchangedHomeRoundTrip), [1, 1])
 
   await measure('homeToRoutinesForUpdate', () => tap('routines'))
   routineDetail = { ...routine, name: '다른 기기에서 수정된 루틴', version: (BigInt(routine.version) + 1n).toString() }
@@ -535,7 +575,7 @@ async function inactiveReads() {
       ;(await until(() => [...(settingsMain()?.querySelectorAll('button') ?? [])].find(b => b.textContent.includes('운동 종목 보기')), 'catalog link')).click()
       await until(() => button('설정으로 돌아가기'), 'settings catalog')
     })
-    maskedEmail = email
+    if (email) maskedEmail = email
     hasGoogle = hasDevice = !!email
     await measure(name + 'Return', async () => {
       button('설정으로 돌아가기').click()
@@ -566,7 +606,7 @@ async function inactiveRecovery() {
   const returnToApp = () => {
     window.dispatchEvent(new Event('focus'))
     document.dispatchEvent(new Event('visibilitychange'))
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   }
   try {
     await measure('hideHomeBeforeWeekChange', () => tap('routines'))
@@ -616,14 +656,14 @@ async function inactiveRecovery() {
   await tap('home')
   await until(() => rejected.length, 'retry after ordinary failure')
   release(closed, 'GET', response({ code: 'AUTHORIZATION_DENIED' }, 403))
-  await until(() => document.body.innerText.includes('최근 운동을 불러오지 못했어요'), 'permission-denied empty cache')
+  await until(() => visible('section[aria-label="홈"] [aria-label="최근 운동"] [data-content-state="error"]'), 'permission-denied empty cache')
   check('A-04 a current denied response removes the cached body', cachedRecent(), false)
   const withoutCache = hold(closed)
   await tap('home')
   await until(() => withoutCache.length, 'retry without a verified body')
   release(closed, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 503))
   await flush()
-  await until(() => document.body.innerText.includes('최근 운동을 불러오지 못했어요'), 'ordinary error without a verified body')
+  await until(() => visible('section[aria-label="홈"] [aria-label="최근 운동"] [data-content-state="error"]'), 'ordinary error without a verified body')
   check('A-04 ordinary failure without a cache shows an error instead of an empty result', cachedRecent(), false)
   await tap('home')
   await until(cachedRecent, 'home recent recovered')
@@ -728,16 +768,17 @@ async function otherTabs() {
       scrollTo(0, 80)
       await flush()
       const beforeRoot = scrollY
-      if (collapsed()) await tap(name)
-      await tap(name)
+      check('the bottom menu is hidden on a history subpage', !!tab(name), false)
+      button('기록으로').click()
       await until(() => !visible('.record-search input'), 'history returns to root')
-      check('T08 history subpage retap follows navigation without settings GET', count(settings, 'GET', subpage), 0)
-      check('F-17 history subpage retap reaches the root top', [beforeRoot > 0, scrollY], [true, 0])
+      await flush()
+      check('T08 leaving a history subpage sends no settings GET', count(settings, 'GET', subpage), 0)
+      check('F-17 leaving a history subpage reaches the root top', [beforeRoot > 0, scrollY], [true, 0])
       history.forward()
       const reopened = await until(() => visible('.record-search input'), 'history Forward restores search')
       check('T08 History Forward preserves the search term', reopened.value, '벤치')
       check('F-17 History Forward enters the subpage at the top', scrollY, 0)
-      await tap(name)
+      button('기록으로').click()
       await until(() => !visible('.record-search input'), 'history root restored')
       padding.remove()
     }
@@ -817,10 +858,12 @@ async function tabReentryScroll() {
     await flush()
     check('F-17 accepted app Back returns to the top and restores focus', [scrollY, document.activeElement === restLink], [0, true])
     await editRest('1235')
+    check('the bottom menu is hidden while the rest draft is open', !!tab('home'), false)
+    visible('section[aria-label="세트 사이 휴식"] button[aria-label="설정으로"]').click()
+    ;(await until(() => button('버리기'), 'leaving protects the rest draft')).click()
     await tap('home')
-    ;(await until(() => button('버리기'), 'tab navigation protects the rest draft')).click()
     await until(() => selectedTab() === 'home' && startButton(), 'Home after draft discard')
-    check('F-59 the draft confirmation completes the waiting tab navigation', scrollY, 0)
+    check('F-59 Home opens at the top after the draft is discarded', scrollY, 0)
   } finally { padding.remove() }
 }
 
@@ -834,7 +877,7 @@ async function recoveryAndStart() {
   await until(() => reading.length, 'online settings refresh')
   await tap('home')
   const returningSchedule = hold(schedule)
-  window.dispatchEvent(new PageTransitionEvent('pageshow'))
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   await until(() => returningSchedule.length && !startButton(), 'browser return locks START while the schedule reloads')
   release(schedule)
   await until(startButton, 'home ready during pending background settings')
@@ -916,7 +959,7 @@ async function tabPublication() {
   })
   const unchangedFrom = requests.length
   await transition('F-59 warm Home', 'settings', 'home', flush)
-  check('F-59 warm Home uses its existing cache', [count(overview, 'GET', unchangedFrom), count(closed, 'GET', unchangedFrom)], [0, 0])
+  check('F-59 warm Home keeps its content while it refreshes once', [count(overview, 'GET', unchangedFrom), count(closed, 'GET', unchangedFrom)], [1, 1])
 
   const first = hold(devices)
   await transition('F-59 latest selection during a slow request', 'home', 'routines', async () => {
@@ -1000,6 +1043,18 @@ async function pageFades() {
     finally { cancelAnimationFrame(id) }
   }
   let nativeCaptures = 0
+  const trace = []
+  const animateElement = Element.prototype.animate
+  const cancelAnimation = Animation.prototype.cancel
+  Element.prototype.animate = function (...args) {
+    const animation = animateElement.apply(this, args)
+    if (args[1]?.duration === 220) trace.push(['start', scene(), this.tagName, performance.now()])
+    return animation
+  }
+  Animation.prototype.cancel = function () {
+    if (this.id === 'screen-arrival') trace.push(['cancel', scene(), performance.now(), new Error().stack])
+    return cancelAnimation.call(this)
+  }
   const startViewTransition = document.startViewTransition?.bind(document)
   if (startViewTransition) document.startViewTransition = (...args) => {
     nativeCaptures++
@@ -1070,13 +1125,14 @@ async function pageFades() {
         check(name + ' retains the source scroll until the destination renders', frames.every(frame => frame.scene !== source || frame.scroll === sourceScroll), true)
         check(name + ' retains the complete settings summary on history traversal', frames.every(frame => frame.settingsReady), true)
       }
-    } finally { cancelAnimationFrame(frameId) }
+    } catch (error) { throw Error(error.message + '\n' + JSON.stringify(trace.slice(-8))) }
+    finally { cancelAnimationFrame(frameId) }
   }
 
   await until(startButton, 'first Home ready')
   check('initial render skips motion', fades().length, 0)
   await transition('Routines tab', openTab('routines'), 'routines', { inspect: true })
-  await transition('Routine creation', () => click('+ 새 루틴'), 'create')
+  await transition('Routine creation', () => click('+ 새 루틴'), 'create', { inspect: true })
   await transition('Routine creation browser back', () => history.back(), 'routines', { native: true })
   await transition('Routine detail', () => click(`${routine.name} 상세`), 'routine-detail')
   await transition('Routine edit', () => click('편집'), 'edit')
@@ -1137,18 +1193,102 @@ async function pageFades() {
   check('navigation never uses native snapshot overlays', nativeCaptures, 0)
 }
 
+async function routineCreationMotion() {
+  const click = async label => (await until(() => button(label), label)).click()
+  const input = async (selector, value) => {
+    const element = await until(() => visible(selector), selector)
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, value)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const dialog = () => visible('dialog[open][data-message-tone="success"]')
+  const sample = () => {
+    const assign = dialog() && [...dialog().querySelectorAll('button')].find(node=>node.textContent.trim()==='배정하기')
+    const css = assign && getComputedStyle(assign)
+    return { time: performance.now(), scene: dialog() ? 'dialog' : visible('form[aria-label="주간 일정 편집"]') ? 'assignment' : visible('form[aria-label="루틴 생성"]') ? 'create' : 'list',
+      dialogs: document.querySelectorAll('dialog[open][data-message-tone="success"]').length,
+      assign: css && { disabled: assign.disabled, background: css.backgroundColor, color: css.color, opacity: css.opacity, filter: css.filter },
+      fade: document.getAnimations().filter(a=>a.id==='screen-arrival').map(a=>({ duration: a.effect.getTiming().duration, easing: a.effect.getTiming().easing, opacity: getComputedStyle(a.effect.target).opacity })) }
+  }
+  await until(startButton, 'home ready')
+  await tap('routines')
+  await click('2번 프리셋 보기')
+  await until(() => visible('[aria-label="2번 프리셋 보기"][aria-pressed="true"]'), 'second preset')
+  await click('+ 새 루틴')
+  await input('input[placeholder="나의 루틴"]', '모션 검수 루틴')
+  await click('+ 웨이트 종목 추가')
+  ;(await until(() => visible('[aria-label="표준 운동 목록"] button'), 'weight choice')).click()
+  await click('설정 중량'); await click('직접 입력')
+  await input('dialog[open] input', '20'); await click('확인')
+  await until(() => !visible('dialog[open]'), 'weight confirmation closed')
+  const protectionReads = hold(protection)
+  const frames = []
+  let frameId = requestAnimationFrame(function record() { frames.push(sample()); frameId = requestAnimationFrame(record) })
+  try {
+    await click('루틴 생성')
+    await until(() => protectionReads.length && !visible('form[aria-label="루틴 생성"]'), 'saved routine awaiting protection read')
+    await flush()
+    check('B-02 holds the initial offer until its revalidation settles', !dialog(), true)
+    release(protection)
+    await until(() => dialog() && button('배정하기'), 'complete creation offer')
+    await flush()
+    const openFrames = frames.filter(f=>f.scene==='dialog')
+    check('B-02 one dialog and enabled assignment on every displayed frame', openFrames.length > 0 && openFrames.every(f=>f.dialogs===1 && f.assign && !f.assign.disabled), true)
+    check('B-02 assignment style stable across the first frames', new Set(openFrames.map(f=>JSON.stringify(f.assign))).size, 1)
+    check('B-02 actual creation requested once', count(routines,'POST'), 1)
+    const begin = frames.length
+    await click('배정하기')
+    await until(() => visible('form[aria-label="주간 일정 편집"]'), 'assignment editor')
+    await until(() => !document.getAnimations().some(a=>a.id==='screen-arrival'), 'assignment fade settled')
+    await flush()
+    const transition = frames.slice(begin)
+    check('B-05 assignment directly follows dialog without a list frame', transition.every(f=>f.scene==='dialog'||f.scene==='assignment'), true)
+    check('B-05 assignment fades with Phase D timing', transition.some(f=>f.scene==='assignment'&&f.fade.some(a=>a.duration===220&&a.easing==='ease-out')), true)
+    check('B-05 assignment preserves the viewed preset', visible('[data-dropdown-label="편집할 주간 일정"]').dataset.value, alternatePreset)
+    const weekday = visible('[data-dropdown-label="월요일 루틴"]')
+    weekday.click()
+    await until(() => visible('[role="listbox"] [role="option"]'), 'assignment candidates')
+    check('B-05 newly saved routine is the first candidate after rest', [...document.querySelectorAll('[role="listbox"] [role="option"]')].some(node=>node.textContent.includes('새 루틴 · 모션 검수 루틴')), true)
+    weekday.click()
+    measurements.routineCreationMotion = frames
+  } finally { cancelAnimationFrame(frameId); release(protection) }
+}
+
+async function deloadRoutineMotion() {
+  await until(() => visible('section[aria-label="디로딩 홈"]'), 'deload home')
+  await tap('routines')
+  await until(() => visible('section[aria-label="디로딩 루틴"]'), 'deload routines')
+  await until(() => !document.getAnimations().some(a=>a.id==='screen-arrival'), 'tab fade settled')
+  const frames = []
+  const sample = () => ({ scene: visible('form[aria-label="루틴 생성"]') ? 'create' : visible('section[aria-label="디로딩 루틴"]') ? 'list' : 'other',
+    fade: document.getAnimations().filter(a=>a.id==='screen-arrival').map(a=>({duration:a.effect.getTiming().duration, easing:a.effect.getTiming().easing, opacity:getComputedStyle(a.effect.target).opacity})) })
+  let frameId = requestAnimationFrame(function record() { frames.push(sample()); frameId = requestAnimationFrame(record) })
+  try {
+    ;(await until(() => button('+ 새 루틴'), 'deload new routine')).click()
+    await until(() => visible('form[aria-label="루틴 생성"]'), 'deload routine creation')
+    await until(() => !document.getAnimations().some(a=>a.id==='screen-arrival'), 'creation fade settled')
+    await flush()
+    check('deload new routine uses the shared 220ms fade', frames.some(f=>f.scene==='create'&&f.fade.some(a=>a.duration===220&&a.easing==='ease-out')),true)
+    check('deload creation paints only source and destination',frames.every(f=>f.scene==='create'||f.scene==='list'),true)
+    ;(await until(() => button('루틴 목록으로'), 'back to deload routines')).click()
+    await until(() => visible('section[aria-label="디로딩 루틴"]'), 'deload list restored')
+    await until(() => !document.getAnimations().some(a=>a.id==='screen-arrival'), 'return fade settled')
+    check('deload routine return keeps the deload theme', document.querySelector('.app-shell').dataset.theme, 'deload')
+    measurements.deloadRoutineMotion = frames
+  } finally { cancelAnimationFrame(frameId) }
+}
+
 async function deloadScreens() {
   const choose = async label => (await until(() => button(label), label)).click()
   const openDetail = async () => (await until(() => visible('button[aria-label^="디로딩 상세"]:not(:disabled)'), 'deload header')).click()
   const eligiblePath = deloadRoot + '/eligibility'
-  await until(() => visible('button[aria-label^="디로딩 상세"]')?.textContent.includes('0/8주'), 'initial gauge')
+  await until(() => visible('button[aria-label^="디로딩 상세"]')?.textContent.includes('누적 0주'), 'initial gauge')
   const slow = hold(eligiblePath)
   await openDetail()
   await until(() => slow.length, 'eligibility in flight')
   await flush()
   check('deload detail retains Home until eligibility arrives', [!!visible('section[aria-label="홈"]'), !!visible('section[aria-label="디로딩 상세"]')], [true, false])
   release(eligiblePath)
-  await until(() => document.body.innerText.includes('최근 7일에 실제 일반 운동'), 'eligibility reasons')
+  await until(() => document.body.innerText.includes('최근 일반 운동 기록이 없어요.'), 'eligibility reasons')
   await choose('디로딩 분석')
   await until(() => visible('[role="switch"]')?.getAttribute('aria-checked') === 'false', 'analysis off')
   deloadEligible = true
@@ -1174,7 +1314,7 @@ async function deloadScreens() {
   const old = { ...scope, request: start, requestJson: JSON.stringify(start) }
   await store.prepareStart(scope, old.request)
   await choose('디로딩 시작')
-  await until(() => document.body.innerText.includes('미전송 운동과 저장 결과'), 'pending workout blocker')
+  await until(() => document.body.innerText.includes('아직 저장하지 않은 운동을 먼저'), 'pending workout blocker')
   check('local fixed START protects the period transition', count(deloadRoot, 'POST'), 0)
   await store.rejectStart(scope, old.requestJson)
   await choose('디로딩 시작')
@@ -1257,7 +1397,7 @@ async function deloadScreens() {
   check('rest conversion uses period version and submits no invented plans',
     [deloadPeriod.currentMethod, deloadPeriod.plans.length, restWrite.body.dates], ['REST', 0, []])
   check('deload surfaces fit the selected Chromium viewport', document.documentElement.scrollWidth <= innerWidth, true)
-  measurements.deloadViewport = [innerWidth, publicDeload ? 'public' : 'normal']
+  measurements.deloadViewport = innerWidth
 }
 
 const workoutEntrance = { from: '32px 0px', to: '0px 0px', duration: 250, easing: 'cubic-bezier(.2, .7, .3, 1)' }
@@ -1277,6 +1417,32 @@ function observeWorkoutStart() {
     return animation
   }
   return { starts, summaries, restore: () => { Element.prototype.animate = animate } }
+}
+
+async function routineTabGuide() {
+  const guide = () => document.querySelector('[data-guide-step]')
+  await until(startButton, 'home before the routine guide')
+  await until(() => guideRequests.length === 1, 'guide states read at sign-in')
+  // The app has started this same download. Press the tab once it has arrived.
+  await Promise.all([import('../../src/features/guides/RoutineExample.tsx'), import('../../src/features/guides/RecordsExample.tsx')])
+  await flush()
+  await tap('routines')
+  check('the routine guide opens while its own read is still waiting', (await until(guide, 'routine guide')).dataset.guideStep, '1')
+  check('the routine list stays under the guide', selectedTab(), 'routines')
+  ;(await until(() => document.querySelector('[data-guide-skip]'), 'skip button')).click()
+  await until(() => !guide(), 'routine guide closed')
+  await until(() => guideRequests.length === 3, 'closed guide saved')
+  check('closing it is saved once', [...guideRequests], ['GET', 'GET', 'routine SKIPPED AUTO'])
+  await tap('home')
+  await until(() => selectedTab() === 'home', 'home after the guide')
+  await tap('routines')
+  await until(() => selectedTab() === 'routines', 'routines again')
+  await flush()
+  check('it does not open again', guide(), null)
+  await tap('history')
+  await until(() => selectedTab() === 'history', 'records tab')
+  await flush()
+  check('a guide just closed on another device stays closed', [guideRequests.at(-1), !!guide()], ['GET', false])
 }
 
 async function generalWorkoutArrival() {
@@ -1314,13 +1480,7 @@ async function deloadPerformances() {
     all.click()
     await until(() => visible('section.record-feed[aria-label="전체 운동 이력"]'), 'common history feed')
   }
-  if (publicDeload) {
-    await until(() => auth.getSnapshot().publicDemoDeviceId === DEVICE, 'verified public login')
-    await until(() => has('다른 사용자가 운동 체험 중'), 'shared active editor')
-    check('public login cannot resume, take over or force-end another login', [!!button('운동 이어가기'), !!button('편집권 가져오기'), !!button('무수행 회차 정리')], [false, false, false])
-    active = null
-    const refresh = await until(() => button('새로고침'), 'shared editor refresh')
-    refresh.click()
+  if (overdueDeload) {
     await choose('계속하기')
     await until(() => !document.querySelector('dialog[open]'), 'advice closed')
     check('the eighth-day prompt keeps the active period and only appears once', has('권장 디로딩 기간이 지났어요'), false)
@@ -1331,10 +1491,9 @@ async function deloadPerformances() {
   check('home START enters from the right like the next exercise', starts, reduced ? [] : [workoutEntrance, workoutEntrance])
   check('workout entrance does not introduce horizontal scrolling', document.documentElement.scrollWidth <= innerWidth, true)
   const started = requests.find(row => row.path === startPath + '/deload')
-  const minimum = publicDeload ? DEVICE : active.editorDeviceId
   check('exercise START preserves the plan version, zoned date and the current editor',
     [started.body.planId, started.body.expectedPlanVersion, started.body.startedTimeZone, started.body.editorDeviceId, Object.hasOwn(started.body, 'routineId')],
-    [deloadPeriod.plans[0].id, '0', 'Asia/Seoul', minimum, false])
+    [deloadPeriod.plans[0].id, '0', 'Asia/Seoul', active.editorDeviceId, false])
   check('the shared warmup uses the sealed deload weight', has('50kg'), true)
   await goHome()
   await choose('운동 이어가기')
@@ -1355,11 +1514,11 @@ async function deloadPerformances() {
   }
   restore()
   if (location.pathname === '/deload-perform-arrival') return
-  if (publicDeload) {
+  if (overdueDeload) {
     await goHome()
     await openDetail()
     await until(() => has('진행 중인 운동을 먼저 종료해 주세요'), 'active session protection')
-    check('public login cannot cancel a period with its own active workout', !!button('디로딩 취소'), false)
+    check('a period cannot be cancelled during its workout', !!button('디로딩 취소'), false)
     await choose('홈으로')
     await choose('운동 이어가기')
     await choose('종료')
@@ -1368,16 +1527,16 @@ async function deloadPerformances() {
     await choose('운동 종료')
     await until(() => requests.some(row => row.path.endsWith('/finish')), 'empty workout finished by its editor')
     const emptyFinish = requests.find(row => row.path.endsWith('/finish'))
-    check('public empty finish preserves its editor and has no performed sets',
+    check('an empty finish keeps its editor and has no performed sets',
       [emptyFinish.body.editorDeviceId, emptyFinish.body.snapshot.performedSets.length, count(startPath + '/deload', 'POST'),
-        requests.some(row => row.path.endsWith('/takeover'))], [DEVICE, 0, 1, false])
+        requests.some(row => row.path.endsWith('/takeover'))], [started.body.editorDeviceId, 0, 1, false])
     await choose('홈으로 돌아가기')
     await openDetail()
     await until(() => button('디로딩 취소'), 'idle period can be cancelled')
     await choose('디로딩 취소')
     await until(() => document.querySelector('dialog[open]'), 'period cancellation confirmation')
     await choose('디로딩 취소')
-    await choose('기간 종료 결과 확인')
+    await choose('다시 확인')
     await until(startButton, 'general training returns immediately after cancellation')
     const ends = requests.filter(row => row.path.endsWith('/cancel'))
     check('cancellation retries the exact request and preserves the prior analysis epoch',
@@ -1401,7 +1560,7 @@ async function deloadPerformances() {
     await choose('운동 종료')
     await until(() => has('운동 기록 요약') && has('DELOAD'), 'common deload finish summary')
     check('deload summary renders neutral facts in the common card', [
-      !!visible('[data-state="deload"]'), has('기준 미달'), has('세트 목표 미달'), has('계획 세트 미수행'), has('오프라인 재실행 허용을 저장하지 못했습니다'),
+      !!visible('[data-state="deload"]'), has('기준 미달'), has('세트 목표 미달'), has('계획 세트 미수행'), has('운동을 이어가지 못할 수 있어요'),
     ], [true, false, false, false, false])
     const finish = requests.find(row => row.path.endsWith('/finish'))
     const ended = [...finishedDeloadSessions.values()].at(-1)
@@ -1427,7 +1586,7 @@ async function deloadPerformances() {
     check('recorded activity suppresses the period cancellation action', !!button('디로딩 취소'), false)
     await choose('디로딩 완료')
     await choose('완료')
-    await choose('기간 종료 결과 확인')
+    await choose('다시 확인')
     await until(() => has('디로딩이 완료되었어요.'), 'completed day protection')
     check('same-day completion keeps protection and refreshes the analysis', [!!startButton(), deloadAnalysis.version], [false, '1'])
     await choose('홈으로')
@@ -1442,7 +1601,11 @@ async function deloadPerformances() {
     check('common history reuses the mixed deload session card', ['디로딩', '웨이트 1종목', '유산소 1종목'].map(text => record.textContent.includes(text)), [true, true, true])
     await choose('달력 열기')
     await until(() => visible('.record-calendar [data-deload-day] [aria-label="디로딩"]'), 'calendar marks the actual period')
+    // Closing the calendar steps back in history, which would undo a tab opened in the same instant.
+    const stepped = new Promise(resolve => addEventListener('popstate', resolve, { once: true }))
     await choose('닫기')
+    await stepped
+    await choose('기록으로')
     await navigateTab('home')
     await openDetail()
     await choose('일반 모드로 복귀')
@@ -1456,22 +1619,22 @@ async function deloadPerformances() {
       requests.filter(row => row.path.endsWith('/return-to-general')).map(row => row.body.dataGeneration),
     ], ['normal', false, true, [scope.dataGeneration]])
     deloadPeriod = null
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(startButton, 'server returned to ordinary training')
     check('return uses the unchanged active general preset', has(routine.name), true)
     const overdue = periodFixture(addDays(deloadToday(), -10), { id: '81000000-1111-4222-8333-000000000099',
       currentMethod: 'REST', currentSplit: 'REST', plans: [] })
     deloadPeriod = overdue
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(() => visible('[aria-label="디로딩 홈"]') && has('오늘 배정된 루틴이 없어요.'), 'overdue active kept until the server closes it')
     check('the calendar deadline alone does not unlock general training', !!startButton(), false)
     terminalDeload = { ...overdue, status: 'COMPLETED', closedDate: overdue.maximumEndDate,
       closedAt: new Date().toISOString(), endReason: 'AUTOMATIC_COMPLETION' }
     deloadPeriod = null
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(startButton, 'automatic closure restores ordinary training')
     deloadPeriod = periodFixture(deloadToday(), { id: '81000000-1111-4222-8333-000000000098' })
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(() => visible('[aria-label="디로딩 홈"]'), 'later deload restores deload history')
     await endHistory()
     await choose('달력 열기')
@@ -1480,7 +1643,7 @@ async function deloadPerformances() {
     const restEnd = await until(() => visible('.record-calendar button[aria-label="' + overdue.maximumEndDate + '"] [aria-label="디로딩"]'), 'automatic rest end boundary')
     check('automatic full rest remains visible without creating performed records', !!restEnd && !requests.some(row => row.path.includes(overdue.id) && row.method === 'POST'), true)
   }
-  measurements.deloadPerform = [innerWidth, publicDeload ? 'public' : 'normal']
+  measurements.deloadPerform = innerWidth
   check('workout and period surfaces fit the selected viewport', document.documentElement.scrollWidth <= innerWidth, true)
 }
 
@@ -1496,7 +1659,7 @@ async function deloadTransitionPublication() {
   const changePeriod = async next => {
     const from = requests.length
     deloadPeriod = next
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(() => count(protection, 'GET', from), 'current period revalidation')
     await flush()
   }
@@ -1626,7 +1789,7 @@ async function homeWeekDetails() {
   }
   const activateSchedule = async name => {
     appliedScheduleName = name
-    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await until(() => heading()?.querySelector('[title]')?.title === name, 'applied schedule name')
   }
   const fixedPositions = () => Array.from(heading().children).slice(0, 2).map(child => {
@@ -1676,7 +1839,7 @@ async function homeWeekDetails() {
   check('D-01 general rest omits the detail action', detail() === null && week().querySelector(':scope > p')?.textContent.endsWith('휴식'), true)
 
   deloadPeriod = periodFixture(deloadToday())
-  window.dispatchEvent(new PageTransitionEvent('pageshow'))
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   await until(() => heading()?.querySelector('[title]')?.title === '디로딩 주간', 'deload schedule')
   checkHeader('D-01 deload header', true)
   check('D-02 deload has no number badge', !!heading().querySelector('[aria-label$="번 일정"]'), false)
@@ -1694,9 +1857,9 @@ try {
   if (g01) { hasGoogle = true; maskedEmail = 'n•••@e•••.test' }
   if (homeWeekReview) routineSummaries = homeWeekRoutines.map(({ id, name, tag }) => ({ ...bootstrap.routines[0], id, name, tag }))
   await auth.start()
-  const scenarios = workoutArrival ? [generalWorkoutArrival] : homeWeekReview ? [homeWeekDetails] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
-    startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
-    removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
+  const scenarios = guideTab ? [routineTabGuide] : workoutArrival ? [generalWorkoutArrival] : homeWeekReview ? [homeWeekDetails] : routineMotion ? [routineCreationMotion] : deloadMotion ? [deloadRoutineMotion] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
+    startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, unlink, auth,
+    removeGoogle: () => { hasGoogle = false }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },
     scope: () => ({ ...scope, active })
   }) : f59 ? [tabPublication] : r02 ? candidateStability({ performed, growth, hold, release, response, check, until, visible, button, flush, requests })

@@ -17,20 +17,26 @@ export const weekDates = (date: string) => Array.from({ length: 7 }, (_, i) => a
 export function dayStatus(day: PlannedDay | undefined, date: string, today: string, emptyInitialPreset = false) {
   const weekday = weekdays[dayOfWeek(date) - 1]
   const rest = { mark: '–', label: '휴식', kind: 'rest' }
-  if (day?.status === 'REST' || emptyInitialPreset && day?.status === 'UNKNOWN' && day.scheduleVersion === null) {
+  if (day?.status === 'REST' && day.achievement.displayStatus === 'REST' || emptyInitialPreset && day?.status === 'BEFORE_REGISTRATION') {
     return rest
   }
   if (!day || day.status === 'UNKNOWN') return { mark: weekday, label: '확인 불가', kind: 'unknown' }
-  if (day.status === 'BEFORE_REGISTRATION') return { mark: weekday, label: '일정 등록 전', kind: 'unknown' }
+  if (day.status === 'BEFORE_REGISTRATION') return { mark: weekday, label: '일정 등록 전', kind: 'empty' }
   if (date > today) return { mark: weekday, label: '예정', kind: 'planned' }
   switch (day.achievement.displayStatus) {
     case 'PENDING': return { mark: weekday, label: '운동 판정 대기', kind: 'unknown' }
     case 'REST': return rest
     case 'SCHEDULED': return { mark: weekday, label: date === today ? '오늘 예정' : '검사 대기', kind: 'planned' }
-    case 'MISSED': return { mark: iconGlyphs.close, label: '미수행', kind: 'missed' }
+    case 'MISSED': return day.reviewStatus === 'PENDING'
+      ? { mark: weekday, label: '운동 판정 대기', kind: 'unknown' }
+      : { mark: iconGlyphs.close, label: '미수행', kind: 'missed' }
+    case 'MADE_UP': return { mark: '–', label: '다른 날 수행', kind: 'made-up' }
     case 'UNVERIFIABLE': return { mark: weekday, label: '달성 확인 불가', kind: 'unknown' }
     default: return achievementDisplay(day.achievement.displayStatus)
   }
 }
+/** Past days show their outcome. Today shows it as soon as a finished workout has been assessed. */
+export const showsDayResult = (day: PlannedDay | undefined, date: string, today: string) => date < today
+  || date === today && !!day && ['FULL', 'PARTIAL', 'BELOW'].includes(day.achievement.displayStatus)
 export const activeWeights = (routine: Routine) => routine.weightPlacements.filter(p => p.deletedAt === null)
 export const activeCardio = (routine: Routine) => routine.cardioPlacements.filter(p => p.deletedAt === null)

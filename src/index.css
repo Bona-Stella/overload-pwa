@@ -1,9 +1,18 @@
-:root { --font-family-app: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif; font-family: var(--font-family-app); color: #f5f7fa; background: #111216; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; line-height: 1.6; color-scheme: dark; font-variant-numeric: tabular-nums; --bg: #101318; --card: #1a202a; --line: #303a48; --muted: #a8b3c2; --blue: #3b82f6; }
+@font-face {
+  font-family: 'Pretendard Variable';
+  src: url('./assets/PretendardVariable.woff2') format('woff2');
+  font-weight: 45 930;
+  font-display: swap;
+}
+
+:root { --font-family-app: 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif; font-family: var(--font-family-app); color: #f5f7fa; background: #111216; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; line-height: 1.6; color-scheme: dark; font-variant-numeric: tabular-nums; --bg: #101318; --card: #1a202a; --line: #303a48; --muted: #a8b3c2; --blue: #3b82f6; }
 /* Keep viewport-centered controls aligned while async content changes document height. */
 :root { scrollbar-gutter: stable; --modal-scrim: rgb(0 0 0 / 65%); }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 0; }
-button, input, textarea, select { font: inherit; }
+body { margin: 0; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+button, input, textarea, select { font: inherit; font-variant-numeric: inherit; }
+dialog { font-family: var(--font-family-app); }
+svg[data-glyph] { flex: none; vertical-align: -0.125em; pointer-events: none; }
 :where(button, a[href], input, textarea, select, summary, [tabindex], [role="button"], [role="link"], [role="option"], [role="menuitem"]) {
   -webkit-tap-highlight-color: transparent;
 }
@@ -33,8 +42,6 @@ button { border: 1px solid transparent; background: #242d3a; color: #f5f7fa; bor
 button:hover:is(:not(:disabled), [data-button-pending]) { filter: brightness(1.13); }
 input, textarea, select { width: 100%; min-width: 0; min-height: 48px; color: #f5f7fa; background: #10161f; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 16px; }
 input::placeholder, textarea::placeholder { color: #8996a7; }
-textarea { resize: vertical; }
+textarea { resize: none; }
 label { display: grid; gap: 8px; color: #c3cbd8; font-size: .82rem; font-weight: 550; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-
-button[data-close-text] {color:var(--status-danger-text,#F0B7BF);}

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AuthApi, AuthError } from '../src/features/auth/api.ts'
-import { AuthController, returnFlow } from '../src/features/auth/controller.ts'
+import { AuthController, loginSummary, returnFlow } from '../src/features/auth/controller.ts'
+import { WeeklyScheduleApi } from '../src/features/statistics/weekly-schedule.ts'
 
 const USER = '10000000-1111-4222-8333-000000000001'
 const CHALLENGE = '20000000-1111-4222-8333-000000000002'
@@ -52,6 +53,208 @@ test('public DEMO uses one CSRF-protected login and confirms the server device w
   assert.deepEqual(JSON.parse(requests[1].body), { email: 'demo@overload.test' })
 })
 
+test('DEMO expiration returns to welcome, never recovers a prior device and says when a trial workout is gone', async () => {
+  for (const [running, notice] of [
+    [false, '데모 이용 시간이 종료됐어요.'],
+    [true, '데모 이용 시간이 종료됐어요. 진행 중이던 체험 운동은 저장되지 않아요.'],
+  ]) {
+    const h = fake()
+    h.api.clearCsrf = () => {}
+    h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoDeadline: 7200000 })
+    await h.controller.start()
+    h.controller.setDemoWorkout(running)
+    await h.controller.checkDemo()
+    assert.equal(h.controller.getSnapshot().demoDeadline, 7200000)
+    assert.equal(h.calls.filter(call => call !== 'session' && call !== 'csrf').length, 0, 'a check only reads the session')
+    h.setSession(null)
+    await h.controller.checkDemo()
+    const state = h.controller.getSnapshot()
+    assert.deepEqual([state.status, state.anonymousEntry.screen, state.localWorkoutUserId, state.demoDeadline, state.notice],
+      ['anonymous', 'welcome', null, undefined, notice])
+  }
+})
+
+test('a DEMO check that fails at the time limit keeps the login until a later check gets an answer', async () => {
+  const h = fake()
+  h.api.clearCsrf = () => {}
+  h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoDeadline: 7200000 })
+  await h.controller.start()
+  h.controller.setDemoWorkout(true)
+  const answer = h.api.session
+  for (const error of [new AuthError('SERVICE_UNAVAILABLE', 503), new AuthError('NETWORK')]) {
+    h.api.session = async () => { throw error }
+    await h.controller.checkDemo()
+    const { status, demoDeadline, notice } = h.controller.getSnapshot()
+    assert.deepEqual([status, demoDeadline, notice], ['authenticated', 7200000, ''])
+  }
+  h.api.session = answer
+  h.setSession(null)
+  await h.controller.checkDemo()
+  assert.equal(h.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 체험 운동은 저장되지 않아요.')
+})
+
+test('a DEMO answer that arrives late, out of order or after the login ended never opens the time limit again', async t => {
+  const T = 1_800_000_000_000
+  t.mock.timers.enable({ apis: ['Date'], now: T - 60_000 })
+  const at = seconds => t.mock.timers.setTime(T + seconds * 1000)
+  const reads = []
+  // Set once a logout starts: its own checks get this answer at once.
+  let session = null
+  const demo = left => json({ userId: USER, publicDemo: true, deviceId: DEVICE, tier: 'TEST',
+    checkedAt: new Date(T).toISOString(), expiresAt: new Date(T + left * 1000).toISOString() })
+  const demoLogin = async () => {
+    reads.length = 0
+    session = null
+    at(-60)
+    const controller = new AuthController(new AuthApi((path, { method }) => {
+      if (path.endsWith('/csrf')) return Promise.resolve(json(csrf))
+      if (method === 'POST') { session = () => json({ code: 'AUTHENTICATION_REQUIRED' }, 401); return Promise.resolve(new Response(null, { status: 204 })) }
+      if (session) return Promise.resolve(session())
+      const read = gate()
+      reads.push(read)
+      return read.promise
+    }), () => Date.now(), () => {}, () => {}, undefined, async () => DEVICE)
+    const started = controller.start()
+    await until(() => reads.length === 1)
+    reads[0].resolve(demo(60))
+    await started
+    assert.equal(controller.getSnapshot().demoDeadline, T)
+    return controller
+  }
+  const until = async done => { for (let i = 0; i < 50 && !done(); i++) await Promise.resolve(); assert.ok(done()) }
+  const usable = controller => Date.now() < controller.getSnapshot().demoDeadline
+
+  await t.test('one slow answer keeps the lock, and a read after the limit opens it', async () => {
+    const controller = await demoLogin()
+    at(-2)
+    const slow = controller.checkDemo()
+    at(1)
+    reads[1].resolve(demo(2))
+    await slow
+    assert.equal(controller.getSnapshot().demoDeadline, T)
+    assert.equal(usable(controller), false)
+    const fresh = controller.checkDemo()
+    reads[2].resolve(demo(240))
+    await fresh
+    assert.equal(controller.getSnapshot().demoDeadline, T + 241_000)
+    assert.equal(usable(controller), true)
+  })
+
+  await t.test('checks at the same moment share one read, so no older answer is left behind', async () => {
+    const controller = await demoLogin()
+    at(-2)
+    const checks = [controller.checkDemo(), controller.checkDemo(), controller.checkDemo()]
+    assert.equal(reads.length, 2)
+    at(1)
+    reads[1].resolve(json({ code: 'UNAVAILABLE' }, 503))
+    await Promise.all(checks)
+    assert.equal(usable(controller), false)
+    const next = controller.checkDemo()
+    assert.equal(reads.length, 3, 'a finished check does not hold back the next one')
+    reads[2].resolve(demo(240))
+    await next
+    assert.equal(usable(controller), true)
+  })
+
+  await t.test('an answer from before a renewed check does not replace the newer one', async () => {
+    const controller = await demoLogin()
+    at(-2)
+    const older = controller.checkDemo()
+    const renewed = controller.resume()
+    await until(() => reads.length === 3)
+    reads[2].resolve(demo(240))
+    await renewed
+    at(1)
+    reads[1].resolve(demo(2))
+    await older
+    assert.equal(controller.getSnapshot().demoDeadline, T + 238_000)
+  })
+
+  await t.test('401 and logout end the login whatever answer is still on its way', async () => {
+    const expired = await demoLogin()
+    const check = expired.checkDemo()
+    reads[1].resolve(json({ code: 'AUTHENTICATION_REQUIRED' }, 401))
+    await check
+    assert.deepEqual([expired.getSnapshot().status, expired.getSnapshot().demoDeadline], ['anonymous', undefined])
+
+    const controller = await demoLogin()
+    at(-2)
+    const late = controller.checkDemo()
+    session = () => demo(240)
+    await controller.logout()
+    assert.equal(controller.getSnapshot().status, 'anonymous')
+    reads[1].resolve(demo(240))
+    await late
+    assert.deepEqual([controller.getSnapshot().status, controller.getSnapshot().demoDeadline], ['anonymous', undefined])
+  })
+})
+
+test('a DEMO closed by the server ends on the welcome screen with its own reason, on reload and during use', async () => {
+  const closed = () => new AuthError('PUBLIC_DEMO_UNAVAILABLE', 401)
+  const reason = '예시 데이터가 새로 준비돼 데모가 종료됐어요.'
+  for (const during of ['reload', 'check', 'request']) {
+    const h = fake()
+    h.api.clearCsrf = () => {}
+    if (during !== 'reload') {
+      h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoDeadline: 7200000 })
+      await h.controller.start()
+    }
+    h.api.session = async () => { throw closed() }
+    h.api.workoutRequest = async () => { throw closed() }
+    if (during === 'reload') await h.controller.start()
+    else if (during === 'check') await h.controller.checkDemo()
+    else await assert.rejects(h.controller.workoutRequest(USER, '/api/v1/workout-sessions/active', 'GET', undefined, new AbortController().signal))
+    const state = h.controller.getSnapshot()
+    assert.deepEqual([state.status, state.anonymousEntry.screen, state.notice, state.issue], ['anonymous', 'welcome', reason, null], during)
+  }
+})
+
+test('a member login that expired says so on the login screen', async () => {
+  const h = fake()
+  h.setSession({ userId: USER })
+  await h.controller.start()
+  h.setSession(null)
+  await h.controller.restore()
+  const state = h.controller.getSnapshot()
+  assert.deepEqual([state.status, state.anonymousEntry.screen, state.notice], ['anonymous', 'login', '로그인이 만료됐어요. 다시 로그인해 주세요.'])
+})
+
+test('a DEMO PWA reload reuses only the server-confirmed device and displays the expiry notice after 401', async () => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const values = new Map()
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  } })
+  try {
+    const first = fake()
+    const server = { userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoDeadline: 7200000 }
+    first.setSession(server)
+    await first.controller.start()
+    assert.deepEqual([...values.values()], ['true'])
+    const reopened = fake()
+    reopened.setSession(server)
+    await reopened.controller.start()
+    assert.equal(reopened.controller.getSnapshot().publicDemoDeviceId, DEVICE)
+    assert.deepEqual(reopened.calls, ['session', 'csrf'])
+    reopened.setSession(null)
+    await reopened.controller.restore()
+    assert.equal(reopened.controller.getSnapshot().status, 'anonymous')
+    assert.equal(reopened.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요.')
+    assert.equal(reopened.controller.getSnapshot().localWorkoutUserId, null)
+    assert.equal(values.size, 0)
+    first.setSession(server)
+    await first.controller.restore()
+    const coldExpired = fake()
+    await coldExpired.controller.start()
+    assert.equal(coldExpired.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요.')
+  } finally {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior)
+    else delete globalThis.localStorage
+  }
+})
+
 test('disabled public DEMO remains on the existing email screen without falling back to OTP', async () => {
   const h = fake()
   h.api.loginPublicDemo = async () => { throw new AuthError('PUBLIC_DEMO_UNAVAILABLE', 503) }
@@ -60,6 +263,19 @@ test('disabled public DEMO remains on the existing email screen without falling 
   assert.equal(h.controller.getSnapshot().status, 'anonymous')
   assert.equal(h.controller.getSnapshot().challenge, null)
   assert.equal(h.controller.getSnapshot().issue.code, 'PUBLIC_DEMO_UNAVAILABLE')
+  await h.controller.requestOtp(EMAIL)
+  assert.ok(h.calls.some(call => Array.isArray(call) && call[0] === 'request' && call[1] === EMAIL))
+})
+
+test('a limited public DEMO login keeps its own wait and leaves the email login available', async () => {
+  const h = fake()
+  h.api.loginPublicDemo = async () => { throw new AuthError('OTP_RATE_LIMITED', 429, 600) }
+  await h.controller.start()
+  await h.controller.loginPublicDemo()
+  const { issue, resendAt, status } = h.controller.getSnapshot()
+  assert.equal(status, 'anonymous')
+  assert.ok(Math.abs(issue.limitedUntil - Date.now() - 600_000) < 5_000)
+  assert.equal(resendAt, 0)
   await h.controller.requestOtp(EMAIL)
   assert.ok(h.calls.some(call => Array.isArray(call) && call[0] === 'request' && call[1] === EMAIL))
 })
@@ -198,8 +414,13 @@ test('session validates UUID and distinguishes network/server/protocol errors fr
   for (const tier of ['TEST', 'FREE', 'PLUS']) {
     assert.deepEqual(await new AuthApi(async () => json({ userId: USER, tier })).session(), { userId: USER, tier })
   }
-  const session = { userId: USER, publicDemo: true, deviceId: DEVICE, tier: 'TEST' }
-  assert.deepEqual(await new AuthApi(async () => json(session)).session(), { userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE })
+  const checkedAt = new Date().toISOString()
+  const session = { userId: USER, publicDemo: true, deviceId: DEVICE, tier: 'TEST', checkedAt,
+    expiresAt: new Date(Date.parse(checkedAt) + 7200000).toISOString() }
+  const demo = await new AuthApi(async () => json(session)).session()
+  assert.equal(demo.publicDemoDeviceId, DEVICE)
+  assert.ok(demo.demoDeadline >= Date.parse(checkedAt) + 7200000)
+  await assert.rejects(new AuthApi(async () => json({ ...session, expiresAt: checkedAt })).session(), { code: 'RESPONSE_INVALID' })
   for (const tier of [undefined, 'ADMIN', 'plus', null]) {
     await assert.rejects(new AuthApi(async () => json({ userId: USER, tier })).session(), { code: 'RESPONSE_INVALID' })
   }
@@ -285,19 +506,15 @@ test('network failure retains known identity and has an explicit recovery state'
   f.api.session = read; await f.controller.restore(); assert.equal(f.controller.getSnapshot().status, 'authenticated')
 })
 test('weekly schedule never publishes a response across a shared-cookie account change', async () => {
-  for (const changeBeforeRead of [true, false]) {
-    const f = fake(); f.setSession({ userId: USER }); await f.controller.start()
-    let reads = 0
-    f.api.workoutRequest = async () => {
-      reads++
-      f.setSession({ userId: CHALLENGE })
-      return { status: 200, data: { dataGeneration: '0' } }
-    }
-    if (changeBeforeRead) f.setSession({ userId: CHALLENGE })
-    await assert.rejects(f.controller.workoutRequest(USER, '/api/v1/weekly-schedule', 'GET', undefined, new AbortController().signal), { code: 'SESSION_CHANGED' })
-    assert.equal(reads, changeBeforeRead ? 0 : 1)
-    assert.equal(f.controller.getSnapshot().status, 'unavailable')
+  const f = fake(); f.setSession({ userId: USER }); await f.controller.start()
+  f.api.workoutRequest = async () => {
+    f.setSession({ userId: CHALLENGE })
+    return { status: 200, data: { userId: CHALLENGE, dataGeneration: '0', stateVersion: '0', activePresetId: USER, autoEnabled: false,
+      timeZone: null, nextRotationAt: null, appliedScheduleVersion: null, appliedAt: null,
+      presets: [{ id: USER, displayOrder: 1, presetVersion: '0', rotationIncluded: false, assignments: [], name: '01 주간 일정' }] } }
   }
+  const weekly = new WeeklyScheduleApi(f.controller)
+  await assert.rejects(weekly.read({ userId: USER, dataGeneration: '0' }, new AbortController().signal), { code: 'OWNER_MISMATCH' })
 })
 test('rapid duplicate send clicks produce one request and no timer-based resend', async () => {
   const f = fake(); await f.controller.start(); const wait = gate(); let sends = 0
@@ -311,9 +528,23 @@ test('ambiguous send failure has no guessed deadline and never auto sends', asyn
   const f = fake(); await f.controller.start(); let sends = 0
   f.api.requestOtp = async () => { sends++; throw new AuthError('NETWORK') }
   await f.controller.requestOtp(EMAIL); f.advance(5)
-  assert.equal(sends, 1); assert.equal(f.controller.getSnapshot().challenge.id, null)
+  assert.equal(sends, 1); assert.equal(f.controller.getSnapshot().challenge, null)
+  assert.match(f.controller.getSnapshot().issue.message, /발송 결과를 확인할 수 없어요/)
   assert.equal(f.controller.getSnapshot().resendAt, 0)
   f.controller.cancelOtp(); await f.controller.requestOtp('other@example.test'); assert.equal(sends, 2)
+})
+test('a rejected send stays on email entry and a failed resend retains the issued screen', async () => {
+  const f = fake(); await f.controller.start()
+  f.api.requestOtp = async () => { throw new AuthError('REVIEW_ACCOUNT_ONLY', 403) }
+  await f.controller.requestOtp(EMAIL)
+  assert.equal(f.controller.getSnapshot().challenge, null)
+  f.api.requestOtp = async () => ({ challengeId: CHALLENGE, localCode: false })
+  await f.controller.requestOtp(EMAIL)
+  f.advance(60_001)
+  f.api.requestOtp = async () => { throw new AuthError('NETWORK') }
+  await f.controller.requestOtp(EMAIL)
+  assert.equal(f.controller.getSnapshot().challenge.id, CHALLENGE)
+  assert.equal(f.controller.getSnapshot().challenge.verificationUnavailable, true)
 })
 test('rate limits remain across cancel/address changes and honor the server retry window', async () => {
   const f = fake(); await f.controller.start(); let sends = 0
@@ -360,10 +591,11 @@ test('consumed OTP is not verified again when session restoration fails, retry i
   f.api.session = async () => ({ userId: USER }); await f.controller.restore()
   assert.equal(verifies, 1); assert.equal(f.controller.getSnapshot().status, 'authenticated')
 })
-test('verification 429 blocks both verification and resend until Retry-After', async () => {
+test('verification 429 blocks verification without extending the independent resend deadline', async () => {
   const f = fake(); await f.controller.start(); await f.controller.requestOtp(EMAIL); let verifies = 0
   f.api.verifyOtp = async () => { verifies++; throw new AuthError('OTP_RATE_LIMITED', 429, 120) }
   await f.controller.verifyOtp('123456'); await f.controller.verifyOtp('123456'); assert.equal(verifies, 1)
+  assert.ok(f.controller.getSnapshot().resendAt < f.controller.getSnapshot().verifyAt)
   f.advance(60_001); await f.controller.verifyOtp('123456'); assert.equal(verifies, 1)
   f.advance(60_000); await f.controller.verifyOtp('123456'); assert.equal(verifies, 2)
 })
@@ -403,7 +635,27 @@ test('callback path cannot authenticate by itself and failures are explicit', as
   const failure = fake(); await failure.controller.start('failed'); assert.equal(failure.controller.getSnapshot().issue.code, 'GOOGLE_FAILED'); assert.equal(failure.controller.getSnapshot().status, 'anonymous')
   const success = fake(); success.setSession({ userId: USER }); await success.controller.start('complete'); assert.equal(success.controller.getSnapshot().userId, USER)
 })
-test('auth never reads or writes browser storage and subscriptions detach', async () => {
+test('a proven sign-in to a suspended account ends the attempt with one known reason', async () => {
+  const suspended = body => new AuthApi(async path => path.endsWith('/csrf') ? json(csrf) : json({ code: 'ACCOUNT_SUSPENDED', ...body }, 403))
+  for (const [reason, expected] of [['POLICY_VIOLATION', 'POLICY_VIOLATION'], ['USER_REQUEST', 'USER_REQUEST'], ['OPERATIONS', 'OPERATIONS'], ['<b>x</b>', 'OPERATIONS'], [undefined, 'OPERATIONS']]) {
+    await assert.rejects(suspended({ reason }).verifyOtp(EMAIL, CHALLENGE, '123456', DEVICE), { code: 'ACCOUNT_SUSPENDED', suspension: expected })
+    assert.equal(returnFlow('/auth/failed', '?google=suspended' + (reason ? '&reason=' + encodeURIComponent(reason) : '')), 'suspended:' + expected)
+  }
+  assert.equal(returnFlow('/auth/failed', '?google=other&reason=USER_REQUEST'), 'failed')
+  assert.equal(returnFlow('/auth/complete', '?google=signup'), 'signup')
+  assert.equal(returnFlow('/auth/complete', '?google=suspended'), 'complete')
+
+  const f = fake(); await f.controller.start(); await f.controller.requestOtp(EMAIL)
+  f.api.verifyOtp = async () => { throw Object.assign(new AuthError('ACCOUNT_SUSPENDED', 403), { suspension: 'USER_REQUEST' }) }
+  await f.controller.verifyOtp('123456')
+  const { status, challenge, issue } = f.controller.getSnapshot()
+  assert.deepEqual([status, challenge], ['anonymous', null])
+  assert.deepEqual(issue, { code: 'ACCOUNT_SUSPENDED', message: '이용이 정지된 계정이에요', suspension: 'USER_REQUEST' })
+  const google = fake(); await google.controller.start('suspended:POLICY_VIOLATION')
+  assert.equal(google.controller.getSnapshot().issue.suspension, 'POLICY_VIOLATION')
+  assert.equal(google.controller.getSnapshot().anonymousEntry.screen, 'login')
+})
+test('auth remains usable without browser storage and subscriptions detach', async () => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw Error('Auth must not touch demo/auth storage') } })
   try {
@@ -447,4 +699,10 @@ test('device response rejects duplicate or inconsistent memberships', async () =
   assert.deepEqual((await list([device]).devices()).devices, [device])
   await assert.rejects(list([device, device]).devices(), { code: 'RESPONSE_INVALID' })
   await assert.rejects(list([{ ...device, current: false }]).devices(), { code: 'RESPONSE_INVALID' })
+})
+test('the settings summary follows the login methods confirmed in account details', () => {
+  const contact = { status: 'VERIFIED', maskedEmail: 'n•••@example.test' }
+  assert.deepEqual(loginSummary({ identities: [{ provider: 'email' }, { provider: 'google' }, { provider: 'google' }], contact }),
+    { email: contact.maskedEmail, loginMethods: ['email', 'google'] })
+  assert.deepEqual(loginSummary({ identities: [], contact: null }), { email: undefined, loginMethods: [] })
 })

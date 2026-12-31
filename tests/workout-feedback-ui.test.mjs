@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
+import { pageSettled } from './fixtures/page-settled.mjs'
+import { mkdir, writeFile, rm } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
@@ -21,8 +22,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
   try {
     await server.listen()
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-    browser = spawn(chromeExecutable(), ['--headless', '--enable-smooth-scrolling', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
-    const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
+    browser = spawn(chromeExecutable(), [...headless, '--enable-smooth-scrolling', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+    const port = await devtoolsPort(profile)
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
     ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result) } }
@@ -31,6 +32,37 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
 
 
     await wait(()=>evaluate('!!window.feedback?.ready'))
+    await t.test('all seven workout save states have non-modal details', async () => {
+      const initial = await evaluate("window.feedback.c.getSnapshot()")
+      const unsent = { ...initial.workout, syncState: 'UNSENT' }
+      const states = {
+        saved: { syncStatus: 'SAVED' }, saving: { syncStatus: 'SENDING', workout: unsent },
+        recovering: { syncStatus: 'RECOVERING', workout: unsent, syncIssue: '저장 결과를 다시 확인하고 있어요.' },
+        waiting: { syncStatus: 'WAITING', workout: unsent },
+        check: { syncStatus: 'WAITING', workout: unsent, syncIssue: '서버에 저장됐는지 아직 확인하지 못했어요.' },
+        failed: { issue: '기기 저장소를 확인해 주세요.' }, readonly: { syncStatus: 'OTHER', writable: false },
+      }
+      await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:2,mobile:true})
+      const panel = '[data-workout-save-details]'
+      try {
+        for(const [status,patch] of Object.entries(states)){
+          await evaluate(`window.feedback.c.set(${JSON.stringify({...initial, ...patch})})`)
+          await wait(()=>evaluate(`!!document.querySelector('[data-workout-save-status="${status}"] svg')`))
+          await evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))')
+          assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false)
+          if(captureEvidence) await writeFile(resolve(directory,status+'.png'),Buffer.from((await send('Page.captureScreenshot')).data,'base64'))
+          await evaluate(`document.querySelector('button[aria-label$="· 데이터 상태 확인"]').click()`)
+          await wait(()=>evaluate(`!!document.querySelector('${panel}')`))
+          assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false)
+          await evaluate(`document.querySelector('${panel} button').click()`)
+          await wait(()=>evaluate(`!document.querySelector('${panel}')`))
+        }
+      } finally {
+        await send('Emulation.clearDeviceMetricsOverride')
+        await send('Page.navigate',{url:origin+'/boundary?reset=save'})
+        await wait(()=>evaluate("location.search==='?reset=save' && !!window.feedback?.ready"))
+      }
+    })
     await t.test('S-01 removes completed row controls and reuses equipment popovers while keeping workout memos', async () => {
       const press = label => wait(() => evaluate(`(() => {
         const button = [...document.querySelectorAll('button')].find(b => !b.disabled && b.getClientRects().length &&
@@ -106,7 +138,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert.match(await evaluate(`document.querySelector('[aria-label="현재 장비"]').textContent`), /검수 플레이트 장비/)
         assert.equal(await evaluate('window.feedback.stored().snapshot.performedSets[0].loadType'), null)
         await press('1세트 완료 취소')
-        await press('완료 취소 확인')
+        await press('완료 취소')
         await check('1세트 완료')
         assert.ok((await actions(1)).buttons.includes('1세트 제외'))
         await press('편집 닫기')
@@ -187,12 +219,14 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         const result = await wait(async () => {
           const current = await alignment()
           const elapsed = current.calls.at(-1)?.time - current.calls[0]?.time
-          const settled = reduced || elapsed >= 350 && current.now - current.calls[0].time >= 450
+          const settled = reduced || elapsed >= 200 && current.now - current.calls[0].time >= 300
           return current.calls.length && settled && Math.abs(current.gap - 8) <= 1 ? current : false
         })
         assert.ok(result.calls.every(({ collapsed, afterEdit, activeLayout }) => collapsed && afterEdit && !activeLayout))
         if (reduced) assert.equal(result.calls.length, 1)
         else {
+          const elapsed = result.calls.at(-1).time - result.calls[0].time
+          assert.ok(elapsed <= 340, `250ms start scroll took ${elapsed.toFixed(1)}ms between scroll frames`)
           assert.ok(result.calls.length > 5, 'the document moves across multiple frames')
           assert.ok(result.calls[0].top < result.expected / 2)
           assert.ok(result.calls.every(({ top }, i) => !i || top >= result.calls[i - 1].top && top <= result.expected + 1))
@@ -295,7 +329,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           window.scrollTo({ top: 12, behavior: 'instant' })
           return scrollY
         })()`)
-        await evaluate('new Promise(resolve => setTimeout(resolve, 475))')
+        await evaluate('new Promise(resolve => setTimeout(resolve, 325))')
         assert.equal(await evaluate('scrollY'), interruptedTop, 'manual scrolling stops an in-flight start scroll')
       } finally {
         await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 0 } })
@@ -461,11 +495,11 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           assert.equal(await evaluate(`!!document.querySelector('dialog[open], [data-workout-frame] aside, [data-tone="error"]')`),false)
           assert.equal(await evaluate(`document.querySelector('[data-swipe-current] button[aria-label="1세트 이번 반복 횟수"]').textContent`),'9회')
           await evaluate(`document.querySelector('button[aria-label="저장 실패 · 데이터 상태 확인"]').click()`)
-          await wait(()=>evaluate(`!!document.querySelector('dialog[open] [role=alert]')`))
-          assert.equal(await evaluate(`document.querySelectorAll('dialog[open] [role=alert]').length`),1)
-          await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='다시 저장').click()`)
+          await wait(()=>evaluate(`!!document.querySelector('[data-workout-save-details] [role=alert]')`))
+          assert.equal(await evaluate(`[...document.querySelectorAll('[data-workout-save-details] [role=alert]')].filter(node=>node.textContent.trim()).length`),1)
+          await evaluate(`[...document.querySelectorAll('[data-workout-save-details] button')].find(b=>b.textContent==='다시 저장').click()`)
           await wait(()=>evaluate('!window.feedback.c.getSnapshot().unsavedDrafts'))
-          await evaluate(`document.querySelector('dialog[open] button[aria-label="닫기"]').click()`)
+          await evaluate(`document.querySelector('[data-workout-save-details] button').click()`)
           await wait(async()=>(await status())==='saved')
           assert.deepEqual(await layout(),baseline,`draft recovery at ${width}px`)
           assert.equal(await evaluate('Object.values(window.feedback.stored().drafts)[0].reps'),'9')
@@ -560,14 +594,15 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await t.test('handoff timeout and failed confirmation offer a retry with the same IndexedDB request', async () => {
       await evaluate(`window.feedback.record('handoff')`)
       try {
-        await wait(() => evaluate(`window.feedback.handoff?.state().copySaved`))
+        await wait(() => evaluate(`window.feedback.handoff?.state().copySaved && window.feedback.deviceReads > 0`))
+        assert.ok(await evaluate(`document.body.innerText.includes('기기 정보 미확인')`), 'a failed device lookup leaves the takeover available')
         await click('이 기기로 운동 가져오기')
         await wait(() => evaluate(`document.querySelector('dialog[open]')?.textContent.includes('기기 변경 실패')`))
         assert.equal(await evaluate(`window.feedback.handoff.editor().writable`),false)
         assert.equal(await evaluate(`window.feedback.handoff.state().detail.writerEpoch`),'0')
         assert.equal(await evaluate(`window.feedback.handoff.transport.current().writerEpoch`),'1')
         assert.equal(await evaluate(`window.feedback.handoff.transport.calls.filter(c=>c.method==='GET'&&c.path==='/api/v1/workout-sessions/'+window.feedback.handoff.state().detail.id).length`),1)
-        await click('다시 시도')
+        await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(button => button.innerText.trim() === '다시 시도').click()`)
         await wait(() => evaluate(`window.feedback.handoff.editor().writable && !document.querySelector('dialog[open]')`))
         const result=await evaluate(`(() => {
           const h=window.feedback.handoff, requests=h.transport.calls.filter(c=>c.method==='POST')
@@ -955,7 +990,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.deepEqual(await evaluate(`(()=>{
       const button=document.querySelector('[aria-label="1세트 완료"]'), mark=button.firstElementChild
       const {width,height}=button.getBoundingClientRect(), circle=mark.getBoundingClientRect()
-      return [width,height,circle.width,circle.height,getComputedStyle(mark).fontSize]
+      // The browser adds a few hundred-thousandths of a pixel at some scroll positions.
+      return [...[width,height,circle.width,circle.height].map(size => Math.round(size * 100) / 100),getComputedStyle(mark).fontSize]
     })()`),[44,44,21,21,'14px'],'the shared set completion check keeps its original size')
     assert.equal(await plate(),null,'the exercise start clears the plate weight')
     const memoExpansion=()=>evaluate(`document.querySelector('[data-workout-memo-card] button').getAttribute('aria-expanded')`)
@@ -979,13 +1015,12 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert(await evaluate('window.feedbackAudio.stops')>0,'manual end stops an active countdown tone')
 
     // Persisting an extension and a manual end must serialize, never drop the end or beep later.
-    await evaluate('window.feedback.rest(1)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.feedback.rest(1)');await wait(()=>evaluate('[...document.querySelectorAll("footer button")].some(b=>b.textContent==="+30초"&&!b.disabled)'))
     await evaluate('window.feedback.hold()');await click('+30초')
     const prior=await evaluate('window.feedbackAudio.starts')
     await click('휴식 종료')
-    await new Promise(r=>setTimeout(r,80))
-    assert.equal(await evaluate('[...document.querySelectorAll("footer button")].find(b=>b.textContent==="휴식 종료")?.disabled'),true,
-      'the resting action stays in place and blocks repeat input until the queued writes complete')
+    // The resting action stays in place and blocks repeat input until the queued writes complete.
+    await wait(()=>evaluate('[...document.querySelectorAll("footer button")].find(b=>b.textContent==="휴식 종료")?.disabled'))
     await evaluate('window.feedback.release()')
     await wait(()=>evaluate('window.feedback.currentRest()===null'))
     await new Promise(r=>setTimeout(r,350))
@@ -1009,7 +1044,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     const hiddenAudio=await evaluate('({starts:window.feedbackAudio.starts,resumes:window.feedbackAudio.resumes})')
     assert.equal(hiddenAudio.starts,ended,'background ticks schedule no tones')
     await evaluate("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))")
-    assert.equal(await evaluate('window.feedbackAudio.resumes'),hiddenAudio.resumes+1,'foregrounding resumes the existing activated context')
+    await wait(()=>evaluate('window.feedbackAudio.resumes>'+hiddenAudio.resumes),'returning restarts the sound without a tap')
     await wait(()=>evaluate('window.feedbackAudio.starts>'+ended))
     await click('휴식 종료')
 
@@ -1073,7 +1108,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       await evaluate('window.feedback.record(null)')
       await wait(() => evaluate('!!document.querySelector("[data-workout-frame]")'))
     }
-    const unlock = () => evaluate('document.querySelector(\'[aria-label="운동 시간"]\').click()')
+    // Only a real press may start sound, so this scripted click carries the user's activation.
+    const unlock = () => send('Runtime.evaluate', { userGesture: true, expression: 'document.querySelector(\'[aria-label="운동 시간"]\').click()' })
     await openAlerts()
     await setSwitch('중간 알림음', true)
     await openWorkout()
@@ -1121,7 +1157,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await wait(async () => await tones() === beforeMiddle + 4)
     await evaluate('document.querySelector(\'[aria-label="1세트 완료 취소"]\').click()')
     await evaluate('window.feedback.hold()')
-    await click('완료 취소 확인')
+    await click('완료 취소')
     await wait(() => evaluate('!document.querySelector("[data-workout-frame] footer [data-flash]")'))
     await moveTo(3.75)
     await new Promise(r => setTimeout(r, 300))
@@ -1166,7 +1202,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await wait(() => evaluate('window.feedback.currentRest()===null'))
     assert.equal(await evaluate('window.feedbackAudio.stops'), stopsBefore + 3, 'manual end cancels the three scheduled tones')
     await evaluate('document.querySelector(\'[aria-label="1세트 완료 취소"]\').click()')
-    await click('완료 취소 확인')
+    await click('완료 취소')
     await wait(() => evaluate('!!document.querySelector(\'[aria-label="1세트 완료"]\')'))
     await evaluate('window.feedbackNow+=50;document.querySelector(\'[aria-label="1세트 완료"]\').click()')
     await wait(() => evaluate('window.feedback.currentRest()?.seconds===180'))
@@ -1229,7 +1265,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       const beforeWorkout = await tones()
       await evaluate('window.feedback.rest(5)')
       await wait(() => showsRest('05'))
-      await evaluate('document.querySelector(\'[aria-label="운동 시간"]\').click()')
+      await unlock()
       // The real view reads its existing clock. Move within the same second after the unlock gesture.
       await evaluate('window.feedbackNow+=50')
       await new Promise(r => setTimeout(r, 300))
@@ -1246,7 +1282,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       let button
       for(const name of ['벤치프레스','케이블 오버헤드 트라이셉스 익스텐션','아주 긴 운동 이름 '.repeat(15)]){
         await evaluate(`window.feedback.title(${JSON.stringify(name)})`)
-        await new Promise(r=>setTimeout(r,80))
+        await evaluate(pageSettled)
         const box=await evaluate(`(()=>{const h=document.querySelector('[data-workout-frame] h1'),r=document.createRange();r.selectNodeContents(h);const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='종목 보기/변경'),hr=h.getBoundingClientRect(),br=b.getBoundingClientRect(),face=b.querySelector('[data-compact-surface]').getBoundingClientRect(),center=rect=>rect.top+rect.height/2;return{font:parseFloat(getComputedStyle(h).fontSize),width:h.clientWidth,textWidth:r.getBoundingClientRect().width,title:h.textContent,ellipsis:getComputedStyle(h).textOverflow,button:[br.left,br.top,br.width,br.height],centerOffset:Math.abs(center(hr)-center(face)),faceHeight:face.height,overlap:hr.right>br.left,overflow:document.documentElement.scrollWidth>innerWidth}})()`)
         assert(box.font>=16&&box.font<=29);assert.equal(box.overlap,false);assert.equal(box.overflow,false);assert.match(box.title,/01\./)
         assert.ok(box.centerOffset < 0.5, 'the title and the visible capsule share a vertical center')
@@ -1280,7 +1316,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:width<500})
       for(const [direction,kg] of [['increase','85'],['decrease','85'],['increase','997.999999'],['decrease','1000']]){
         await evaluate(`window.feedback.advice(${JSON.stringify({direction,kg})})`)
-        await new Promise(r=>setTimeout(r,80))
+        await evaluate(pageSettled)
         const size=await evaluate(`(()=>{const [a,b]=document.querySelector('footer').children,r=a.getBoundingClientRect(),s=b.getBoundingClientRect();return{card:[r.width,r.height],button:[s.width,s.height],gap:s.top-r.bottom,clipped:a.scrollHeight>a.clientHeight||a.scrollWidth>a.clientWidth}})()`)
         assert.equal(size.card[0],size.button[0])
         assert.equal(size.button[1],50,'a taller recommendation cannot stretch the action')
@@ -1296,7 +1332,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await wait(()=>evaluate('!!document.querySelector(\'[aria-label="웨이트 수행"]\')'))
     for(const width of [320,393,1280]){
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:width<500})
-      await new Promise(r=>setTimeout(r,80))
+      await evaluate(pageSettled)
       const values=await evaluate(`(()=>{
         const headings=[...document.querySelectorAll('[aria-label="웨이트 수행"] [class*="recordHead"]')]
         return {overflow:document.documentElement.scrollWidth>innerWidth,
@@ -1315,9 +1351,9 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       if(captureEvidence)await writeFile(resolve(directory,'integrated-record-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
     }
     assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'WEIGHT/CARDIO summary fonts')
-    assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] [data-numeric-value="modified"]').textContent`),'20:30',
-      'summary highlights the corrected activity time and preserves rounded seconds')
-    assert.doesNotMatch(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록|자동 측정 원본/)
+    assert.deepEqual(await evaluate(`(()=>{const record=document.querySelector('[aria-label="실제 완료 기록"]');return [record.querySelector('dd').textContent,!!record.querySelector('[data-numeric-value="modified"]')]})()`),['20:30',false],
+      'summary keeps rounded seconds and leaves a time adjusted during the workout unmarked')
+    assert.doesNotMatch(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록|자동으로 잰 시간/)
     await evaluate("window.feedback.record('detail')")
     const recordMenu = 'button[aria-label="운동 기록 메뉴"]'
     const menuAction = expression => evaluate(`(menu=>{${expression}})(document.querySelector(${JSON.stringify(recordMenu)}))`)
@@ -1420,7 +1456,6 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await evaluate("window.feedback.record('growth')")
     await wait(()=>evaluate('!!document.querySelector(".record-search")'))
     assert.equal(await evaluate('document.querySelector(".record-search select")'),null,'growth search has no scope')
-    await evaluate('document.querySelector(".search-disclosure").click()')
     await wait(()=>evaluate('!!document.querySelector(".record-search li button")'))
     const searchHeight=await evaluate('document.querySelector(".record-search").getBoundingClientRect().height')
     const typeGrowthQuery = query => evaluate(`(() => {
@@ -1487,9 +1522,9 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     }
     await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
     assert.equal(await evaluate('document.querySelector(".search-disclosure").getAttribute("aria-expanded")'),'false','screenshots preserve search state')
-    await evaluate('document.querySelector(".recharts-line-dots circle").scrollIntoView({block:"center"})')
+    await evaluate('document.querySelector("[data-chart-point] circle").scrollIntoView({block:"center"})')
     await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
-    const graphPoint=await evaluate('(()=>{const r=document.querySelector(".recharts-line-dots circle").getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()')
+    const graphPoint=await evaluate('(()=>{const r=document.querySelector("[data-chart-point] circle").getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()')
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',...graphPoint})
     await wait(()=>evaluate('document.querySelector(\'[aria-label="선택한 승인 기록"]\')?.textContent.includes("55.000001kg")'))
     await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:1,mobile:true})
@@ -1511,6 +1546,29 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await wait(async () => (await committedGrowth())[0] === '6개월')
     assert.deepEqual(await committedGrowth(), ['6개월', 2, true], 'successful retry commits the next period without recreating the chart')
     assert.equal(await evaluate('window.feedback.growthRequests.count'),3)
+    const choosePeriod = label => evaluate(`[...document.querySelectorAll('[aria-label="성장 추적 기간"] button')].find(b=>b.textContent===${JSON.stringify(label)}).click()`)
+    const heldGrowth = () => wait(()=>evaluate('!!window.feedback.growthRequests.release'))
+    await evaluate('Object.assign(window.feedback.growthRequests,{hold:true,overlap:true,release:null})')
+    await choosePeriod('전체')
+    await heldGrowth()
+    await evaluate('Object.assign(window.feedback.growthRequests,{late:window.feedback.growthRequests.release,overlap:false,release:null})')
+    await choosePeriod('1개월')
+    await heldGrowth()
+    await evaluate('window.feedback.growthRequests.release()')
+    await wait(async () => (await committedGrowth())[0] === '1개월')
+    await evaluate('window.feedback.growthRequests.late();new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+    assert.deepEqual(await committedGrowth(), ['1개월', 2, true], 'a late response cannot replace the period chosen after it')
+    await evaluate('Object.assign(window.feedback.growthRequests,{hold:false,overlap:true})')
+    await choosePeriod('전체')
+    await wait(async () => (await committedGrowth())[1] === 3)
+    const selectedApproval = () => evaluate(`document.querySelector('[aria-label="선택한 승인 기록"]')?.innerText ?? ''`)
+    await evaluate(`document.querySelector('[data-chart-point="other"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`)
+    await wait(async () => (await selectedApproval()).includes('다른 루틴'))
+    const order = (await selectedApproval()).match(/[12]\/2/)?.[0]
+    assert.ok(order, 'approvals at the same position are counted')
+    await evaluate(`document.querySelector('[aria-label="다음 승인점"]').click()`)
+    await wait(async () => (await selectedApproval()).includes('검토 루틴'))
+    assert.ok((await selectedApproval()).includes(order === '1/2' ? '2/2' : '1/2'), 'each approval at the same position can be chosen')
     await send('Emulation.setDeviceMetricsOverride',{width:430,height:852,deviceScaleFactor:1,mobile:true})
     await evaluate("window.feedback.record('chart')")
     await wait(()=>evaluate('!!document.querySelector("ul.sr-only")'))
@@ -1538,10 +1596,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await evaluate("window.feedback.record('pending-approval')")
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     await wait(() => evaluate(`!!document.querySelector('button[aria-label="운동 기록 메뉴"]')`))
-    await click('종료 후 현재 중량 유지')
+    await click('현재 중량 유지')
     await auditMessageDialog({ send, evaluate }, '종료 후 현재 루틴 중량 유지', 'info')
     await click('취소')
-    await evaluate(`document.querySelector('button[aria-label="지금 재승인할 중량"]').click()`)
+    await evaluate(`document.querySelector('button[aria-label="승인할 중량"]').click()`)
     await click('직접 입력')
     await evaluate(`(() => {
       const input = document.querySelector('dialog[open] input[inputmode="decimal"]');
@@ -1549,7 +1607,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
     await click('확인')
-    await click('종료 후 명시 재승인')
+    await click('이 중량 승인')
     await wait(()=>evaluate(`document.querySelector('dialog[open] [data-dialog-heading]')?.textContent==='새 중량을 승인할까요?'`))
     await auditMessageDialog({ send, evaluate }, '종료 후 루틴 중량 재승인', 'info')
     await click('취소')
@@ -1613,8 +1671,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.match(legacy,/45kg → 50kg/)
     assert.match(legacy,/운동 중 승인.*증량 완료/)
     await openSavedReview('failure')
-    assert.match(await evaluate('document.querySelector(\'[data-content-state="error"]\').textContent'),/승인 이력을 불러오지 못했어요/)
-    await click('새로고침')
+    assert.match(await evaluate('document.querySelector(\'.app-card:has([data-content-state="error"])\').textContent'),/중량 변경 승인 이력불러오지 못했어요다시 시도/)
+    await click('다시 시도')
     await wait(()=>evaluate('!document.querySelector(\'[data-content-state="error"], [data-tone="error"], [data-loading-skeleton="row"]\')'))
     assert.doesNotMatch(await evaluate('document.querySelector("main").innerText'),/중량 변경 승인 이력|판정 근거 부족/)
     const reviewCard = '[aria-label="중량 검토 카드"]'
@@ -1691,7 +1749,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.equal(await draft(),'47.5kg')
     assert.equal(await checkedCount(),1)
     await evaluate('window.feedback.trySummaryBack()')
-    await wait(() => evaluate(`document.querySelector('dialog[open] h2')?.textContent==='승인 중량 초안을 버릴까요?'`))
+    await wait(() => evaluate(`document.querySelector('dialog[open] h2')?.textContent==='고친 승인 중량을 버릴까요?'`))
     await auditMessageDialog({ send, evaluate }, '승인 중량 초안 폐기', 'destructive')
     await click('취소')
     await wait(() => evaluate(`!document.querySelector('dialog[open]') && location.search==='?approval-draft-check'`))
@@ -1911,9 +1969,9 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           let firstRest
           const sample = () => {
             const now=performance.now()
-            const button=document.querySelector('[data-workout-frame] footer button')
+            const button=[...document.querySelectorAll('[data-workout-frame] footer button')].find(node=>['1세트 완료','휴식 종료'].includes(node.textContent))
             const label=button?.textContent
-            if(label==='1세트 완료'||label==='휴식 종료'){
+            if(button){
               const css=getComputedStyle(button), parent=getComputedStyle(button.parentElement)
               if(label==='휴식 종료') firstRest ??= now
               frames.push({label, elapsed:firstRest===undefined?null:now-firstRest, disabled:button.disabled, filter:css.filter,
@@ -1961,10 +2019,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         for (const rect of [rest,extension,first]) {
           assert.ok(rect.height>=44 && rect.width>=44 && rect.x>=0 && rect.x+rect.width<=width)
         }
-        assert.ok(Math.abs(rest.width - extension.width) <= 1)
-        assert.ok(extension.x - (rest.x + rest.width) > 0)
-        assert.equal(rest.x, first.x)
-        assert.equal(extension.x + extension.width, first.x + first.width)
+        assert.ok(rest.width > extension.width * 2)
+        assert.ok(rest.x - (extension.x + extension.width) > 0)
+        assert.equal(extension.x, first.x)
+        assert.equal(rest.x + rest.width, first.x + first.width)
         restSafetyGeometry.push({width,rest,extension,completion:first})
         await wait(async () => (await snap()).remote.length===1)
         await evaluate('window.restSafety.controller.syncSettled()')
@@ -2148,11 +2206,11 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert.equal(await evaluate('window.restSafety.local().snapshot.performedSets.length'),1)
         const before = await screen()
         await evaluate(`document.querySelector('button[aria-label="전송 대기 · 데이터 상태 확인"]').click()`)
-        await wait(()=>evaluate(`!!document.querySelector('dialog[open]')`))
-        await evaluate(`window.restSafety.online();[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='저장 결과 확인').click()`)
+        await wait(()=>evaluate(`!!document.querySelector('[data-workout-save-details]')`))
+        await evaluate(`window.restSafety.online();[...document.querySelectorAll('[data-workout-save-details] button')].find(b=>b.textContent==='저장 결과 확인').click()`)
         await wait(async()=>(await status())==='saved')
-        await evaluate(`document.querySelector('dialog[open] button[aria-label="닫기"]').click()`)
-        await wait(()=>evaluate(`!document.querySelector('dialog[open]')`))
+        await evaluate(`document.querySelector('[data-workout-save-details] button').click()`)
+        await wait(()=>evaluate(`!document.querySelector('[data-workout-save-details]')`))
         assert.equal(before.overflow,false)
         assert.deepEqual(await screen(),before,`server ACK at ${width}px`)
         assert.equal(await evaluate('window.restSafety.requests.length'),1)
@@ -2179,11 +2237,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       assert.equal(await click('운동 종료 및 요약'),true)
       await wait(()=>evaluate('!!window.restSafety.controller.getSnapshot().syncIssue'))
       assert.deepEqual(await geometry('운동 종료 상태 확인'),before)
-      assert.equal(await evaluate(`document.querySelector('dialog[open] h2')?.textContent`),'운동 종료를 확인하지 못했습니다')
-      await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='오류 상세').click()`)
-      await wait(() => evaluate(`document.querySelector('dialog[open] dialog[open]')?.textContent.includes('문의 정보 복사')`))
-      assert.equal(await evaluate(`document.querySelector('dialog[open] dialog[open] pre').textContent.includes('진단 번호')`), false)
-      assert.equal(await evaluate(`document.querySelector('[data-workout-save-status]').dataset.workoutSaveStatus`),'failed')
+        assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`),false)
+        assert.equal(await evaluate(`document.querySelector('[data-workout-save-status]').dataset.workoutSaveStatus`),'recovering')
       assert.equal(await evaluate(`document.querySelector('[data-workout-frame] footer button:first-child').disabled`),true)
       assert.equal(await evaluate(`[...document.querySelectorAll('[data-workout-frame] footer button')].filter(button=>!button.disabled).length`),1)
       assert.equal(await evaluate(`document.querySelectorAll('[data-workout-frame]').length`),1)
@@ -2219,11 +2274,11 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await t.test('confirmed finish offers only a summary read after a failed summary', async () => {
       await send('Page.navigate',{url:origin+'/boundary?input=confirmed-summary'})
       const retry = await wait(()=>evaluate(`(() => {
-        const b=[...document.querySelectorAll('main button')].find(button=>button.textContent==='새로고침')
+        const b=[...document.querySelectorAll('main button')].find(button=>button.textContent==='다시 시도')
         return !!b && document.querySelector('main').innerText.includes('운동을 종료했고 기록은 저장됐어요.')
       })()`))
       assert.ok(retry)
-      await evaluate(`[...document.querySelectorAll('main button')].find(b=>b.textContent==='새로고침').click()`)
+      await evaluate(`[...document.querySelectorAll('main button')].find(b=>b.textContent==='다시 시도').click()`)
       await wait(()=>evaluate(`window.feedback.summaryReads.includes('weightReview') && !document.querySelector('main [data-content-state=error]')`))
       assert.equal(await evaluate('window.feedback.summaryReads.includes("finish")'),false)
       assert.equal(await evaluate('window.feedback.summaryReads.filter(x=>x==="detail").length'),1)

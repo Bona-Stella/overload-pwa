@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { SelectDropdown } from '../../components/common-ui/SelectDropdown.tsx'
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
@@ -17,7 +16,7 @@ import styles from './Deload.module.css'
 
 const descriptions = {
   KEEP: '선택한 원본의 운동 요일·분할 방식 유지 · 운동량만 감소',
-  FREE: '정해진 운동 일정 없이 원하는 날 자유롭게 운동을 구성합니다.',
+  FREE: '정해진 운동 일정 없이 원하는 날 자유롭게 운동을 구성해요.',
   REST: '7일간 운동 계획 없이 휴식',
 } as const
 
@@ -103,7 +102,7 @@ export function DeloadPlanMethods({ options, choice, setChoice, dates, pending }
                   setChoice({ method, split: split.id, dates: option?.available ? selectedDates : [] })
                 }}>{split.title}</Button>)}
             </div>}
-            {!selectedOption?.available ? <ContentError embedded title={reason} />
+            {!selectedOption?.available ? <StatusNotice>{reason}</StatusNotice>
               : splitOptions && <DeloadDatePicker dates={dates} selected={choice.dates} limit={selectedOption.suggestedDates.length}
                 disabled={pending} checkSelection onChange={selectedDates => setChoice({ ...choice, dates: selectedDates })} />}
           </>}

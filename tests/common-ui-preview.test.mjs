@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
+import { pageSettled } from './fixtures/page-settled.mjs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -10,6 +11,8 @@ import { checkHomeCompletion } from './fixtures/review/check-home-completion.mjs
 import { checkFront18Preview } from './fixtures/review/check-front18-preview.mjs'
 import { checkControlFoundation } from './fixtures/review/check-control-foundation.mjs'
 import { checkExpandedPreview } from './fixtures/review/check-expanded-preview.mjs'
+import { checkCatalog, checkSituations } from './fixtures/review/check-situations.mjs'
+import { checkSmallScreens } from './fixtures/review/check-small-screens.mjs'
 import { checkErrorUxPreview } from './fixtures/review/check-error-ux-preview.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { auditRefreshMotion } from './fixtures/review/refresh-audit.mjs'
@@ -32,7 +35,7 @@ describe('common UI controls', () => {
   test('common navigation and responsive modal layout', { timeout: 90000 }, () => preview.run('layout'))
   test('common dialogs, timing and feedback', { timeout: 90000 }, () => preview.run('feedback'))
   test('common header, states and refresh', { timeout: 90000 }, () => preview.run('header'))
-  test('common search, filters and routine tags', { timeout: 90000 }, () => preview.run('filters'))
+  test('common search and filters', { timeout: 90000 }, () => preview.run('filters'))
   for (const [section, name] of [
     ['workout', 'workout saving, approval and handoff'], ['history', 'summary retry, correction and deletion'],
     ['account', 'account reauthentication and devices'], ['routine', 'routine and schedule writes'],
@@ -44,7 +47,16 @@ describe('common UI controls', () => {
 test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
 test('first-routine guidance uses content height before the weekly schedule is assigned', { timeout: 60000 }, () => runPreview('first-routine-guide'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
-test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
+test('every preview situation opens its product screen without preparation', { timeout: 300000 }, () => runPreview('situations'))
+test('notices, dropdowns and the save panel stay apart on small and sideways phones', { timeout: 60000 }, () => runPreview('small-screens'))
+test('preview list opens a situation, moves between them and returns', { timeout: 60000 }, () => runPreview('catalog'))
+test('D-R02 error preview recovers, copies details and restores focus', { timeout: 90000 }, () => runPreview('error-ux'))
+test('error report preview walks from the error to the inquiry result for every answer', { timeout: 90000 }, () => runPreview('error-report'))
+test('WORK 02-C card preview switches scenarios and themes without account requests', { timeout: 60000 }, () => runPreview('record-cards'))
+test('WORK 02-H authentication preview exercises OTP and account states at four widths', { timeout: 90000 }, () => runPreview('auth-account'))
+test('WORK 02-I account stages animate without restarting live inputs', { timeout: 90000 }, () => runPreview('auth-motion'))
+test('WORK 03-A-01 welcome preview keeps controls stable across slides and viewport sizes', { timeout: 90000 }, () => runPreview('welcome'))
+test('WORK 03-A-03 welcome preview rotates weeks, pauses, resumes and honors manual input', { timeout: 150000 }, () => runPreview('welcome-motion'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
 test('WORK E shares chart selection, weekly controls and recent workout heading', { timeout: 120000 }, () => runPreview('work-e'))
@@ -70,7 +82,7 @@ async function openPreview() {
   await mkdir(directory, { recursive: true })
   const profile = await mkdtemp(resolve(directory, 'browser-'))
   const requests = [], exceptions = [], pending = new Map()
-  let vite, chrome, socket, lastId = 0
+  let vite, chrome, socket, lastId = 0, screencast
 
   function send(method, params = {}) {
     return new Promise((resolve, reject) => {
@@ -88,7 +100,7 @@ async function openPreview() {
     await waitFor(() => evaluate(`(() => {
       const button = [...document.querySelectorAll(${JSON.stringify(selector)})].find(button => {
         const labelled = button.getAttribute('aria-labelledby')?.split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()
-        return !button.disabled && button.getClientRects().length && (button.ariaLabel || labelled || button.innerText.trim()) === ${JSON.stringify(label)}
+        return !button.disabled && button.getClientRects().length && (button.ariaLabel || labelled || (button.querySelector('svg[data-glyph=add]') ? button.textContent : button.innerText).trim()) === ${JSON.stringify(label)}
       })
       if (!button) return false
       button.focus()
@@ -123,44 +135,32 @@ async function openPreview() {
     })
   })()`)
   const assertLogo = async () => {
-    await waitFor(() => evaluate("document.querySelector('header img')?.naturalWidth === 3624"), '4x OVERLOAD image decoded')
+    await waitFor(() => evaluate("document.querySelector('header img')?.naturalWidth === 906"), 'OVERLOAD image decoded')
     assert.equal(await evaluate(`(() => {
       const img = document.querySelector('header img'), header = img.closest('header')
       const box = img.getBoundingClientRect(), row = header.getBoundingClientRect()
       const title = header.querySelector('h1').getBoundingClientRect()
-      return img.alt === 'OVERLOAD' && img.naturalHeight === 428 && !img.closest('a, button') &&
+      return img.alt === 'OVERLOAD' && img.naturalHeight === 107 && !img.closest('a, button') &&
         Math.abs(box.width - Math.min(148, Math.max(112, innerWidth * .35))) < .02 &&
-        Math.abs(box.width / box.height - 3624 / 428) < .02 &&
+        Math.abs(box.width / box.height - 906 / 107) < .02 &&
         Math.abs(box.right - row.right) < 1 && title.right < box.left &&
         Math.abs((box.top + box.bottom - row.top - row.bottom) / 2) < 1
     })()`), true, 'logo ratio, bounds and alignment')
   }
-  const tags = '[data-routine-tag-list]'
   const search = '[aria-label="운동량 추이 검색 예시"]'
   const longTag = '상체 보조 · 어깨 안정화 운동'
   const dialogs = []
   const front18Layouts = [320, 375, 393, 430, 1280].map(width => ({ width }))
-  const clickItem = (selector, title) => waitFor(() => evaluate(`(() => {
-    const option = [...document.querySelectorAll(${JSON.stringify(selector + ' [role="option"]:not(:disabled)')})]
-      .find(element => element.querySelector('strong')?.textContent === ${JSON.stringify(title)})
-    if (!option) return false
-    option.focus()
-    option.click()
-    return true
-  })()`), title)
 
   try {
     const published = process.env.OVERLOAD_COMMON_UI_REVIEW_URL
     if (!published) { vite = await createReviewFixtureServer(); await vite.listen() }
     chrome = spawn(chromeExecutable(), [
-      '--headless', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
+      ...headless, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
       '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
       '--disable-extensions', '--user-data-dir=' + profile, 'about:blank',
     ], { windowsHide: true, stdio: 'ignore' })
-    const port = await waitFor(async () => {
-      try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) }
-      catch { return false }
-    }, 'Chrome')
+    const port = await devtoolsPort(profile)
     const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
     socket = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl)
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
@@ -172,6 +172,10 @@ async function openPreview() {
         else request.resolve(message.result)
       }
       if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails)
+      if (message.method === 'Page.screencastFrame') {
+        if (screencast) screencast.frames.push({ at: performance.now(), data: message.params.data })
+        void send('Page.screencastFrameAck', { sessionId: message.params.sessionId }).catch(() => {})
+      }
       if (message.method === 'Network.requestWillBeSent' && /^\/(api|oauth2|__review(?:-media)?)(?:\/|$)/.test(new URL(message.params.request.url).pathname)) requests.push(message.params.request.url)
     }
     socket.onclose = () => {
@@ -190,6 +194,694 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
+    if (focus === 'welcome' || focus === 'welcome-motion') {
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const forbidden = () => { throw Error('Welcome preview must use synthetic data only') }
+        IDBFactory.prototype.open = forbidden
+        Storage.prototype.setItem = forbidden
+        Storage.prototype.getItem = forbidden
+        if (window.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = forbidden
+      ` })
+      const names = ['루틴 관리', '운동 기록', '성장 분석', '디로딩']
+      const deck = '[data-welcome-deck]'
+      const indicators = '[aria-label="기능 선택"] button'
+      const settled = index => waitFor(() => evaluate(`(() => {
+        const deck = document.querySelector('${deck}')
+        return deck && Math.abs(deck.scrollLeft - deck.clientWidth * ${index}) < 1 &&
+          document.querySelectorAll('${indicators}')[${index}]?.getAttribute('aria-current') === 'step' &&
+          !deck.hasAttribute('data-moving') && deck.querySelectorAll(':scope > [aria-hidden="false"]').length === 1
+      })()`), 'welcome slide ' + index)
+      const position = () => evaluate(`(() => {
+        const screen = document.querySelector('main[aria-label="OVERLOAD 시작"]')
+        return ['header img', '[aria-label="기능 선택"]', '[data-appearance="primary"]', 'footer']
+          .map(selector => { const r = screen.querySelector(selector).getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })
+      })()`)
+      const dimensions = [[320,568], [360,640], [393,852], [430,932], [1280,900]]
+      const measurements = {}
+      if (focus === 'welcome-motion') {
+        const evidence = []
+        const phase = (name, state) => waitFor(() => evaluate(`document.querySelector('[data-miniature="${name}"]')?.dataset.miniaturePhase === '${state}'`), name + ' ' + state)
+        const snapshot = async name => {
+          if (!process.env.OVERLOAD_CAPTURE_WELCOME_MOTION) return
+          if (name.endsWith('-complete')) await delay(300)
+          const { data } = await send('Page.captureScreenshot', { format: 'png' })
+          await writeFile(resolve(directory, 'welcome-motion-' + name + '.png'), Buffer.from(data, 'base64'))
+        }
+        const startVideo = async name => {
+          if (!process.env.OVERLOAD_CAPTURE_WELCOME_MOTION) return
+          screencast = { name, frames: [] }
+          await send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 393, maxHeight: 852, everyNthFrame: 1 })
+        }
+        const stopVideo = async () => {
+          if (!screencast) return
+          const recording = screencast
+          await send('Page.stopScreencast')
+          const end = performance.now()
+          screencast = undefined
+          const folder = resolve(directory, 'welcome-motion-' + recording.name)
+          await mkdir(folder, { recursive: true })
+          const lines = ['ffconcat version 1.0']
+          for (const [index, frame] of recording.frames.entries()) {
+            const file = `frame-${String(index).padStart(4, '0')}.jpg`
+            await writeFile(resolve(folder, file), Buffer.from(frame.data, 'base64'))
+            lines.push(`file '${file}'`, `duration ${Math.max(.001, ((recording.frames[index + 1]?.at ?? end) - frame.at) / 1000).toFixed(4)}`)
+          }
+          assert.ok(recording.frames.length > 10, 'actual animation frames captured')
+          lines.push(`file 'frame-${String(recording.frames.length - 1).padStart(4, '0')}.jpg'`)
+          await writeFile(resolve(folder, 'frames.ffconcat'), lines.join('\n') + '\n')
+        }
+        const viewport = () => send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+        const navigate = async suffix => {
+          const navigation = await send('Page.navigate', { url: url + '?fixture=welcome&motion=' + suffix })
+          assert.ok(!navigation.errorText, navigation.errorText)
+          await settled(0)
+        }
+        const inactive = () => evaluate(`document.querySelector('[aria-label="주요 기능"]').dataset.automatic === 'false'`)
+        const read = name => evaluate(`document.querySelector('[data-miniature="${name}"]').innerText`)
+        const record = (name, state) => evidence.push({ name, state, timeMs: Math.round(performance.now() - started) })
+        const visitTimes = []
+        let started = performance.now()
+        await viewport()
+        await navigate('auto')
+        started = performance.now()
+        await startVideo('automatic')
+        const fixed = await position()
+        visitTimes.push(0)
+        await phase('routine', 'initial'); await snapshot('routine-initial'); record('routine', 'initial')
+        const week = () => evaluate(`document.querySelector('[data-miniature=routine] [data-week-start][aria-hidden=false]')?.dataset.weekStart`)
+        assert.match(await read('routine'), /1주차 일정/)
+        assert.equal(await week(), '2026-12-07')
+        await phase('routine', 'rotate'); await snapshot('routine-mid'); record('routine', 'rotate')
+        for (let sample = 0; sample < 4; sample++) {
+          assert.equal(await evaluate(`(() => {
+            const panels=[...document.querySelectorAll('[data-week-start]')], box=panels[0].parentElement.getBoundingClientRect()
+            const height=panels.reduce((total,panel)=>{ const r=panel.getBoundingClientRect(); return total+(getComputedStyle(panel).visibility==='visible'?Math.max(0,Math.min(box.bottom,r.bottom)-Math.max(box.top,r.top)):0) },0)
+            return height>=box.height-1
+          })()`), true, 'calendar remains visible during week roll')
+          await delay(25)
+        }
+        await waitFor(async () => (await read('routine')).includes('2주차 일정'), 'second week label')
+        await phase('routine', 'complete'); await snapshot('routine-complete'); record('routine', 'complete')
+        assert.equal(await week(), '2026-12-14')
+        assert.match(await read('routine'), /60kg · 3세트/)
+        assert.match(await read('routine'), /상체/)
+        assert.doesNotMatch(await read('routine'), /PUSH|PULL|LEGS/)
+        await settled(1); visitTimes.push(performance.now() - started)
+        await phase('workout', 'initial'); await snapshot('workout-initial'); record('workout', 'initial')
+        const workout = '[data-miniature="workout"]'
+        const workoutState = () => evaluate(`(() => { const card=document.querySelector('${workout}'); return { reps:card.querySelector('tbody tr:last-child td:nth-child(3) span > span:last-child').innerText, filled:card.querySelectorAll('[data-filled]').length, checked:card.querySelectorAll('[data-checked]').length, rows:[...card.querySelectorAll('td,th')].map(e=>[e.offsetWidth,e.offsetHeight]) } })()`)
+        const initial = await workoutState()
+        assert.equal(initial.reps, '8회'); assert.equal(initial.filled, 2); assert.equal(initial.checked, 2)
+        await waitFor(async () => (await workoutState()).reps === '9회', 'third set increments to nine')
+        await snapshot('workout-mid'); record('workout', '9 reps')
+        await waitFor(async () => (await workoutState()).reps === '10회', 'third set increments to ten')
+        await waitFor(async () => { const s = await workoutState(); return s.checked === 3 && s.filled === 2 }, 'completion check before segment')
+        await phase('workout', 'complete'); await snapshot('workout-complete'); record('workout', 'complete')
+        const complete = await workoutState()
+        assert.equal(complete.filled, 3); assert.equal(complete.checked, 3); assert.deepEqual(complete.rows, initial.rows)
+        await settled(2); visitTimes.push(performance.now() - started)
+        await phase('growth', 'initial'); await snapshot('growth-initial'); record('growth', 'initial')
+        assert.match(await read('growth'), /50\s*kg/)
+        const growthValue = () => evaluate(`Number(document.querySelector('[data-miniature="growth"] [role="img"]').ariaLabel.match(/[0-9.]+(?=kg)/)[0])`)
+        await waitFor(async () => { const value = await growthValue(); return value >= 54 && value <= 56 }, 'growth middle weight')
+        assert.equal(await evaluate(`(() => {
+          const plot = document.querySelector('[data-miniature="growth"] [role="img"]')
+          const box = plot.getBoundingClientRect(), dot = plot.lastElementChild.getBoundingClientRect()
+          const kg = 50 + (86 - (dot.y + dot.height / 2 - box.y) / box.height * 100) / 7.2
+          const caption = Number(plot.ariaLabel.match(/[0-9.]+(?=kg)/)[0])
+          return Math.abs(kg - caption) < .8
+        })()`), true, 'chart point and numeric caption follow the same trajectory')
+        await snapshot('growth-mid'); record('growth', 'middle')
+        await phase('growth', 'complete'); await snapshot('growth-complete'); record('growth', 'complete')
+        assert.equal(await growthValue(), 60); assert.match(await read('growth'), /\+10kg/)
+        assert.equal(await evaluate(`(() => { const plot=document.querySelector('[data-miniature="growth"] [role="img"]'); const dot=plot.lastElementChild.getBoundingClientRect(); return dot.width === dot.height && dot.width === 8 })()`), true)
+        await settled(3); visitTimes.push(performance.now() - started)
+        const moon = () => evaluate(`getComputedStyle(document.querySelector('[data-miniature=deload] [data-moon-tone]')).backgroundColor`)
+        await phase('deload', 'initial'); await snapshot('deload-initial'); record('deload', 'initial')
+        assert.equal(await moon(), 'rgb(108, 147, 198)')
+        assert.equal(await evaluate("document.querySelector('[data-miniature=deload]').hasAttribute('data-theme')"), false)
+        await waitFor(() => evaluate("document.querySelector('[data-miniature=deload] b[data-reveal][aria-hidden=false]') !== null"), 'deload comparison reveal')
+        await delay(120)
+        await snapshot('deload-mid'); record('deload', 'middle')
+        await phase('deload', 'complete'); await snapshot('deload-complete'); record('deload', 'complete')
+        assert.equal(await evaluate("document.querySelector('[data-miniature=deload]').dataset.theme"), 'deload')
+        assert.equal(await moon(), 'rgb(120, 184, 154)')
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-miniature=deload] b')].map(n => n.innerText.replaceAll(' ', ''))`),
+          ['60kg', '50kg', '3세트', '2세트', '10회', '8회'])
+        await waitFor(inactive, 'automatic presentation stops on last slide')
+        assert.equal(await evaluate(`document.querySelector('[aria-label="자동 슬라이드 멈추기"]') === null`), true)
+        visitTimes.push(performance.now() - started)
+        await delay(700); await settled(3)
+        assert.deepEqual(await position(), fixed)
+        await stopVideo()
+        for (let index = 1; index < visitTimes.length; index++) {
+          const duration = visitTimes[index] - visitTimes[index - 1]
+          assert.ok(duration >= 4600 && duration < 6000, `real display duration ${Math.round(duration)}ms`)
+        }
+        await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+        await navigate('manual')
+        await startVideo('manual')
+        const pausedMotions = []
+        const pauseState = name => evaluate(`(() => {
+          const card = document.querySelector('[data-miniature="${name}"]')
+          const visual = [...card.querySelectorAll('[data-week-start], [aria-label="주간 일정 자동 순환"], [data-previous-count], tbody tr:last-child, [data-checked], [data-growth-line], [data-growth-point], [data-moon-tone], [data-reveal]')].map(element => {
+            const css = getComputedStyle(element), bounds = element.getBoundingClientRect()
+            return [css.transform, css.opacity, css.color, css.backgroundColor, css.clipPath, bounds.x, bounds.y, bounds.width, bounds.height]
+          })
+          return { phase: card.dataset.miniaturePhase, text: card.innerText,
+            motions: card.getAnimations({subtree:true}).filter(animation => animation.playState === 'paused')
+              .map(animation => ({ time: animation.currentTime, duration: animation.effect.getTiming().duration })), visual }
+        })()`)
+        // One hold outlasts the five seconds of a slide. The others only prove that their own motion freezes.
+        const freezeAndResume = async (name, index, hold = 800, label = name) => {
+          await delay(100)
+          await click('자동 슬라이드 멈추기')
+          await waitFor(() => evaluate(`document.querySelector('[data-paused=true]') !== null`), 'paused ' + name)
+          await delay(100)
+          const before = await pauseState(name)
+          assert.ok(before.motions.length > 0, 'a visible motion paused in ' + name)
+          assert.ok(before.motions.some(motion => motion.time > 0 && motion.time < motion.duration), 'motion actually progressed before pausing: ' + name)
+          await snapshot(label + '-paused')
+          await delay(hold)
+          await settled(index)
+          assert.deepEqual(await pauseState(name), before, 'timeline and visible motion remain frozen: ' + name)
+          assert.equal(await inactive(), false)
+          pausedMotions.push({ name: label, heldMs: hold, phase: before.phase, motions: before.motions })
+          await click('자동 슬라이드 계속 재생')
+          await waitFor(() => evaluate("document.querySelector('[data-paused=true]') === null"), 'resumed ' + name)
+        }
+        const swipe = async direction => {
+          const y = await evaluate(`document.querySelector('${deck} .app-card').getBoundingClientRect().top + 85`)
+          const start = direction === 1 ? 335 : 58
+          await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start, y }] })
+          for (let step = 1; step <= 7; step++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start - direction * 39 * step, y }] }); await delay(25) }
+          await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        }
+        await phase('routine', 'rotate'); await freezeAndResume('routine', 0, 1400)
+        await phase('routine', 'complete'); await swipe(1); await settled(1); await phase('workout', 'initial')
+        assert.equal(await inactive(), true)
+        await waitFor(async () => (await workoutState()).reps === '9회', 'manual workout starts')
+        await swipe(-1); await settled(0); await phase('routine', 'initial')
+        await click(names[3], indicators)
+        await delay(70)
+        await click(names[1], indicators)
+        await delay(70)
+        await click(names[3], indicators)
+        await settled(3); await phase('deload', 'initial')
+        for (const label of ['시작하기', '데모 체험하기', '이용약관', '개인정보 처리방침']) {
+          await click(label); await status(label + ' 선택 · 디자인 검수 중')
+        }
+        await phase('deload', 'complete')
+        await click(names[3], indicators); await phase('deload', 'complete')
+        await delay(2500); await settled(3); await stopVideo()
+        await click(names[1], indicators); await settled(1); await phase('workout', 'initial')
+        assert.equal((await workoutState()).reps, '8회')
+        await send('Emulation.setDeviceMetricsOverride', { width: 430, height: 932, deviceScaleFactor: 1, mobile: true })
+        await settled(1)
+        await viewport(); await settled(1)
+        await navigate('background')
+        await phase('routine', 'rotate')
+        const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
+        try {
+          await send('Target.activateTarget', { targetId })
+          await waitFor(() => evaluate('document.hidden'), 'welcome tab backgrounded')
+          await waitFor(async () => (await pauseState('routine')).motions.length > 0, 'background freezes the running calendar')
+          const hidden = await pauseState('routine')
+          await delay(5200)
+          assert.equal(await evaluate(`document.querySelector('${indicators}[aria-current]').ariaLabel`), names[0])
+          assert.deepEqual(await pauseState('routine'), hidden, 'hidden tab preserves the animation and visit clock')
+        } finally { await send('Target.closeTarget', { targetId }) }
+        await waitFor(() => evaluate('!document.hidden'), 'welcome tab foregrounded')
+        await settled(0)
+        await phase('routine', 'complete')
+        await navigate('pause')
+        await phase('routine', 'rotate')
+        await freezeAndResume('routine', 0, 5300)
+        await phase('routine', 'complete')
+        await settled(1)
+        await waitFor(async () => (await workoutState()).reps === '9회', 'pause in workout')
+        await freezeAndResume('workout', 1)
+        await waitFor(async () => { const s = await workoutState(); return s.checked === 3 && s.filled === 3 }, 'pause while completion segment fills')
+        await freezeAndResume('workout', 1, 800, 'workout-completion')
+        await phase('workout', 'complete')
+        await settled(2)
+        await waitFor(async () => (await growthValue()) >= 52, 'pause in growth')
+        await freezeAndResume('growth', 2)
+        await phase('growth', 'complete')
+        await settled(3)
+        await phase('deload', 'progress')
+        await freezeAndResume('deload', 3)
+        await phase('deload', 'complete')
+        // Selecting a dot while paused cancels the auto sequence and starts that visit.
+        await click('자동 슬라이드 멈추기')
+        await click(names[0], indicators); await settled(0)
+        assert.equal(await inactive(), true)
+        assert.equal(await evaluate(`document.querySelector('[aria-label="자동 슬라이드 계속 재생"]') === null`), true)
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+        await phase('routine', 'complete')
+        assert.equal(await evaluate(`document.querySelectorAll('[data-miniature-phase=complete]').length`), 4)
+        assert.equal(await evaluate(`document.querySelectorAll('[data-theme="deload"][data-miniature=deload]').length`), 1)
+        await click(names[2], indicators); await settled(2); await phase('growth', 'complete')
+        assert.equal(await growthValue(), 60)
+        await snapshot('reduced-motion')
+        assert.equal(await inactive(), true)
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+        for (const [index, [width, height]] of [[320,568], [360,640], [430,932], [1280,900]].entries()) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+          await navigate('layout-' + width)
+          await click('자동 슬라이드 멈추기')
+          const baseline = await position()
+          await click(names[index], indicators); await settled(index)
+          const name = ['routine', 'workout', 'growth', 'deload'][index]
+          await phase(name, 'initial')
+          await phase(name, 'complete')
+          assert.deepEqual(await position(), baseline, 'motion layout stays fixed at ' + width)
+          assert.equal(await fit(width), true, 'motion fits viewport ' + width)
+          assert.equal(await evaluate(`[...document.querySelectorAll('[data-miniature]')].every(card =>
+            card.scrollWidth <= card.clientWidth + 1 && card.scrollHeight <= card.clientHeight + 1)`), true, 'card bounds fit ' + width)
+        }
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+        await navigate('trackpad')
+        await click(names[3], indicators)
+        await delay(100)
+        const point = await evaluate(`(() => { const r=document.querySelector('${deck}').getBoundingClientRect(); return { x:r.x+r.width/2, y:r.y+80 } })()`)
+        await send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: -260, deltaY: 0 })
+        await waitFor(() => evaluate(`(() => {
+          const element=document.querySelector('${deck}')
+          const index=Math.round(element.scrollLeft/element.clientWidth)
+          return !element.hasAttribute('data-moving') && Math.abs(element.scrollLeft-element.clientWidth*index)<1 &&
+            document.querySelectorAll('${indicators}')[index].getAttribute('aria-current')==='step'
+        })()`), 'trackpad interruption settles to the visible slide')
+        assert.deepEqual(requests, [], 'no API or OAuth requests')
+        assert.deepEqual(exceptions, [], 'no runtime errors')
+        if (process.env.OVERLOAD_CAPTURE_WELCOME_MOTION) await writeFile(resolve(directory, 'welcome-motion-evidence.json'), JSON.stringify({ visitTimesMs: visitTimes.map(Math.round), events: evidence, pausedMotions }, null, 2))
+        return
+      }
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      const navigation = await send('Page.navigate', { url })
+      assert.ok(!navigation.errorText, navigation.errorText)
+      await waitFor(() => evaluate(`!!document.querySelector('nav[aria-label="화면 분류"]')`), 'preview list')
+      for (const [width, height] of dimensions) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+        await send('Page.navigate', { url: url + '?fixture=welcome&width=' + width })
+        await settled(0)
+        await evaluate('document.fonts.ready.then(() => true)')
+        assert.equal(await evaluate(`(() => {
+          const screen = document.querySelector('main'), r = screen.getBoundingClientRect()
+          const dots = [...document.querySelectorAll('${indicators}')]
+          const body = document.body.getBoundingClientRect()
+          return r.width <= 520 && Math.abs((r.left + r.right) - (body.left + body.right)) < 2 &&
+            dots.length === 4 && dots.every(dot => dot.offsetWidth >= 44 && dot.offsetHeight >= 44) &&
+            [...screen.querySelectorAll('footer button, [data-appearance]')].every(button => !button.disabled && button.offsetHeight >= 44) &&
+            document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover')
+        })()`), true, 'screen and touch controls fit ' + width)
+        assert.equal(await fit(width), true, JSON.stringify(await evaluate(`({ width: innerWidth, client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, nodes: [...document.querySelectorAll('main, header, section, ${deck}, footer')].map(e => [e.className, e.getBoundingClientRect().x, e.getBoundingClientRect().width, e.scrollWidth]) })`)))
+        const baseline = await position()
+        for (const [index, name] of names.entries()) {
+          await click(name, indicators)
+          await settled(index)
+          assert.deepEqual(await position(), baseline, 'fixed layout at ' + width + ', slide ' + index)
+          assert.equal(await evaluate(`(() => {
+            const slide = document.querySelector('${deck} > [aria-hidden="false"]')
+            const card = slide.querySelector('.app-card')
+            return card.scrollWidth <= card.clientWidth && ![...slide.querySelectorAll('[data-week-info], th, td, h2, p')].some(e => e.scrollWidth > e.clientWidth + 1) &&
+              document.querySelectorAll('${deck} [data-miniature="deload"]').length === 1
+          })()`), true, 'miniature content fits ' + name + ' at ' + width)
+          if (width === 393) await capture('welcome-393-' + (index + 1))
+          if (width === 320) await capture('welcome-320-' + (index + 1))
+        }
+        measurements[width] = { height, controls: baseline, scrollHeight: await evaluate('document.documentElement.scrollHeight') }
+        await key('ArrowRight', 'ArrowRight', 39)
+        await settled(3)
+        await key('ArrowLeft', 'ArrowLeft', 37)
+        await settled(2)
+        await evaluate(`(() => { const dots = document.querySelectorAll('${indicators}'); dots[0].click(); dots[3].click(); dots[1].click() })()`)
+        await settled(1)
+        await click(names[0], indicators)
+        await settled(0)
+        await key('ArrowLeft', 'ArrowLeft', 37)
+        await settled(0)
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+      await send('Page.navigate', { url: url + '?fixture=welcome&touch=1' })
+      await settled(0)
+      const swipe = async direction => {
+        const box = await evaluate(`(() => { const r = document.querySelector('${deck} .app-card').getBoundingClientRect(); return { y: r.y + r.height / 2 } })()`)
+        const start = direction === 1 ? 335 : 58
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start, y: box.y }] })
+        for (let step = 1; step <= 7; step++) {
+          await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start - direction * 39 * step, y: box.y }] })
+          await delay(25)
+        }
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      await swipe(1); await settled(1)
+      await swipe(-1); await settled(0)
+      await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 24, right: 24 } })
+      assert.equal(await evaluate(`(() => {
+        const css = getComputedStyle(document.querySelector('main'))
+        return parseFloat(css.paddingTop) >= 47 && parseFloat(css.paddingBottom) >= 34 &&
+          parseFloat(css.paddingLeft) >= 24 && parseFloat(css.paddingRight) >= 24
+      })()`), true, 'safe area insets keep the screen content inside the device')
+      await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 0, left: 0, right: 0 } })
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('${deck}')).scrollBehavior`), 'auto')
+      await click(names[3], indicators); await settled(3)
+      await delay(1000); await settled(3)
+      for (const label of ['시작하기', '데모 체험하기', '이용약관', '개인정보 처리방침']) {
+        await click(label)
+        await status(label + ' 선택 · 디자인 검수 중')
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 1, mobile: true })
+      await evaluate("document.documentElement.style.fontSize = '200%'")
+      for (const [index, name] of names.entries()) {
+        await click(name, indicators); await settled(index)
+        assert.equal(await fit(320), true, 'large text stays within horizontal viewport')
+        assert.equal(await evaluate(`(() => {
+          const card=document.querySelector('${deck} > [aria-hidden=false] .app-card')
+          return card.scrollWidth <= card.clientWidth + 1 && card.scrollHeight <= card.clientHeight + 1
+        })()`), true, 'large text fits ' + name)
+      }
+      await capture('welcome-320-large-deload', '[data-miniature="deload"]')
+      await evaluate("document.querySelector('footer').scrollIntoView({block:'end'})")
+      assert.equal(await evaluate("document.querySelector('footer').getBoundingClientRect().bottom <= innerHeight + 1"), true)
+      assert.deepEqual(requests, [], 'no API, OAuth or review service requests')
+      assert.deepEqual(exceptions, [], 'no runtime error')
+      if (process.env.OVERLOAD_CAPTURE_COMMON_UI) await writeFile(resolve(directory, 'welcome-measurements.json'), JSON.stringify(measurements, null, 2))
+      return
+    }
+    if (focus === 'auth-account' || focus === 'auth-motion') {
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const forbidden = name => () => { throw Error('Unexpected preview access: ' + name) }
+        for (const method of ['open', 'deleteDatabase']) IDBFactory.prototype[method] = forbidden('IndexedDB.' + method)
+        Storage.prototype.setItem = forbidden('persistent state')
+        Storage.prototype.removeItem = forbidden('persistent state')
+        if (window.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = forbidden('worker registration')
+      ` })
+      await send('Page.navigate', { url: url + '?components=1' })
+      const actionStyle = label => evaluate(`(() => {
+        const button = [...document.querySelectorAll('button[data-size=regular]')].find(b => b.innerText.trim() === ${JSON.stringify(label)})
+        if (!button) return null
+        const css = getComputedStyle(button)
+        return Object.fromEntries(['fontFamily','fontSize','fontWeight','letterSpacing','lineHeight','borderRadius','minHeight','display','alignItems','justifyItems'].map(key => [key, css[key]]))
+      })()`)
+      const approvedStyle = await waitFor(() => actionStyle('조회 성공'), 'approved common action button')
+      assert.equal(approvedStyle.minHeight, '48px')
+      await send('Page.navigate', { url: url + '?authAccount=1&scenario=proof-code&theme=deload' })
+      const choose = async value => {
+        await waitFor(() => evaluate("!!document.querySelector('select')"), 'scenario selector')
+        await evaluate(`(() => { const select=document.querySelector('select'); select.value=${JSON.stringify(value)}; select.dispatchEvent(new Event('change',{bubbles:true})) })()`)
+        await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+      }
+      const fill = (selector, value) => evaluate(`(() => {
+        const input = document.querySelector(${JSON.stringify(selector)})
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)})
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+      })()`)
+      const enabled = label => evaluate(`[...document.querySelectorAll('button')].some(b => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`)
+      const show = message => waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(message)})`), message)
+      if (focus === 'auth-motion') {
+        await evaluate(`(() => {
+          window.accountMotionStarts = []
+          const animate = Element.prototype.animate
+          Element.prototype.animate = function (frames, options) {
+            const result = animate.call(this, frames, options)
+            if (this.closest('[data-account-stage]') && [200, 250].includes(options?.duration)) {
+              accountMotionStarts.push({ duration: options.duration, fill: result.effect.getTiming().fill,
+                opacity: Number(getComputedStyle(this).opacity), height: this.getBoundingClientRect().height,
+                first: frames[0], pending: result.pending })
+            }
+            return result
+          }
+        })()`)
+        const stage = () => evaluate("document.querySelector('[data-account-stage]')?.dataset.accountStage")
+        const animations = () => evaluate("document.getAnimations().filter(a => a.id.startsWith('account-stage-')).map(a => [a.id, a.effect.getTiming().duration])")
+        const settled = () => waitFor(async () => !(await animations()).length, 'account stage settled')
+        const geometry = () => evaluate(`(() => {
+          const node = document.querySelector('[data-account-stage]')
+          return { height: node.getBoundingClientRect().height, natural: node.firstElementChild.getBoundingClientRect().height,
+            devices: document.querySelector('[aria-label="로그인된 기기 관리"]').getBoundingClientRect().top + scrollY }
+        })()`)
+        const move = async (label, next, reduced = false) => {
+          await settled()
+          // The stage starts from its last painted height, so paint pending content before measuring it.
+          await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+          const before = await geometry()
+          const source = await stage()
+          await evaluate(`(() => {
+            window.accountMotionStarts = []
+            window.accountFrames = []
+            const sample = () => {
+              const node = document.querySelector('[data-account-stage]')
+              accountFrames.push({ stage: node.dataset.accountStage, height: node.getBoundingClientRect().height,
+                opacity: Number(getComputedStyle(node.firstElementChild).opacity) })
+              window.accountFrame = requestAnimationFrame(sample)
+            }
+            sample()
+          })()`)
+          await click(label)
+          await waitFor(async () => await stage() === next, next)
+          const running = await animations()
+          const starts = await evaluate('window.accountMotionStarts')
+          if (!reduced) {
+            const opacity = starts.find(start => start.duration === 200)
+            assert.ok(opacity && Math.abs(opacity.opacity - Number(opacity.first.opacity)) < .03, JSON.stringify(starts))
+            const height = starts.find(start => start.duration === 250)
+            if (height) assert.ok(Math.abs(height.height - before.height) < 1, JSON.stringify(starts))
+            assert.ok(starts.every(start => start.fill === 'backwards'), JSON.stringify(starts))
+          }
+          assert.equal(running.some(([id, duration]) => id === 'account-stage-fade' && duration === 200), !reduced)
+          const during = await geometry()
+          if (!reduced && Math.abs(before.height - during.natural) > 1) {
+            assert.ok(running.some(([id, duration]) => id === 'account-stage-height' && duration === 250))
+            assert.ok(during.height >= Math.min(before.height, during.natural) - 1 && during.height <= Math.max(before.height, during.natural) + 1)
+          }
+          await settled()
+          const after = await geometry()
+          await evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
+          const frames = await evaluate('cancelAnimationFrame(window.accountFrame); window.accountFrames')
+          assert.deepEqual([...new Set(frames.map(frame => frame.stage))], [source, next])
+          let lastHeight = before.height, lastOpacity = .45
+          for (const frame of frames.filter(frame => frame.stage === next)) {
+            assert.ok(frame.opacity + .01 >= lastOpacity, 'opacity must never flash back to a darker frame')
+            assert.ok(after.height >= before.height ? frame.height + 1 >= lastHeight : frame.height - 1 <= lastHeight,
+              'height must move in one direction without jumping back')
+            lastHeight = frame.height
+            lastOpacity = frame.opacity
+          }
+          assert.ok(Math.abs(after.height - after.natural) < 1)
+          assert.ok(Math.abs(after.devices - before.devices - (after.height - before.height)) < 1)
+        }
+        const email = 'section[aria-label="계정 설정"] input[type=email]'
+        for (const [width, theme] of [[320, '일반'], [393, '디로딩']]) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+          await click(theme)
+          await choose('account-no-proof')
+          assert.deepEqual(await animations(), [])
+          await move('이메일 변경', 'proof-request')
+          await move('인증코드 요청', 'proof-code')
+          await evaluate("window.liveOtp = document.getElementById('account-code'); liveOtp.focus()")
+          await fill('#account-code', '12345')
+          await fill('#account-code', '1234')
+          await delay(1050)
+          assert.equal(await evaluate("document.activeElement === liveOtp && liveOtp === document.getElementById('account-code') && liveOtp.value === '1234' && liveOtp.autocomplete === 'one-time-code'"), true)
+          assert.deepEqual(await animations(), [])
+          await click('1분 경과')
+          await click('인증코드 재전송')
+          assert.deepEqual(await animations(), [])
+          assert.equal(await evaluate("document.getElementById('account-code') === liveOtp"), true)
+          await fill('#account-code', '000000')
+          await click('확인')
+          assert.deepEqual(await animations(), [])
+          await fill('#account-code', '123456')
+          await move('확인', 'change-email')
+          await fill(email, 'new@example.test')
+          assert.deepEqual(await animations(), [])
+          await move('인증코드 요청', 'change-code')
+          await fill('#account-code', '123456')
+          await move('확인 및 변경', 'methods')
+          for (const scenario of ['proof-code', 'change-code']) {
+            await choose(scenario)
+            await move('취소', 'methods')
+          }
+          await choose('account-google-no-proof')
+          await move('Google 계정 연결 해제', 'proof-request')
+          await move('인증코드 요청', 'proof-code')
+          await fill('#account-code', '123456')
+          await move('확인', 'google-unlink')
+          await move('취소', 'methods')
+          await move('Google 계정 연결 해제', 'google-unlink')
+          await move('연결 해제', 'methods')
+          await choose('account-no-proof')
+          await move('Google 계정 연결', 'proof-request')
+          await move('인증코드 요청', 'proof-code')
+          await fill('#account-code', '123456')
+          await move('확인', 'google-link')
+          await waitFor(async () => await stage() === 'methods', 'Google link completion')
+          await settled()
+          await choose('account-no-proof')
+          await click('이메일 변경')
+          await waitFor(async () => await stage() === 'proof-request', 'quick stage')
+          await delay(80)
+          const interrupted = await geometry()
+          assert.ok(Math.abs(interrupted.height - interrupted.natural) > 1, 'first height animation is in flight')
+          await click('취소')
+          await waitFor(async () => await stage() === 'methods', 'quick cancel')
+          const reversal = await evaluate("document.getAnimations().find(a => a.id === 'account-stage-height')?.effect.getKeyframes()[0].height")
+          assert.ok(reversal && Math.abs(parseFloat(reversal) - interrupted.natural) > 1, 'reversal starts from the in-flight height')
+          await settled()
+          await click('로그인된 기기 관리')
+          await show('로그인된 기기')
+          assert.equal(await stage(), undefined)
+          await click('계정 설정으로')
+          await waitFor(async () => await stage() === 'methods', 'devices return')
+          assert.deepEqual(await animations(), [])
+          assert.ok(await fit(width))
+        }
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+        await choose('account-no-proof')
+        await move('이메일 변경', 'proof-request', true)
+        await move('취소', 'methods', true)
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+        await send('Page.navigate', { url: url + '?authAccount=1&scenario=proof-code&slowAccount=1' })
+        await show('이메일 재인증')
+        const checkPendingCode = async (label, value) => {
+          const before = await geometry()
+          await click(label)
+          await waitFor(() => evaluate("document.querySelector('section[aria-label=\"계정 설정\"]').getAttribute('aria-busy') === 'true'"), 'pending authentication')
+          assert.equal(await evaluate("document.getElementById('account-code').value"), value)
+          assert.equal(await stage(), 'proof-code')
+          assert.deepEqual(await animations(), [])
+          assert.ok(Math.abs((await geometry()).height - before.height) < 1)
+        }
+        await fill('#account-code', '000000')
+        await checkPendingCode('확인', '000000')
+        await show('코드가 맞지 않거나 만료됐어요.')
+        await fill('#account-code', '123456')
+        await checkPendingCode('확인', '123456')
+        assert.ok(await evaluate("document.querySelector('#auth-feedback')?.textContent.includes('코드가 맞지 않거나 만료됐어요.')"))
+        await waitFor(async () => await stage() === 'change-email', 'verified email change')
+        await settled()
+        for (const [scenario, button, destination] of [['proof-resend', '인증코드 재전송', 'proof-code'], ['proof-code', '취소', 'methods']]) {
+          await choose(scenario)
+          await fill('#account-code', '654321')
+          await checkPendingCode(button, '654321')
+          await waitFor(() => evaluate("document.querySelector('section[aria-label=\"계정 설정\"]').getAttribute('aria-busy') === 'false'"), 'account request completed')
+          assert.equal(await stage(), destination)
+          if (destination === 'proof-code') assert.equal(await evaluate("document.getElementById('account-code').value"), '')
+          await settled()
+        }
+        assert.deepEqual(requests, [])
+        assert.deepEqual(exceptions, [])
+        return
+      }
+      const checkPair = async () => {
+        const pair = await evaluate(`(() => {
+          const cancel = [...document.querySelectorAll('button[data-size=regular]')].find(b => b.innerText.trim() === '취소')
+          const buttons = [...cancel.parentElement.children]
+          const css = getComputedStyle(cancel.parentElement)
+          return { gap: css.columnGap, buttons: buttons.map(b => ({ width: b.getBoundingClientRect().width, height: b.getBoundingClientRect().height, appearance: b.dataset.appearance })) }
+        })()`)
+        assert.equal(pair.gap, '8px')
+        assert.equal(pair.buttons.length, 2)
+        assert.equal(pair.buttons[0].width, pair.buttons[1].width)
+        assert.ok(pair.buttons.every(b => b.height === 48))
+        assert.equal(pair.buttons[0].appearance, 'secondary')
+        assert.deepEqual(await actionStyle('취소'), approvedStyle)
+      }
+      await show('이메일 재인증')
+      assert.equal(await evaluate("document.querySelector('.app-shell').dataset.theme"), 'deload')
+      for (const width of [320, 360, 393, 430]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+        for (const theme of ['일반', '디로딩']) {
+          await click(theme)
+          for (const scenario of ['google-enter', 'google-enter-valid', 'google-existing', 'proof', 'proof-code', 'proof-limited', 'change', 'change-code', 'google-unlink']) {
+            await choose(scenario)
+            await checkPair()
+            assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+          }
+          await choose('proof-code')
+          await show('후 재전송 가능')
+          const resendHeight = () => evaluate(`document.querySelector('[role=group][aria-label="인증코드 재전송"]').getBoundingClientRect().height`)
+          const waitingHeight = await resendHeight()
+          await click('1분 경과')
+          await show('인증코드 재전송')
+          assert.equal(await enabled('인증코드 재전송'), true)
+          assert.equal(await resendHeight(), waitingHeight)
+          for (const scenario of ['google-requesting', 'proof-sending', 'proof-verifying', 'change-sending', 'change-verifying']) {
+            await choose(scenario)
+            assert.equal(await evaluate("!!document.querySelector('button[data-size=regular][aria-busy=true][disabled]')"), true)
+          }
+          await choose('active-limited'); await show('후 재전송 가능')
+          await fill('#auth-code','123456')
+          assert.equal(await enabled('인증하기'), true)
+          assert.equal(await evaluate("!!document.querySelector('#auth-feedback [role=alert]')"), false)
+          await choose('verify-limited')
+          assert.equal(await evaluate("document.querySelector('#auth-code').disabled"), true)
+          await choose('change')
+          const selector = 'section[aria-label="계정 설정"] input[type=email]'
+          for (const invalid of ['', 'd', 'abc@', 'abc@gmail', 'bad<>@gmail.com']) {
+            await fill(selector, invalid)
+            assert.equal(await enabled('인증코드 요청'), false)
+          }
+          await fill(selector, 'new@example.test')
+          assert.equal(await enabled('인증코드 요청'), true)
+          await click('인증코드 요청')
+          await show('새 이메일로 전송된 인증코드를 입력해 주세요.')
+          await fill('#account-code','123456')
+          await click('확인 및 변경')
+          await show('n•••@e•••.test')
+          await choose('account')
+          assert.equal(await evaluate("document.querySelectorAll('[data-positive=true]').length"), 1)
+          await click('Google 계정 연결')
+          await show('Google 연결을 준비하고 있어요.')
+          await show('Google 계정 연결 해제')
+          assert.equal(await evaluate("document.querySelectorAll('[data-positive=true]').length"), 2)
+          assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+        }
+      }
+      await choose('google-existing'); await show('기존 계정이 있어요')
+      await click('인증코드 요청'); await show('Google 계정 연결 인증')
+      await choose('devices'); await show('로그인된 기기')
+      assert.equal(await evaluate("location.origin + location.pathname"), new URL(url).origin + new URL(url).pathname)
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
+    if (focus === 'record-cards') {
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await send('Page.navigate', { url: url + '?fixture=record-cards' })
+      const summary = '[aria-label="주간 요약 카드 프리뷰"]'
+      const showing = text => evaluate(`document.querySelector(${JSON.stringify(summary)})?.innerText.includes(${JSON.stringify(text)})`)
+      await waitFor(() => showing('첫 운동을 기록해 보세요'), 'new account preview')
+      assert.equal(await evaluate(`document.querySelector(${JSON.stringify(summary + ' [data-content-state="empty"] p')}).innerText`),
+        '운동을 완료하면 이번 주 루틴 달성률과\n운동 시간, 수행 세트를 확인할 수 있어요.')
+      await click('첫 운동 완료 예시')
+      await waitFor(() => showing('계획한 3일 중 1일 운동 완료'), 'first workout transition')
+      for (const [state, text] of [['past', '자유 운동도 아래 통계에 포함돼요.'], ['zero', '계획한 3일 중 0일 운동 완료'],
+        ['free', '이번 주 자유 운동을 2회 완료했어요.'], ['unknown', '이번 주 일정 정보가 부족해요.'], ['loading', '이번 주 요약을 불러오고 있어요.'],
+        ['failure', '불러오지 못했어요']]) {
+        await evaluate(`(() => {
+          const select = document.querySelector('select')
+          select.value = ${JSON.stringify(state)}
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+        })()`)
+        await waitFor(() => showing(text), state + ' preview')
+      }
+      assert.ok(await evaluate(`document.querySelector(${JSON.stringify(summary)} + ' .app-card').getBoundingClientRect().height`) < 120, 'a failed week keeps no empty space')
+      await click('다시 시도')
+      await waitFor(() => showing('계획한 3일 중 1일 운동 완료'), 'retry recovery')
+      await click('디로딩')
+      assert.equal(await evaluate('document.querySelector(".app-shell").dataset.theme'), 'deload')
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="공통 빈 카드 프리뷰"] [data-content-state="empty"]')]
+        .map(card => Math.round(card.getBoundingClientRect().height))`), [168, 168, 168, 168])
+      await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 852, deviceScaleFactor: 1, mobile: true })
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true)
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'deload-motion') {
       const labels = ['권장 유효 주수', '중량 적용률', '시간 적용률', '속도 적용률']
       const section = 'section[aria-label="디로딩 설정"]'
@@ -237,7 +929,7 @@ async function openPreview() {
       })`)
       assert.ok(buttonSizes.every(([width, height]) => width >= 300 && height > 70))
       for (const label of labels) {
-        await delay(270)
+        await evaluate(pageSettled)
         await evaluate(`${node(label)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
         const points = await evaluate(`(() => {
           const button = ${node(label)}, line = button.firstElementChild, box = button.getBoundingClientRect()
@@ -350,13 +1042,13 @@ async function openPreview() {
       })()`)
       await expand(speed, true)
       assert.equal(await evaluate("document.querySelectorAll('[data-open=true] input[type=range]').length"), 1)
-      await delay(290)
+      await evaluate(pageSettled)
       await expand(weight, false)
       await expand(time, false)
       assert.equal(await evaluate(`${panel(weight)}.offsetHeight + ${panel(time)}.offsetHeight`), 0)
       await evaluate(`${node(speed)}.click()`)
       await expand(speed, false)
-      await delay(290)
+      await evaluate(pageSettled)
       for (const [label, min, max, step] of [[labels[0], 4, 12, 1], [weight, 50, 95, 5], [time, 25, 75, 5], [speed, 50, 95, 5]]) {
         await click(label)
         await waitFor(() => evaluate(`${panel(label)}.offsetHeight >= 65 && ${panel(label)}.getAnimations().length === 0`), label + ' range ready')
@@ -944,11 +1636,20 @@ async function openPreview() {
         const equipment = card.querySelector('[aria-label="현재 장비"]').getBoundingClientRect()
         const change = card.querySelector('button').getBoundingClientRect()
         const [working, plate] = card.querySelectorAll('strong')
+        const font = getComputedStyle(working)
+        const valuesFit = [working, plate].filter(Boolean).every(group => {
+          const number = group.querySelector('span')
+          const unit = group.querySelector('small')
+          return number.getBoundingClientRect().right <= unit.getBoundingClientRect().left &&
+            number.offsetHeight <= parseFloat(getComputedStyle(number).lineHeight) + 1
+        })
         const value = working.getBoundingClientRect()
         return { text: caption.textContent, weight: working.textContent,
           lines: new Set(lines.map(line => line.top)).size, height: bounds.height,
           plate: plate?.textContent ?? null, columns: getComputedStyle(card).gridTemplateColumns.split(' ').length,
-          fits: lines.every(line => line.left >= bounds.left && line.right <= equipment.left &&
+          fits: valuesFit && font.fontFamily.startsWith('"Pretendard Variable"') &&
+            document.fonts.check('600 30px "Pretendard Variable"', '중량 12.5') &&
+            lines.every(line => line.left >= bounds.left && line.right <= equipment.left &&
             line.top >= Math.max(change.bottom, value.bottom) - 1 && line.bottom <= bounds.bottom),
           pageFits: document.documentElement.scrollWidth === document.documentElement.clientWidth }
       })()`)
@@ -1194,7 +1895,7 @@ async function openPreview() {
       await evaluate("calendarReads[0].reject(Error('fixture read failed'))")
       await waitFor(() => evaluate("!!document.querySelector('.calendar-read-issue')"), 'calendar read failure')
       assert.equal(await snapshot(), december)
-      await click('새로고침', '.record-calendar button')
+      await click('다시 시도', '.record-calendar button')
       await requested(['2026-11-01', '2026-11-01'])
       assert.deepEqual(await evaluate('nextCalendarFrames()'), Array(6).fill(december))
       await evaluate('calendarReads[1].resolve()')
@@ -1236,7 +1937,7 @@ async function openPreview() {
       await evaluate('calendarReads[5].resolve()')
       await shown('2026년 7월')
       assert.ok(await evaluate(`document.querySelector('[aria-label="2026-07-25"] [data-state=complete]')
-        && document.querySelector('[aria-label="2026-07-24"] small').textContent === '·'`))
+        && document.querySelector('[aria-label="2026-07-24"] small svg[data-glyph=dot]') !== null`))
       await clickPrevious()
       await requested(['2026-11-01', '2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01', '2026-07-01', '2026-06-01'])
       await evaluate('calendarReads[6].resolve()')
@@ -1320,7 +2021,8 @@ async function openPreview() {
       assert.deepEqual(await snapshot(), month)
       assert.equal(await evaluate("historyReads.length"), 0)
       await waitFor(() => evaluate(`!!document.querySelector('${candidates} strong')`), 'search candidates')
-      const term = await evaluate(`document.querySelector('${candidates} strong').textContent`)
+      const allNames = await evaluate(`[...document.querySelectorAll('${candidates} strong')].map(node => node.textContent)`)
+      const term = allNames[0]
       await evaluate(`(() => {
         window.candidateNode = document.querySelector('${search} ul')
         window.candidateNames = candidateNode.innerText
@@ -1339,6 +2041,21 @@ async function openPreview() {
       await evaluate('candidateReads[0].resolve(); delete window.__reviewCandidateRead')
       await evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
       assert.ok(await evaluate(`!!document.querySelector('${search} [data-content-state="empty"]')`), 'late response is discarded')
+      const names = () => evaluate(`[...document.querySelectorAll('${candidates} strong')].map(node => node.textContent)`)
+      const more = `[...document.querySelectorAll('${search} button:enabled')].find(node => node.innerText.trim() === '후보 더 불러오기')`
+      const shared = [...new Set(allNames.join(''))].find(letter => letter.trim() && allNames.filter(name => name.includes(letter)).length > 1)
+      assert.ok(shared, 'the sample has a term with several candidates')
+      await evaluate(`window.__reviewCandidateRead = async query => { query.set('limit', '1') }`)
+      await typeText(shared)
+      await waitFor(() => evaluate('!!' + more), 'first candidate page')
+      const firstPage = await names()
+      assert.equal(firstPage.length, 1)
+      await evaluate(more + '.click()')
+      await waitFor(async () => (await names()).length > 1, 'next candidate page')
+      const twoPages = await names()
+      assert.deepEqual(twoPages.slice(0, 1), firstPage, 'the next page is added after the first')
+      assert.deepEqual(twoPages, allNames.filter(name => name.includes(shared)).slice(0, twoPages.length))
+      await evaluate('delete window.__reviewCandidateRead')
       await typeText(term)
       await waitFor(() => evaluate(`document.querySelector('${candidates}:enabled strong')?.textContent === ${JSON.stringify(term)}`), 'filtered candidate')
       await key('Tab', 'Tab', 9)
@@ -1446,7 +2163,7 @@ async function openPreview() {
       await send('Page.navigate', { url: url + '?work03=1' })
       const recent = async () => waitFor(() => evaluate(`(() => {
         const button = [...document.querySelectorAll('button')].find(node => node.checkVisibility() && node.textContent.trim() === '전체 보기')
-        if (!button) return null
+        if (!button || document.fonts.status !== 'loaded') return null
         const heading = button.parentElement, title = heading.querySelector('h2'), surface = button.querySelector('[data-compact-surface]'), arrow = button.querySelector('svg')
         const center = node => { const box = node.getBoundingClientRect(); return (box.top + box.bottom) / 2 }
         const style = getComputedStyle(button), face = getComputedStyle(surface), box = button.getBoundingClientRect()
@@ -1477,6 +2194,7 @@ async function openPreview() {
       const activityWeek = await period()
       await click('기록으로')
       await click('성장 추적')
+      await waitFor(() => evaluate("(() => { const first = document.querySelector('.growth-screen .record-search li button'); first?.click(); return !!first })()"), 'growth exercise')
       await waitFor(() => evaluate("document.querySelectorAll('[data-chart-point]').length >= 2"), 'growth points')
       for (const width of [320, 393, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 440 })
@@ -1494,6 +2212,14 @@ async function openPreview() {
           assert.equal(selected.count, 1); assert.equal(selected.fill, selectionFill); assert.equal(selected.selectedFill, selected.stroke)
           assert.equal(selected.othersHollow, true); assert.equal(selected.inside, true); assert.equal(selected.info, true)
         }
+      }
+      // Selecting redraws the chart. The points stay, so the keyboard works right after a tap and keeps its place.
+      await evaluate("document.querySelector('[data-chart-point]').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}))")
+      for (const [index, press] of [[0, ['Enter', 'Enter', 13]], [1, [' ', 'Space', 32]]]) {
+        const id = await evaluate(`(() => { const point = document.querySelectorAll('[data-chart-point]')[${index}]; point.focus(); return point.dataset.chartPoint })()`)
+        await key(...press)
+        await waitFor(() => evaluate(`document.querySelector('[data-chart-point][aria-pressed=true]').dataset.chartPoint === ${JSON.stringify(id)}`), 'growth point selected with ' + press[1])
+        assert.equal(await evaluate('document.activeElement.dataset.chartPoint'), id, 'keyboard focus stays on the point')
       }
       await click('기록으로')
       await click('주간 근육 통계')
@@ -1562,7 +2288,7 @@ async function openPreview() {
       assert.deepEqual(await getMenu(), ['운동 현황', '성장 추적', '주간 근육 계획', '주간 근육 통계'])
       await waitFor(() => evaluate("document.querySelector('[aria-label=\"주간 운동 요약\"] strong')?.textContent === '0:00'"), 'deload zero time')
       await click('성장 추적')
-      await waitFor(() => evaluate("document.body.innerText.includes('공식 승인 중량')"), 'growth subpage ready')
+      await waitFor(() => evaluate("!!document.querySelector('.growth-screen .record-search li')"), 'growth subpage ready')
       await evaluate(`(() => {
         const input = document.querySelector('input[placeholder="과거 운동 검색"]')
         input.focus()
@@ -1694,9 +2420,6 @@ async function openPreview() {
       await chooseTier('FREE')
       await plan(false)
       await chooseTier('TEST')
-      await click('공통 UI Preview', 'a')
-      await click('설정·운동 종목', 'a')
-      await waitFor(() => evaluate("document.querySelector('[data-tier]')?.textContent === 'TEST'"), 'tier preserved between preview routes')
       assert.deepEqual(requests, [])
       assert.deepEqual(exceptions, [])
       return
@@ -1757,14 +2480,28 @@ async function openPreview() {
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('${card}')).minBlockSize`), '176px')
       return
     }
+    if (focus === 'small-screens') {
+      await checkSmallScreens({ evaluate, send, waitFor, url })
+      return
+    }
+    if (focus === 'situations' || focus === 'catalog') {
+      if (focus === 'catalog') await checkCatalog({ evaluate, send, waitFor, click, url })
+      else {
+        const { count, failures } = await checkSituations({ evaluate, send, waitFor, url })
+        assert.deepEqual(failures, [], count + ' situations')
+      }
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'expanded') {
       await checkExpandedPreview({ evaluate, send, waitFor, click, url })
       assert.deepEqual(requests, [])
       assert.deepEqual(exceptions, [])
       return
     }
-    if (focus === 'error-ux') {
-      await checkErrorUxPreview({ evaluate, send, waitFor, click, url })
+    if (focus === 'error-ux' || focus === 'error-report') {
+      await checkErrorUxPreview({ evaluate, send, waitFor, click, url }, focus === 'error-report')
       assert.deepEqual(requests, [])
       assert.deepEqual(exceptions, [])
       return
@@ -1780,8 +2517,8 @@ async function openPreview() {
       return
     }
     if (!focus.startsWith('front18-') && focus !== 'controls') {
-      await send('Page.navigate', { url })
-      await waitFor(() => evaluate("document.querySelector('h1')?.textContent === '공통 UI Preview'"), 'preview mounted')
+      await send('Page.navigate', { url: url + '?components=1' })
+      await waitFor(() => evaluate("document.querySelector('h1')?.textContent === '공통 컴포넌트'"), 'preview mounted')
 
       await send('Emulation.setDeviceMetricsOverride', { width:393,height:852,deviceScaleFactor:1,mobile:true })
     }
@@ -1950,7 +2687,7 @@ async function openPreview() {
       assert.equal(await evaluate("getComputedStyle(document.querySelector('dialog [data-feedback-icon=critical]')).color"), 'rgb(240, 100, 115)')
       assert.deepEqual(dialogs.find(({ use }) => use.endsWith('입력 저장 실패')).samples[2].actions.map(action =>
         [action.label, action.background, action.border, action.disabled]), [
-        ['닫기', 'rgba(0, 0, 0, 0)', '2px', false], ['다시 저장', 'rgb(240, 241, 244)', '1px', false],
+        ['닫기', 'rgba(0, 0, 0, 0)', '2px', false], ['다시 저장', 'rgb(108, 147, 198)', '1px', false],
       ])
       await click('닫기', 'dialog button')
       await modalClosed()
@@ -2064,25 +2801,6 @@ async function openPreview() {
       await capture('393-skeleton-loaded', settings)
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
 
-      await click('검증 예시')
-      assert.equal(await evaluate("document.querySelector('form input').hasAttribute('aria-invalid')"), false)
-      await click('변경 사항 저장', 'form button')
-      assert.equal(await evaluate(`(() => {
-        const input = document.querySelector('form input')
-        return input === document.activeElement && input.getAttribute('aria-invalid') === 'true' &&
-          document.getElementById(input.getAttribute('aria-describedby')).textContent === '루틴 이름을 입력해 주세요.'
-      })()`), true)
-      assert.deepEqual(await evaluate(`(() => {
-        const style = getComputedStyle(document.activeElement)
-        return [style.borderColor, style.outlineColor, style.outlineOffset]
-      })()`), ['rgb(177, 123, 131)', 'rgb(177, 123, 131)', '-2px'], 'invalid input keeps one error-colored focus indicator')
-      await capture('393-field-error', 'form')
-      await send('Input.insertText', { text: '나의 루틴' })
-      assert.equal(await evaluate("document.querySelector('form input').hasAttribute('aria-invalid')"), false)
-      await click('변경 사항 저장', 'form button')
-      await status('변경 사항이 저장됐어요.')
-      await click('알림 닫기')
-
       for (const [trigger, title] of [['루틴 없음', '등록된 루틴이 없어요'], ['기록 없음', '아직 운동 기록이 없어요'], ['검색 결과 없음', '검색 결과가 없어요']]) {
         await click(trigger)
         assert.equal(await evaluate(`(() => {
@@ -2092,7 +2810,7 @@ async function openPreview() {
       }
       await capture('393-empty', '[class*="_empty_"]')
     } else if (focus === 'header') {
-      const refreshExample = '[aria-label="조회 실패·새로고침 예시"]'
+      const refreshExample = '[aria-label="불러오기 실패·다시 시도 예시"]'
       const refreshAction = refreshExample + ' [data-refresh]'
       const commonMotion = {}
       assert.equal(await evaluate("!document.querySelector('[data-tone=success]')"), true, 'initial render has no success toast')
@@ -2111,7 +2829,7 @@ async function openPreview() {
         await click('알림 닫기')
       }
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-      await click('새로고침', refreshAction)
+      await click('다시 시도', refreshAction)
       commonMotion['실패 후 재시도 · 움직임 줄이기'] = await auditRefreshMotion(evaluate, refreshAction, true)
       await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(refreshExample + ' [data-tone=success]')})?.innerText === '운동 기록을 불러왔어요.'`), 'recovered read')
       assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(refreshExample + ' [data-tone=success]')}).length`), 1)
@@ -2141,31 +2859,15 @@ async function openPreview() {
       assert.equal(await evaluate('document.activeElement.innerText'), '우측 액션형')
 
       await click('상태 표시 예시')
-      assert.equal(await evaluate("document.querySelectorAll('[data-kind]').length"), 7)
+      assert.equal(await evaluate("document.querySelectorAll('[data-kind]').length"), 3)
       assert.equal(await evaluate("document.querySelector('[data-kind=recommendation]').getBoundingClientRect().height"), 22)
       await capture('393-status', '[data-kind=activity]')
       await click('증량 가능')
       assert.match(await evaluate("document.querySelector('dialog[open]').innerText"), /목표 반복을 달성한 검토용 예시/)
       await click('확인', 'dialog button')
       await modalClosed()
-      await click('오프라인')
-      assert.match(await evaluate("document.querySelector('[data-state=offline]').textContent"), /인터넷 연결이 끊겼어요/)
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-state=offline]')).borderRadius"), '5px')
-      await capture('393-offline', '[data-state=offline]')
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
-      await click('동기화 중')
-      assert.match(await evaluate("document.querySelector('[data-state=syncing]').textContent"), /운동 기록을 동기화하는 중/)
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-state=syncing] [data-feedback-icon=syncing]')).animationName !== 'none'"), true)
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-state=syncing] [data-feedback-icon=syncing]')).animationName"), 'none')
-      assert.equal(await evaluate("document.querySelector('[data-feedback-icon=upload]').getAttribute('width')"), '20')
-      await send('Emulation.setEmulatedMedia', { features: [] })
-      await click('정상')
-      assert.equal(await evaluate("!document.querySelector('[data-state=offline], [data-state=syncing]')"), true)
-      assert.match(await evaluate('document.querySelector("main").innerText'), /최근 운동 기록/)
-
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('section[aria-label="목록 UI"] button')].map(b => b.innerText)`),
-        ['검색 태그 UI', '루틴 태그 선택 목록'])
+        ['검색 태그 UI'])
     } else if (focus === 'filters') {
       const measurements = {}
       await click('검색 태그 UI')
@@ -2198,19 +2900,6 @@ async function openPreview() {
       await click('검색어 지우기', search + ' button')
       assert.equal(await evaluate(`document.querySelector('${search} input').value`), '')
 
-      await click('루틴 태그 선택 목록')
-      await clickItem(tags, 'PUSH')
-      assert.equal(await evaluate(`document.querySelector('${tags} [aria-selected="true"] strong').textContent`), 'PUSH')
-      await key('End', 'End', 35)
-      assert.equal(await evaluate('document.activeElement.querySelector("strong").textContent'), 'LEGS', 'keyboard skips disabled CARDIO')
-      await key('Enter', 'Enter', 13)
-      assert.equal(await evaluate(`document.querySelector('${tags} [aria-selected="true"] strong').textContent`), 'LEGS')
-      await key('Escape', 'Escape', 27)
-      assert.equal(await evaluate('document.activeElement.innerText'), '루틴 태그 선택 목록')
-      await click('루틴 태그 선택 목록')
-      assert.equal(await evaluate(`document.querySelector('${tags} [aria-selected="true"] strong').textContent`), 'LEGS')
-      await clickItem(tags, '미지정')
-
       await click('긴 제목')
       for (const width of [320, 375, 393, 430, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
@@ -2230,18 +2919,7 @@ async function openPreview() {
             chip.innerText === ${JSON.stringify(longTag)} && chip.clientWidth <= strip.clientWidth
         })()`), true, 'long chip scrolls inside the filter strip at ' + width)
         assert.equal(await fit(width), true, 'search fits ' + width)
-        await click('루틴 태그 선택 목록')
-        const ready = await layout(tags)
-        if (width === 393) await capture('393-routine-tags', tags)
-        await click('목록 스켈레톤')
-        assert.deepEqual(await layout(tags), ready, 'routine tag geometry at ' + width)
-        assert.equal(await evaluate(`!!document.querySelector('${tags} [aria-busy="true"] [inert]')`), true)
-        if (width === 393) await capture('393-routine-tags-skeleton', tags)
-        measurements[width] = { content: loaded, routineTags: ready }
-        await click('빈 목록')
-        assert.match(await evaluate(`document.querySelector('${tags}').innerText`), /선택할 루틴 태그가 없어요/)
-        await click('목록 표시')
-        assert.equal(await fit(width), true, 'expanded examples fit ' + width)
+        measurements[width] = { content: loaded }
       }
       if (process.env.OVERLOAD_CAPTURE_COMMON_UI) await writeFile(resolve(directory, 'layout-measurements.json'), JSON.stringify(measurements, null, 2))
     } else if (focus.startsWith('front18-')) {

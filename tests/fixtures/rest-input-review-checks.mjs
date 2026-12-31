@@ -40,6 +40,9 @@ export async function verifyRestInputShield({ origin, send, evaluate, wait, clic
   await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 640, deviceScaleFactor: 1, mobile: true })
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    window.restOutputs = [];
+    window.AudioContext = class extends AudioContext { constructor() { super(); window.restOutputs.push(this) } };` })
   await send('Page.navigate', { url: origin + '/rest-audio-preview?swipe=1&matrix=1&visual=dim' })
   await click('준비운동 완료')
   await click('운동 시작하기')
@@ -49,10 +52,28 @@ export async function verifyRestInputShield({ origin, send, evaluate, wait, clic
   const clockPoint = await point('[data-keyboard-header]')
   assert.equal(await isHit(screen, clockPoint), true)
   await touch(clockPoint)
+  const outputs = () => evaluate('window.restOutputs.length')
+  const onlyLastRuns = () => evaluate(`window.restOutputs.every((output, index, all) => output.state === (index === all.length - 1 ? 'running' : 'closed'))`)
+  // The buttons above are pressed by script. This is the first touch the browser accepts for sound.
+  await wait(onlyLastRuns, 'the first real touch starts the sound output')
+  const before = await outputs()
+  await evaluate(`(() => {
+    for (const hidden of [true, false]) {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    delete document.hidden;
+  })()`)
+  await touch(clockPoint)
+  await wait(async () => await outputs() === before + 1, 'a tap on the dimmed screen starts a new sound output after a return')
+  await wait(onlyLastRuns, 'only the new output runs')
+  await touch(clockPoint)
+  assert.equal(await outputs(), before + 1)
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
   assert.equal(await evaluate(`${dom('[data-keyboard-header]')}.inert && ${dom(nextExercise)}.closest('header').inert`), true)
 
   // The real footer stays usable and buys time to exercise the input transitions.
-  const extend = `${frame} footer button:last-child`
+  const extend = `${frame} footer button:first-child`
   const beforeExtension = await evaluate(`parseInt(${dom(screen + ' strong')}.textContent, 10)`)
   await touch(await point(extend))
   await wait(() => evaluate(`parseInt(${dom(screen + ' strong')}.textContent, 10) >= ${beforeExtension + 27}`), 'footer extends while the rest screen is expanded')
@@ -104,7 +125,7 @@ export async function verifyRestInputShield({ origin, send, evaluate, wait, clic
   await touch(transitionPoint)
   assert.equal(await repetition(), initialReps + 1)
   assert.equal(await isHit(screen, transitionPoint), true)
-  const end = `${frame} footer button:first-child`
+  const end = `${frame} footer button:last-child`
   await touch(await point(end))
   await wait(() => evaluate(`!${dom(screen)} && !${dom(frame)}.hasAttribute('data-rest-input-blocked')`), 'ending during collapse releases the input lock')
   assert.equal(await evaluate(`${dom('[data-keyboard-header]')}.inert || !!${dom(reps)}.closest('[inert]')`), false)

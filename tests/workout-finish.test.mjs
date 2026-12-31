@@ -87,6 +87,30 @@ test('finish intent freezes original time/state and advances revision once for t
   assert.equal(w.finish.endedAt,new Date(at+10).toISOString());assert.equal(w.localRevision,String(BigInt(before.localRevision)+1n));assert.deepEqual(w.finish.snapshot,before.snapshot);assert.deepEqual(w.snapshot.cardioResults,[])
   assert.equal(localWorkout(w),true);assert.throws(()=>s.intendFinish(local(),Date.parse(session().startedAt)-1))
 })
+for (const [status, code, message] of [[422, 'CLOCK_CONTEXT_INVALID', /날짜와 시간/], [400, 'VALIDATION_FAILED', /입력한 기록/]]) {
+  test(`a finish refused with ${code} returns to editing and can be finished again`, async () => {
+    let refuse = true
+    const e = await editor({ beforeFinish() { if (refuse) throw new AuthError(code, status, 0, 'http') } })
+    try {
+      await e.c.change(w => complete(w, 1)); await e.c.syncSettled()
+      assert.equal(await e.c.finish(at + 20), true)
+      await e.c.syncSettled()
+      const state = e.c.getSnapshot(), sent = e.calls.filter(call => call.kind === 'finish').length
+      assert.equal(sent, 1)
+      assert.equal(e.read().finish, undefined)
+      assert.equal(e.read().snapshot.performedSets.length, 1)
+      assert.ok(localWorkout(e.read()))
+      assert.equal(state.syncStatus, 'CHECK')
+      assert.match(state.syncIssue, message)
+      assert.equal(await e.c.change(w => complete(w, 2)), true)
+      refuse = false
+      assert.equal(await e.c.finish(at + 40), true)
+      await e.c.syncSettled()
+      assert.equal(e.remote().status, 'FINISHED')
+      assert.equal(e.remote().snapshot.state.performedSets.length, 2)
+    } finally { e.c.stop() }
+  })
+}
 test('finishing while retrying a local draft does not move the captured end checkpoint', async context => {
   const e = await editor()
   e.fail(() => true)
@@ -275,7 +299,7 @@ test('a suspended snapshot is reconciled automatically when finish is requested'
   const e=await editor({beforeSnapshot:()=>{if(errors-- > 0)throw new TypeError('Lost response')}})
   t.after(()=>e.c.stop())
   await e.c.change(w=>complete(w,1));await e.c.syncSettled()
-  assert.equal(e.c.getSnapshot().syncStatus,'WAITING')
+  assert.equal(e.c.getSnapshot().syncStatus,'RECOVERING')
   await e.c.finish(at+20);await e.c.syncSettled()
   assert.deepEqual(e.calls.map(call=>call.kind),['snapshot','snapshot','snapshot','finish'])
   assert.equal(new Set(e.calls.slice(0,3).map(call=>JSON.stringify(call.body))).size,1)
@@ -311,7 +335,7 @@ test('a failed FINISH is replayed once only after the server confirms ACTIVE',as
   e.api.detail=async()=>{reads++;return e.remote()}
   await e.c.finish(at+20);await e.c.syncSettled()
   assert.equal(reads,2);assert.equal(e.calls.length,2)
-  assert.equal(e.c.getSnapshot().syncStatus,'WAITING')
+  assert.equal(e.c.getSnapshot().syncStatus,'RECOVERING')
   assert.equal(JSON.stringify(e.calls[1].body),e.read().finish.requestJson)
   await e.c.retrySync()
   assert.ok(e.read().finish.ack);assert.equal(e.calls.length,3)
@@ -370,27 +394,22 @@ test('a newer server revision blocks FINISH after snapshot rejection',async()=>{
     } finally { e.c.stop() }
   }
 })
-test('a FINISH clock rejection preserves measured intervals, set time and the exact request for recheck',async()=>{
+test('a FINISH clock rejection preserves measured intervals and set times and finishes with a corrected time',async()=>{
   const stored=finishAfterRejectedSnapshot()
   let refuse=true
   const e=await editor({stored,beforeFinish:()=>{if(refuse)throw{status:422,code:'CLOCK_CONTEXT_INVALID'}}})
   try {
     assert.equal(e.remote().status,'ACTIVE')
-    assert.match(e.c.getSnapshot().syncIssue,/기기 날짜/)
+    assert.match(e.c.getSnapshot().syncIssue,/날짜와 시간/)
     assert.equal(e.calls.length,1)
-    assert.deepEqual(e.read().pendingSnapshot,stored.pendingSnapshot)
-    assert.equal(e.read().finish.ack,undefined)
-    assert.deepEqual(e.calls[0].body.snapshot.weightTiming,stored.snapshot.weightTiming)
-    assert.equal(e.calls[0].body.endedAt,stored.finish.endedAt)
-    const fixed=e.read().finish.requestJson
-    refuse=false
-    await e.c.retrySync()
-    assert.equal(e.calls.length,2)
-    assert.deepEqual(e.calls[0].body,e.calls[1].body)
-    assert.equal(e.read().finish.requestJson,fixed)
-    assert.ok(e.read().finish.ack)
+    assert.equal(e.read().finish,undefined)
     assert.deepEqual(e.read().snapshot.performedSets,stored.snapshot.performedSets)
     assert.deepEqual(e.read().snapshot.weightTiming,stored.snapshot.weightTiming)
+    refuse=false
+    assert.equal(await e.c.finish(at+30),true)
+    await e.c.syncSettled()
+    assert.ok(e.read().finish.ack)
+    assert.deepEqual(e.read().snapshot.performedSets,stored.snapshot.performedSets)
   } finally { e.c.stop() }
 })
 test('fixed FINISH storage failure prevents HTTP; a committed FINISH is checked by GET after local ACK storage fails',async()=>{

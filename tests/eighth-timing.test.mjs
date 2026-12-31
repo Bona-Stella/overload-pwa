@@ -59,7 +59,7 @@ test('hidden and restored workout time stays continuous while unobserved weight 
   change(w, 25000, w => { w.clock.visible = true })
   assert.equal(sessionTimers(w, start + 30000).currentWeightMs, 10000)
   assert.equal(sessionTimers(w, start + 30000).workoutMs, 30000)
-  assert.throws(() => checkpointSessionClock(w, start + 24999), /마지막 운동 측정 시각/)
+  assert.throws(() => checkpointSessionClock(w, start + 24999), /마지막 기록보다 이전/)
 })
 
 test('cancel and retry leave the old measurement and assign a new attempt to the same ordinal', () => {

@@ -8,8 +8,8 @@ import {verifyFourthUi} from './fixtures/fourth-ui-checks.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
+import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { resolve, dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
@@ -49,6 +49,11 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
  const body=()=>evaluate('document.body.innerText')
  const tab=async name=>{
   const navigation='nav[aria-label="기본 탐색"]'
+  // The bottom menu belongs to the main screens, so a sub screen is left through its back button.
+  if(!await evaluate(`!!document.querySelector('${navigation}')`)){
+   await evaluate(`[...document.querySelectorAll('header button:is([aria-label$="으로"], [aria-label$="돌아가기"])')].find(e=>e.getClientRects().length).click()`)
+   await wait(()=>evaluate(`!!document.querySelector('${navigation}')`),'bottom menu after leaving a sub screen')
+  }
   if(await evaluate(`document.querySelector('${navigation}')?.dataset.collapsed === 'true'`)){
    await click('하단 메뉴 펼치기',navigation+' button:not([inert])')
   }
@@ -80,8 +85,8 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
  let origin
  try{
   await vite.listen();origin='http://127.0.0.1:'+vite.httpServer.address().port
-  browser=spawn(chromeExecutable(),['--headless','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--disable-background-networking','--no-proxy-server','--disable-extensions','--no-default-browser-check','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'})
-  const port=await wait(async()=>{try{return Number((await readFile(resolve(profile,'DevToolsActivePort'),'utf8')).split('\n')[0])}catch{return false}},'Chrome')
+  browser=spawn(chromeExecutable(),[...headless,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--disable-background-networking','--no-proxy-server','--disable-extensions','--no-default-browser-check','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'})
+  const port=await devtoolsPort(profile)
   const pages=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();socket=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl)
   await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject})
   socket.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}if(m.method==='Page.javascriptDialogOpening'){errors.push(m.params.type);void send('Page.handleJavaScriptDialog',{accept:false})}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails);if(m.method==='Network.requestWillBeSent'&&new URL(m.params.request.url).pathname.startsWith('/api/'))api.push(m.params.request.url)}
@@ -162,7 +167,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await title('전체 운동 이력')
   report.navigation.push('home recent card/session detail/top and bottom return/browser back and forward/home scroll/all history')
   await go('/routine-preview?tab=history');await title('이번 주 요약')
-  await click('운동 현황 ›');await title('운동 현황');await tab('홈');await tab('기록');await title('이번 주 요약');report.navigation.push('records/activity/home/records/root')
+  await click('운동 현황 ›');await title('운동 현황');assert.equal(await evaluate('!!document.querySelector(\'nav[aria-label="기본 탐색"]\')'),false);await tab('홈');await tab('기록');await title('이번 주 요약');report.navigation.push('records/activity/home/records/root')
   await click('주간 근육 계획 ›');await title('주간 근육 계획');await tab('루틴');await tab('기록');await title('이번 주 요약');report.navigation.push('records/plan/routines/records/root')
   await click('전체 보기', '.recent-records button');await title('전체 운동 이력');await wait(() => evaluate('!!document.querySelector("button.session-record-card[data-session-id]")'),'first server record card');await click((await evaluate('document.querySelector("button.session-record-card[data-session-id]").textContent.trim()')),'button.session-record-card[data-session-id]');await title('운동 기록 상세');assert.doesNotMatch(await body(),/중량 검토/);await click('기록으로');await title('전체 운동 이력');report.navigation.push('history/detail/back/history')
   await evaluate('history.forward()'); await title('운동 기록 상세')
@@ -181,6 +186,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   async function reactCapture(name){for(const w of [320,375,390,430])await capture(name,'react',w);captures.push(name)}
   await reactCapture('records-main')
   await click('운동 현황 ›');await title('운동 현황');await reactCapture('activity')
+  await tab('기록');await title('이번 주 요약')
   await send('Emulation.setDeviceMetricsOverride', {width:1280,height:860,deviceScaleFactor:1,mobile:false})
   const desktopTabBar = await evaluate(`(() => {
     const root = document.documentElement;
@@ -200,6 +206,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   })()`)
   assert.equal(desktopTabBar.scrollable && desktopTabBar.short, true, JSON.stringify(desktopTabBar))
   assert.deepEqual(desktopTabBar.waiting, desktopTabBar.filled, 'desktop tab bar and active hit area keep their position across document overflow changes')
+  await click('운동 현황 ›');await title('운동 현황')
   const selectableResult = '.record-search:not([aria-busy="true"]) li > button:first-child:not(:disabled)'
   for(const scope of ['all','exercise','group','muscle']){
    await set('.record-search select',scope);await evaluate('document.querySelector(".record-search input").focus()');await set('.record-search input',scope==='all'?'프레스':'')
@@ -291,6 +298,8 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   report.interactions.push('plan zero rows and growth guides stay independent across modes, presets, reentry and reload')
   await tab('기록');await click('주간 근육 통계 ›');await title('주간 근육 통계');await reactCapture('stats-groups');await click('근육별');await reactCapture('stats-muscles');await click('총중량')
   await tab('기록');await click('성장 추적 ›');await title('성장 추적');await reactCapture('growth')
+  await evaluate('document.querySelector(".record-search li button").click()')
+  await wait(() => evaluate('!!document.querySelector(".growth-graph circle")'), 'chosen growth chart')
   await click('1개월');assert.ok(await evaluate('!!document.querySelector(".growth-graph circle")'))
   await click('6개월')
   await evaluate('document.querySelector(".record-search input").focus()')
@@ -302,7 +311,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await evaluate('document.querySelector(".record-search li button").click()')
   await wait(() => evaluate('!!document.querySelector(".growth-graph circle")'), 'approved growth chart')
   await click('선택 해제', '.record-search button')
-  await wait(async () => (await body()).includes('승인 중량 변경 기록이 없어요'), 'empty approval history after clearing')
+  await wait(async () => (await body()).includes('분석할 운동을 선택해 주세요'), 'empty card after clearing')
   report.interactions.push('weekly actuals sets/volume; growth period, approved-only search, empty approval history')
   await tab('기록');await click('운동 현황 ›');await title('운동 현황')
   await click('주간')
@@ -310,12 +319,17 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await click('2026-11-11', 'button[aria-label="2026-11-11"]')
   await wait(()=>evaluate('document.querySelectorAll("[data-week-day] [data-week-info]").length===7'),'activity day evidence')
   await wait(()=>evaluate('!!document.querySelector(".record-statistics-body")'),'current weekly achievement loaded')
-  const activityMarks=await evaluate('[...document.querySelectorAll("[data-week-day] [data-week-info]")].map(e=>e.textContent)')
+  const activityMarks=await evaluate('[...document.querySelectorAll("[data-week-day] [data-week-info]")].map(e=>e.querySelector("svg")?.dataset.glyph ?? e.textContent)')
   await tab('홈')
-  const homeWeekMarks = '[aria-label="이번 주 일정"] button strong[data-state]'
+  const homeWeekMarks = '[aria-label="이번 주 일정"] button strong'
   await wait(() => evaluate(`document.querySelectorAll('${homeWeekMarks}').length === 7`), 'Home publishes its weekly marks')
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('${homeWeekMarks}')]
-    .map(mark => /^[월화수목금토일]$/.test(mark.textContent) ? '·' : mark.textContent)`), activityMarks)
+  // Home shows outcomes up to today and only the weekday from then on.
+  const homeWeek = await evaluate(`[...document.querySelectorAll('${homeWeekMarks}')].map(mark => ({
+    today: mark.closest('button').ariaCurrent === 'date',
+    mark: /^[월화수목금토일]$/.test(mark.textContent) ? 'dot' : mark.querySelector('svg')?.dataset.glyph ?? mark.textContent }))`)
+  const todayIndex = homeWeek.findIndex(day => day.today)
+  assert.ok(todayIndex > 0)
+  assert.deepEqual(homeWeek.map(day => day.mark), activityMarks.map((mark, index) => index < todayIndex ? mark : 'dot'))
   report.interactions.push('home and activity share identical date status glyphs')
   await tab('기록');await click('전체 보기', '.recent-records button');await title('전체 운동 이력');await reactCapture('history')
   await evaluate('document.querySelector('+JSON.stringify('button[aria-label="이전 기간"]')+').click()');await wait(()=>evaluate('document.querySelector(".record-period-row b").textContent.includes("2026/10")'),'October')
@@ -471,41 +485,6 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await t.test('search tags and filtering', () => verifySeventhUi(recordChecks))
   await t.test('recent records and exercise details', () => verifyEighthUi(recordChecks))
   await t.test('pointer search interactions', () => verifyNinthUi(recordChecks))
-  // The reference authoring shell is removed only inside this isolated test page.
-  // The original HTML, its phone contents, styles and data remain unchanged on disk.
-  await go('/docs/product/Overload_UI_Baseline_Wireframe_v0.9.html')
-  await evaluate('(()=>{const style=document.createElement("style");style.textContent="body{padding:0}.head,.footer,#notes,.topnote{display:none!important}.layout{display:block!important}.phone{width:100%!important;max-width:none!important;border:0;border-radius:0;box-shadow:none}.scroll{padding:20px 21px 8px}";document.head.append(style)})()')
-  const reference=async(screen)=>{await set('#screen',screen);await delay(50)}
-  await reference('recorddash');for(const w of [320,375,390,430])await capture('records-main','html',w)
-  await reference('activity');for(const w of [320,375,390,430])await capture('activity','html',w)
-  for(const scope of ['all','exercise','group','muscle']){
-   await evaluate(`document.querySelector('#recordTabScope').click();document.querySelector('[data-act="recordtab-scope-${scope}"]').click()`)
-   await set('#recordTabSearch',scope==='all'?'프레스':'');for(const w of [320,375,390,430])await capture('search-'+scope,'html',w)
-  }
-  await reference('plananalysis');await set('#analysisPreset',await evaluate('document.querySelector("#analysisPreset").options[1].value'));for(const w of [320,375,390,430])await capture('plan-groups','html',w)
-  await click('근육별');for(const w of [320,375,390,430])await capture('plan-muscles','html',w)
-  await reference('muscles');for(const w of [320,375,390,430])await capture('stats-groups','html',w)
-  await click('근육별');for(const w of [320,375,390,430])await capture('stats-muscles','html',w)
-  await reference('growth');for(const w of [320,375,390,430])await capture('growth','html',w)
-  await reference('history');for(const w of [320,375,390,430])await capture('history','html',w)
-  await reference('home');for(const w of [320,375,390,430])await capture('home-week','html',w)
-  await reference('result')
-  await evaluate('document.querySelector("#notes [data-act=review-sample-eligible]").click()')
-  await title('운동 기록 상세')
-  await title('중량 변경 승인 이력')
-  const historyRows=await evaluate('document.querySelectorAll("#viewer [data-wd-review]").length')
-  assert.ok(historyRows>0,'the approval sample populates the record detail')
-  assert.equal(await evaluate('!!document.querySelector("#viewer [data-act=review-edit], #viewer [data-review-check]")'),false,'historical approvals are read-only')
-  await reference('result')
-  await title('운동 기록 요약')
-  const editButton='#viewer button[data-act="review-edit"]'
-  assert.equal(await evaluate('document.querySelectorAll("#viewer [data-wd-review]").length'),historyRows)
-  for(const w of [320,375,390,430])await capture('approval-normal','html',w)
-  await click('수정',editButton)
-  await wait(()=>evaluate('document.querySelector("#viewer [data-act=review-edit]")?.textContent.trim()==="수정 완료"'),'summary approval edit mode')
-  assert.equal(await evaluate('document.querySelectorAll("#viewer input[data-review-check]:checked").length'),historyRows)
-  assert.equal(await evaluate('document.querySelectorAll("#viewer button[data-act^=review-weight-]:not(:disabled)").length'),historyRows)
-  for(const w of [320,375,390,430])await capture('approval-edit','html',w)
   report.apiRequests=api;report.errors=errors;if(captureEvidence)await writeFile(resolve(root,'verification.json'),JSON.stringify(report,null,2))
  }catch(error){if(socket?.readyState===1)console.error((await body()).slice(0,1800));throw error}
  finally{

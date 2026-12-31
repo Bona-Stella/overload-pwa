@@ -80,7 +80,7 @@ test('cancel local-only completion keeps its tombstone facts and re-completion a
   let w=set(local()), first=w.snapshot.performedSets[0]
   w=change(w,x=>m.undoSet(x,first.id));assert.deepEqual(w.cancelled.sets,[first]);assert.deepEqual(w.snapshot.deletedPerformedSetIds,[])
   assert.equal(w.snapshot.performedSets.length,0);assert.equal(w.localRevision,'2')
-  assert.throws(()=>change(w,x=>m.completeSet(x,E,1,at+2,()=>first.id)),/UUID/)
+  assert.throws(()=>change(w,x=>m.completeSet(x,E,1,at+2,()=>first.id)),/세트를 저장하지 못했어요/)
   w=change(w,x=>m.completeSet(x,E,1,at+3));assert.notEqual(w.snapshot.performedSets[0].id,first.id);assert.equal(w.localRevision,'3')
 })
 test('confirmed and unknown delivery cancellations cannot be treated as never sent',()=>{
@@ -98,7 +98,7 @@ test('consecutive completed sets have independent UUIDs, ordinals and monotonic 
   assert.deepEqual(w.snapshot.performedSets.map(x=>x.ordinal),[1,2,3,4,5,6]);assert.throws(()=>m.increment('9223372036854775807'))
 })
 test('rest uses the default upper-repetition intervals and absolute deadlines',()=>{
-  for(const [max,seconds] of [[1,210],[5,210],[6,180],[10,180],[11,120],[15,120],[16,90]]){
+  for(const [max,seconds] of [[1,180],[10,180],[11,150],[12,150],[13,120],[15,120],[16,90],[20,90]]){
     let w=change(local(),x=>m.updateTargets(x,E,3,1,max));w=set(w)
     assert.equal(m.exerciseRest(w).seconds,seconds);assert.equal(m.restRemaining(w,at+1001),seconds-1);assert.equal(m.restRemaining(w,at+seconds*1000+1),0)
   }
@@ -139,6 +139,26 @@ test('new session exercises have no routine approval source; removal protects re
   w=set(w);assert.throws(()=>change(w,x=>m.removeExercise(x,E)),/먼저/)
   const initial=structuredClone(w.initialPlan);w=change(w,x=>m.removeExercise(x,added));assert.deepEqual(w.initialPlan,initial)
   assert.throws(()=>change(w,x=>m.removeExercise(x,E)),/먼저/)
+})
+test('reordering stays on the open number and excluding moves to a neighbour',()=>{
+  const names=w=>m.exerciseOrder(w.snapshot).map(x=>w.exerciseNames[x]??'E'),open=w=>[m.exerciseOrder(w.snapshot).indexOf(w.currentExerciseId)+1,w.exerciseNames[w.currentExerciseId]??'E']
+  const select=(w,n)=>change(w,x=>{x.currentExerciseId=m.exerciseOrder(x.snapshot)[n-1]})
+  const order=(w,...numbers)=>change(w,x=>m.reorderExercises(x,{weights:numbers.map(n=>w.snapshot.appliedPlan.weightExercises[n-1].sessionExerciseId),cardio:w.snapshot.appliedPlan.cardioActivities.map(c=>c.sessionActivityId)}))
+  let w=local();for(const name of ['B','C','D'])w=change(w,x=>m.addWeight(x,EXERCISE,name))
+  w=cardio(w);const run=w.currentExerciseId;w=change(w,x=>{x.exerciseNames[run]='러닝'})
+  const first=names(w)[0]
+  assert.deepEqual(open(order(select(w,3),1,2,4,3)),[3,'D'],'the open number shows the exercise that was moved there')
+  assert.deepEqual(open(order(select(w,2),1,2,4,3)),[2,'B'])
+  assert.deepEqual(open(order(set(select(w,1)),2,1,3,4)),[2,first],'an exercise with a completed set is followed')
+  const exclude=(from,n)=>change(select(from,n),x=>m.removeExercise(x,x.currentExerciseId))
+  assert.deepEqual(open(exclude(w,2)),[2,'C'])
+  assert.deepEqual(open(exclude(w,4)),[4,'러닝'],'the first cardio takes over the number of the last weight exercise')
+  assert.deepEqual(open(exclude(w,5)),[4,'D'],'the last exercise falls back to the one before it')
+  const other=select(w,3),removed=change(other,x=>m.removeExercise(x,m.exerciseOrder(x.snapshot)[1]))
+  assert.deepEqual(open(removed),[2,'C'],'removing another exercise keeps the open one')
+  let two=cardio(w);two=change(two,x=>m.timerAction(x,run,'start',at));two=change(two,x=>{x.currentExerciseId=run})
+  const swapped=change(two,x=>m.reorderExercises(x,{weights:x.snapshot.appliedPlan.weightExercises.map(e=>e.sessionExerciseId),cardio:x.snapshot.appliedPlan.cardioActivities.map(c=>c.sessionActivityId).reverse()}))
+  assert.equal(swapped.currentExerciseId,run,'a cardio measurement is followed')
 })
 function cardio(w=local()) {return change(w,x=>m.addCardio(x,{kind:'TREADMILL',name:'러닝',targetSeconds:600,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null}))}
 test('linked cardio survives local storage with both IDs while legacy payloads keep the original fields', () => {
@@ -188,12 +208,6 @@ test('unfinished cardio is never automatically SKIPPED; invalid measurements and
   assert.equal(withoutBpm.snapshot.cardioResults[0].result.averageBpm,null);assert.deepEqual(w,before)
   assert.throws(()=>change(w,x=>m.timerAction(x,c,'pause',at-1)));assert.equal(w.snapshot.cardioResults.length,0)
   w=change(w,x=>m.timerAction(x,c,'pause',at+1000));assert.throws(()=>change(w,x=>m.timerAction(x,c,'start',at+500)))
-})
-test('navigation prioritizes original unfinished exercises without reordering any stored plan',()=>{
-  let w=change(local(),x=>m.addWeight(x,EXERCISE,'추가')), added=w.currentExerciseId
-  const order=structuredClone(w.snapshot.appliedPlan), revision=w.localRevision
-  assert.equal(m.exerciseList(w)[0].id,E);w=change(w,x=>{x.currentExerciseId=E})
-  assert.deepEqual(w.snapshot.appliedPlan,order);assert.equal(w.localRevision,revision);assert.equal(w.snapshot.appliedPlan.weightExercises[1].sessionExerciseId,added)
 })
 
 async function editor(options={}) {
@@ -502,6 +516,20 @@ test('unsupported locks and a second tab both remain read only without optimisti
   assert.equal(editorLockName(local()),editorLockName({...local(),writerEpoch:'9',editorDeviceId:OTHER}))
   assert.notEqual(editorLockName(local()),editorLockName({...local(),dataGeneration:'1'}));assert.notEqual(editorLockName(local()),editorLockName({...local(),userId:OTHER}))
 })
+test('an edit lock that ends unnoticed turns the screen read-only so the workout can be reopened', async () => {
+  let held = true
+  const e = await editor({ acquire: async () => { held = true; return { held: () => held, release() { held = false } } } })
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '8' })), true)
+  const before = structuredClone(e.stored())
+  held = false
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '9' })), false)
+  assert.equal(e.c.getSnapshot().writable, false)
+  assert.deepEqual(e.stored(), before)
+  await e.c.open(session(), policy)
+  assert.equal(e.c.getSnapshot().writable, true)
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '9' })), true)
+  e.c.stop()
+})
 test('a preserved read-only workout reacquires editing and can finish after the other window releases its lock',async()=>{
   let occupied=true
   const e=await editor({acquire:async()=>occupied?null:{held:()=>true,release(){}}})
@@ -517,6 +545,23 @@ test('a preserved read-only workout reacquires editing and can finish after the 
   assert.equal(await e.c.change(w=>m.editDraft(w,E,1,{reps:'8'})),true)
   assert.equal(await e.c.finish(Date.now()),true)
   assert.ok(e.stored().finish)
+  e.c.stop()
+})
+test('a clock set back slightly continues from the last measured moment, and a larger change never blocks opening', async context => {
+  const now = Date.parse(session().startedAt) + 600_000
+  let clock = now
+  context.mock.method(Date, 'now', () => clock)
+  const e = await editor({ acquire: async () => ({ held: () => true, release() {} }) })
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '8' })), true)
+  const through = e.stored().snapshot.timeline.throughAt
+  clock = now - 120_000
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '9' })), true)
+  assert.equal(e.stored().snapshot.timeline.throughAt, through)
+  clock = now - 3_600_000
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '10' })), false)
+  assert.equal(e.stored().drafts[E + ':1'].reps, '9')
+  await e.c.open(session(), policy)
+  assert.equal(e.c.getSnapshot().writable, true)
   e.c.stop()
 })
 test('StrictMode setup-cleanup-setup cannot revive an obsolete acquisition or lose the active lease',async()=>{

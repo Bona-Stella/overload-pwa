@@ -6,6 +6,8 @@ export function displayDecimal(value:string|number|null,digits=2):string {
  const fraction=(rounded%scale).toString().padStart(digits,'0').replace(/0+$/,'')
  return (rounded/scale).toLocaleString('ko-KR')+(fraction?'.'+fraction:'')
 }
+/** Without completed sets the volume is a known zero. Null remains for sets whose load was never recorded. */
+export const performedVolume = (volume: string | null, sets: string) => volume ?? (sets === '0' ? '0' : null)
 export function sumDecimals(values:(string|number)[]):string {
  const precision=Math.max(0,...values.map(v=>(String(v).split('.')[1]??'').length)),scale=10n**BigInt(precision)
  const total=values.reduce<bigint>((n,v)=>{const [a,b='']=String(v).split('.');return n+BigInt(a)*scale+BigInt(b.padEnd(precision,'0')||'0')},0n)

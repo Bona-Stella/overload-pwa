@@ -5,7 +5,7 @@ import type { AppTab } from '../../app/types.ts'
 
 type RecordRoute = { id: string; summary?: boolean; backLabel?: string }
 
-function restoreWorkoutScroll(position: number) {
+function restoreDetailSourceScroll(position: number) {
   const restore = () => {
     if (Math.abs(window.scrollY - position) > 1) window.scrollTo({ top: position, behavior: 'instant' })
     return Math.abs(window.scrollY - position) <= 1
@@ -26,16 +26,16 @@ function restoreWorkoutScroll(position: number) {
   return stop
 }
 
-export function useDetailReturn(id: string | undefined, owner: string, { container, workout = false }: {
-  container?: RefObject<HTMLElement | null>; workout?: boolean
+export function useDetailReturn(id: string | undefined, owner: string, { container, workout = false, restoreScroll = workout }: {
+  container?: RefObject<HTMLElement | null>; workout?: boolean; restoreScroll?: boolean
 } = {}) {
   const triggerRef = useRef<HTMLElement | null>(null)
-  const workoutScroll = useRef<number | null>(null)
+  const sourceScroll = useRef<number | null>(null)
   const previous = useRef({ id, owner })
   useLayoutEffect(() => {
     const parent = previous.current
     previous.current = { id, owner }
-    if (parent.owner !== owner) { triggerRef.current = null; workoutScroll.current = null; return }
+    if (parent.owner !== owner) { triggerRef.current = null; sourceScroll.current = null; return }
     if (container && !container.current?.getClientRects().length) return
     if (id) {
       if (workout && id !== parent.id && window.scrollY !== 0) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -48,12 +48,12 @@ export function useDetailReturn(id: string | undefined, owner: string, { contain
     } else {
       document.querySelector<HTMLElement>('nav[aria-label="기본 탐색"] button[aria-current="page"]:enabled')?.focus({ preventScroll: true })
     }
-    if (workout && workoutScroll.current !== null) return restoreWorkoutScroll(workoutScroll.current)
-  }, [id, owner, container, workout])
+    if (restoreScroll && sourceScroll.current !== null) return restoreDetailSourceScroll(sourceScroll.current)
+  }, [id, owner, container, workout, restoreScroll])
   return (trigger?: HTMLElement) => {
     const active = trigger ?? document.activeElement
     triggerRef.current = active instanceof HTMLElement && active.matches('button, a[href]') ? active : null
-    workoutScroll.current = workout ? window.scrollY : null
+    sourceScroll.current = restoreScroll ? window.scrollY : null
   }
 }
 

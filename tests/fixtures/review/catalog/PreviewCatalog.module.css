@@ -1,0 +1,44 @@
+.page {
+  min-height: 100dvh;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--surface-page);
+  color: var(--text-primary);
+}
+.browse { display: grid; align-content: start; gap: 24px; min-width: 0; }
+.browse h1 { margin: 0; font-size: 22px; }
+.browse h2 { margin: 0; font-size: 15px; }
+.browse header p { margin: 6px 0 0; color: var(--text-muted); font-size: 13px; }
+.categories, .situations, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.group { display: grid; gap: 10px; }
+.page button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-value); background: var(--accent-soft); }
+.viewer { display: none; }
+.page[data-viewing] .browse { display: none; }
+.page[data-viewing] .viewer { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; background: var(--surface-page); }
+.bar {
+  display: grid;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.bar strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.actions { flex-wrap: nowrap; align-items: center; }
+.actions > * { min-width: 0; padding-inline: 10px; font-size: 13px; white-space: nowrap; }
+.actions a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-value); }
+.viewer iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--surface-page); }
+
+@media (min-width: 960px) {
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 32px; max-width: 1280px; margin-inline: auto; }
+  .page[data-viewing] .browse { display: grid; }
+  .viewer, .page[data-viewing] .viewer {
+    position: sticky;
+    inset: 20px 0 auto;
+    display: flex;
+    flex-direction: column;
+    height: min(920px, calc(100dvh - 40px));
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .close { display: none; }
+  .empty { margin: auto; color: var(--text-muted); font-size: 14px; }
+}

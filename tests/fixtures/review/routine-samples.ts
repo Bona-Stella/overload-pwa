@@ -1,11 +1,11 @@
-import { localToday } from '../../../src/features/statistics/period-selection.ts'
-import { activeCardio, activeWeights, dayOfWeek, weekDates } from '../../../src/features/home/model.ts'
+import { activeCardio, activeWeights, dateInZone, dayOfWeek, weekDates } from '../../../src/features/home/model.ts'
 import { previewClosedSummary } from './closed-records.ts'
 import type { PlannedDay } from '../../../src/features/statistics/api.ts'
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
 import type { CardioActivity, Manufacturer, Routine, RoutineSummary, Scope, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 
-export const reviewToday = localToday()
+/** The review schedules use Seoul time, so today must not follow the time zone of this computer. */
+export const reviewToday = dateInZone(new Date(), 'Asia/Seoul')
 export const scope: Scope = { userId: '10000000-0000-4000-8000-000000000001', dataGeneration: '0' }
 const id = (number: number) => '10000000-0000-4000-8000-' + String(number).padStart(12, '0')
 const primary = (number: number, groupCode: string, name: string) => ({
@@ -105,6 +105,11 @@ function session(routine: Routine, date: string, number: number, result: 'comple
     } },
   }
 }
+/** Plan of a sample workout that follows a saved routine; deload workouts have no routine of their own. */
+export function routinePlan({ initialPlan }: Session) {
+  if (initialPlan.routineId === null) throw new Error('루틴으로 시작한 운동 표본이 필요해요.')
+  return initialPlan
+}
 const confirmedMondaySession = session(plans[0], '2026-11-09', 2, 'complete')
 const sampleSessions = [
   session(plans[0], '2026-11-10', 1, 'empty'),
@@ -138,7 +143,7 @@ export function reviewHome({ schedule, routines, sessions, applied, pastPreset }
       reviewStatus: confirmed ? 'PERFORMED' : null, reviewRevision: confirmed ? '1' : null,
       achievement: { plannedExercises: null, completedExercises: null, selectedSessionId: confirmed ? confirmedMondaySession.id : null,
         displayStatus: confirmed ? 'FULL' : plan ? 'SCHEDULED' : assignment ? 'UNVERIFIABLE' : 'REST',
-        officialFraction: confirmed ? { numerator: '1', denominator: '1' } : null } }
+        performedRoutine: null, officialFraction: confirmed ? { numerator: '1', denominator: '1' } : null } }
   })
   return {
     schedule: { assignments: active.assignments, version: applied ? '1' : '0' },

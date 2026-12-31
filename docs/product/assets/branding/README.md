@@ -12,4 +12,4 @@ WORK 16에서 승인된 `overload_pwa_assets.zip`의 앱 아이콘은 검은 바
 
 앱에서 쓰는 일곱 파일은 [공개 아이콘 폴더](../../../../public/icons/official-v1/)에 둔다. 아이콘을 교체할 때 새 폴더 버전을 사용하고 [Manifest](../../../../public/manifest.webmanifest)와 [HTML](../../../../index.html)의 참조를 함께 갱신한다. 브랜드 보관 자산은 배포 빌드와 Service Worker 사전 캐시에 포함하지 않는다.
 
-로그인과 시작 화면은 [공식 워드마크](../../../../src/assets/OVERLOAD_white_transparent_4x.png)를 사용한다. 인증 이메일은 [메일 워드마크](../../../../scripts/review/overload-email-wordmark.png)를 사용한다. [두 줄 워드마크](overload-electric-blue-stacked.png)는 이전 아이콘에 쓰인 브랜드 원본이다.
+로그인, 시작, 홈, 기록 화면은 [공식 워드마크](../../../../src/assets/OVERLOAD_white_transparent.png)(906×107px)를 사용한다. 가장 크게 표시하는 폭의 약 세 배이며, [원본 워드마크](OVERLOAD_white_transparent_4x.png)(3624×428px)를 줄여 만들었다. 인증 이메일은 [메일 워드마크](../../../../scripts/review/overload-email-wordmark.png)를 사용한다. [두 줄 워드마크](overload-electric-blue-stacked.png)는 이전 아이콘에 쓰인 브랜드 원본이다.

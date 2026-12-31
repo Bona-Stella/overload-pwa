@@ -5,7 +5,6 @@ import { CircleCheck } from '../../../src/components/common-ui/CircleCheck.tsx'
 import { FeedbackIcon } from '../../../src/components/common-ui/FeedbackIcon.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { SelectDropdown } from '../../../src/components/common-ui/SelectDropdown.tsx'
-import { StatusText } from '../../../src/components/common-ui/StatusIndicator.tsx'
 import { DeloadMoon } from '../../../src/components/DeloadMoon.tsx'
 import { Icon } from '../../../src/components/icons/Icon.tsx'
 import type { IconDefinition } from '../../../src/components/icons/definition.ts'
@@ -13,7 +12,8 @@ import { accountIcons } from '../../../src/components/icons/account.tsx'
 import { chevronLeft, chevronRight, routineDelete } from '../../../src/components/icons/common.tsx'
 import { dropdownChevron, searchClear, searchOpen } from '../../../src/components/icons/controls.tsx'
 import { feedbackIcons } from '../../../src/components/icons/feedback.tsx'
-import { iconGlyphs } from '../../../src/components/icons/glyphs.ts'
+import { glyphIcons } from '../../../src/components/icons/glyph-definitions.ts'
+import { Glyph } from '../../../src/components/icons/Glyph.tsx'
 import { NavigationIcon } from '../../../src/components/icons/NavigationIcon.tsx'
 import { navigationIcons } from '../../../src/components/icons/navigation.tsx'
 import { periodCalendar } from '../../../src/components/icons/period.tsx'
@@ -22,6 +22,7 @@ import { restAlertIcons } from '../../../src/components/icons/rest-alert.tsx'
 import * as routine from '../../../src/components/icons/routine.tsx'
 import { restBandDelete, restBandInfo, settingsIcons } from '../../../src/components/icons/settings.tsx'
 import * as workout from '../../../src/components/icons/workout.tsx'
+import { previewOption } from './preview-mode.ts'
 import styles from './IconCatalogPreview.module.css'
 
 const { recordIcons, ...recordDetails } = records
@@ -50,7 +51,7 @@ type Tone = keyof typeof tones
 const themes = { normal: 'Onyx', deload: '디로딩' } as const
 
 export default function IconCatalogPreview() {
-  const [theme, setTheme] = useState<keyof typeof themes>('normal')
+  const [theme, setTheme] = useState(() => previewOption('theme', themes, 'normal'))
   const [tone, setTone] = useState<Tone>('primary')
   const [size, setSize] = useState<number>()
   const [active, setActive] = useState(false)
@@ -58,11 +59,11 @@ export default function IconCatalogPreview() {
   const [option, setOption] = useState('wide')
 
   return <AppShell tab="settings" displayTheme={theme} authenticated={false} onNavigate={() => {}}>
-    <header className={styles.header}>
+    <header className={styles.header} data-preview-tools>
       <h1>UI 아이콘 카탈로그</h1>
       <a href={location.pathname}>공통 UI Preview</a>
     </header>
-    <div className={styles.filters}>
+    <div className={styles.filters} data-preview-tools>
       <label>테마<select value={theme} onChange={event => setTheme(event.target.value as keyof typeof themes)}>
         {Object.entries(themes).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
       </select></label>
@@ -83,7 +84,6 @@ export default function IconCatalogPreview() {
         <span><FeedbackIcon name={active ? 'syncing' : 'check'} size={10} spinning={active} /> 운동 저장 10px</span>
         <span><FeedbackIcon name="info" size={24} /> Dialog 24px</span>
         <span><DeloadMoon /> 디로딩 달 24px</span>
-        <StatusText kind={active ? 'online' : 'offline'} label={active ? '온라인' : '오프라인'} />
         <CircleCheck label="세트 완료 표시" checked={active} onClick={() => setActive(value => !value)} />
         <Button loading={active} onClick={() => setActive(true)}>버튼 저장 상태</Button>
         <RefreshButton loading={active} onRefresh={() => setActive(true)} />
@@ -108,9 +108,9 @@ export default function IconCatalogPreview() {
       </ul>
     </section>)}
     <section className={styles.section}>
-      <h2>기존 문자 표기</h2>
+      <h2>상태와 조작 아이콘</h2>
       <ul className={styles.icons} data-tone={tone}>
-        {Object.entries(iconGlyphs).map(([name, glyph]) => <li key={name}><span aria-hidden="true">{glyph}</span><strong>{name}</strong></li>)}
+        {(Object.keys(glyphIcons) as (keyof typeof glyphIcons)[]).map(name => <li key={name}><span aria-hidden="true"><Glyph name={name} /></span><strong>{name}</strong></li>)}
       </ul>
     </section>
   </AppShell>

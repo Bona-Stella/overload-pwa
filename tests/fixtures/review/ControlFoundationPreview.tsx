@@ -1,7 +1,8 @@
+import { framed } from './preview-mode.ts'
 import { reviewSettings } from './workout-model.ts'
 import { useState } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
-import { Button, Card, Field } from '../../../src/components/ui.tsx'
+import { Button, Card } from '../../../src/components/ui.tsx'
 import { Dialog } from '../../../src/components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../../src/components/RecordSubpageHeader.tsx'
 import { SearchList } from '../../../src/components/SearchList.tsx'
@@ -70,7 +71,7 @@ export default function ControlFoundationPreview() {
   const [future, setFuture] = useState(false)
   const back = () => { location.href = location.pathname }
   return <AppShell authenticated focused tab="settings" onNavigate={back}>
-    <RecordSubpageHeader title="버튼·입력 검수" backLabel="공통 UI Preview" onBack={back} />
+    {!framed && <RecordSubpageHeader title="버튼·입력 검수" backLabel="공통 UI Preview" onBack={back} />}
     <div className="stack">
       <Card data-control-example="actions">
         <h2>일반·소형 버튼</h2>
@@ -84,7 +85,7 @@ export default function ControlFoundationPreview() {
       </Card>
       <Card data-control-example="fields">
         <h2>입력·검색</h2>
-        <Field label="루틴 이름"><input className={ui.input} placeholder="나의 루틴" /></Field>
+        <label>루틴 이름<input className={ui.input} placeholder="나의 루틴" /></label>
         <CardioNumberField field="distance" label="실제 거리" actual value={distance} onChange={setDistance} />
         <SearchList query={query} onQuery={setQuery} label="운동 검색" selected={selected}
           tags={{ label: '운동 부위', options: tags, selected: tag, onSelect: setTag }}
@@ -113,7 +114,8 @@ export default function ControlFoundationPreview() {
           {future && <GoalRangesPreview />}
         </details>
       </Card>
-      <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next?.rest) setRest(current => ({ ...current, rest: next.rest ?? current.rest })); return null }} />
+      <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next) setRest(current => ({ ...current, rest: next.rest ?? current.rest, restMode: next.restMode ?? current.restMode,
+        uniformRestSeconds: next.uniformRestSeconds ?? current.uniformRestSeconds })); return null }} />
       <Card data-control-example="rest-four">
         <h2>휴식 설정 · 4열 표시 예시</h2>
         <RestTimeColumns rest={rest.rest} />

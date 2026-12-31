@@ -1,0 +1,14 @@
+html[data-situation] :is([data-preview-tools], .record-note) { display: none !important; }
+
+/* Dialogs sit in the top layer and need their own rule. */
+html[data-situation='preparing'] body,
+html[data-situation='preparing'] dialog,
+html[data-situation='preparing'] dialog::backdrop { opacity: 0 !important; }
+
+[data-situation-failure] {
+  margin: 0;
+  padding: 12px 16px;
+  background: var(--surface-card);
+  color: var(--danger);
+  font-size: 13px;
+}

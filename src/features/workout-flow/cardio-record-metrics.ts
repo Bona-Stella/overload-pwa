@@ -18,7 +18,7 @@ export function cardioRecordMetrics(result: ActualCardio, kind?: CardioPlan['kin
   const speed = measurement?.actualSpeedKmh
   const incline = measurement?.actualInclinePercent
   const metrics: CardioRecordMetric[] = [
-    { label: '실제 활동 시간', value: compactDuration(result.activeMs), modified: result.corrected },
+    { label: '실제 활동 시간', value: compactDuration(result.activeMs), modified: corrected?.has('time') },
   ]
   if (kind !== undefined && supportsCardioMotion(kind)) {
     metrics.push(

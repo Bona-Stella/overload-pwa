@@ -1,5 +1,6 @@
-import { useId } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import type { ErrorDetailsData } from '../../app/request-issue.ts'
+import { ErrorDetails } from './ErrorDetails.tsx'
 import { FeedbackIcon } from './FeedbackIcon.tsx'
 import styles from './ContentFeedback.module.css'
 
@@ -34,65 +35,70 @@ export function SkeletonSlot({ loading, placeholderWidth = '75%', shape, childre
   </span>
 }
 
-type ValidationAttributes = { 'aria-invalid'?: true; 'aria-describedby'?: string }
-
-export function FieldValidation({ error, describedBy, children }: {
-  error?: string
-  describedBy?: string
-  children: (attributes: ValidationAttributes) => ReactNode
-}) {
-  const errorId = useId()
-  return <div className={styles.field}>
-    {children({
-      'aria-invalid': error ? true : undefined,
-      'aria-describedby': error ? [describedBy, errorId].filter(Boolean).join(' ') : describedBy,
-    })}
-    <p id={errorId} aria-live="polite" className={styles.fieldError}>
-      {error && <><FeedbackIcon name="critical" size={14} /><span>{error}</span></>}
-    </p>
-  </div>
-}
-
-export function EmptyState({ icon, title, description, action, embedded = false, error = false, className }: {
+export function EmptyState({ icon, title, description, action, embedded = false, compact = false, className }: {
   icon: ReactNode
   title: string
-  description?: string
+  description?: ReactNode
   action?: ReactNode
   embedded?: boolean
-  error?: boolean
+  compact?: boolean
   className?: string
 }) {
-  return <section className={className ? `${styles.empty} ${className}` : styles.empty} data-content-state={error ? 'error' : 'empty'} data-embedded={embedded || undefined}>
+  return <section className={className ? `${styles.empty} ${className}` : styles.empty} data-content-state="empty" data-embedded={embedded || undefined} data-compact={compact || undefined}>
     <span className={styles.emptyIcon} aria-hidden="true">{icon}</span>
-    <h2 role={error ? 'alert' : undefined}>{title}</h2>
+    <h2>{title}</h2>
     {description && <p>{description}</p>}
     {action && <div className={styles.emptyAction}>{action}</div>}
   </section>
 }
 
-export function ContentError({ title, action, embedded, description }: { title: string; action?: ReactNode; embedded?: boolean; description?: string }) {
-  return <EmptyState icon={<FeedbackIcon name="error" size={24} />} title={title} description={description} action={action} embedded={embedded} error />
+/** One empty section among others that still have content. */
+export function EmptyLine({ icon, title, description }: { icon: ReactNode; title: string; description?: ReactNode }) {
+  return <div className={styles.messageLine} data-content-state="empty">
+    <span aria-hidden="true">{icon}</span>
+    <div><p>{title}</p>{description && <small>{description}</small>}</div>
+  </div>
 }
 
-export function ConnectionBanner({ state, title, description }: {
-  state: 'offline' | 'syncing'
-  title: string
-  description: string
+/** One line above the content that asks the user to look at something. */
+export function AttentionLine({ children, action }: { children: ReactNode; action: ReactNode }) {
+  return <div className={styles.readErrorSection} data-tone="warning"><FeedbackIcon name="warning" /><p role="status">{children}</p>{action}</div>
+}
+
+/** The finished result of an action, at the top of its card. */
+export function DoneMessage({ title, children }: { title: string; children?: ReactNode }) {
+  return <div className={`${styles.messageLine} ${styles.done}`} role="status">
+    <FeedbackIcon name="check" size={22} />
+    <div><h2>{title}</h2>{children}</div>
+  </div>
+}
+
+/** A failed first read: one line under a section's own heading, or a centred message when the whole screen is empty. */
+export function ReadError({ layout = 'section', title = '불러오지 못했어요', description, details, action, children }: {
+  layout?: 'section' | 'page'
+  title?: string
+  description?: ReactNode
+  details?: ErrorDetailsData
+  action?: ReactNode
+  children?: ReactNode
 }) {
-  return <FeedbackBanner state={state}><p className={styles.bannerTitle}>{title}</p><p>{description}</p></FeedbackBanner>
-}
-
-export function WarningNotice({ children }: { children: ReactNode }) {
-  return <FeedbackBanner state="warning"><p>{children}</p></FeedbackBanner>
+  const message = title.replace(/\.$/, '')
+  return layout === 'section'
+    ? <>
+      <div className={styles.readErrorSection} data-content-state="error">
+        <FeedbackIcon name="critical" /><p role="alert">{message}</p>{description && <small>{description}</small>}<ErrorDetails details={details} />{action}
+      </div>
+      {children}
+    </>
+    : <section className={styles.readErrorPage} data-content-state="error">
+      <span className={styles.readErrorBadge} aria-hidden="true"><FeedbackIcon name="critical" size={20} /></span>
+      <h2 role="alert">{message}</h2>
+      {description && <p>{description}</p>}
+      <div className={styles.readErrorActions}>{action}<ErrorDetails details={details} /></div>
+      {children}
+    </section>
 }
 
 export function InlineNotice({ icon, tone, children }: { icon: ReactNode; tone?: 'warning'; children: ReactNode }) {
   return <div className={styles.inlineNotice} data-tone={tone}>{icon}<p>{children}</p></div>
-}
-
-function FeedbackBanner({ state, children }: { state: 'offline' | 'syncing' | 'warning'; children: ReactNode }) {
-  return <div className={styles.banner} data-state={state} role="status">
-    <span className={styles.bannerIcon}><FeedbackIcon name={state} size={20} spinning={state === 'syncing'} /></span>
-    <div>{children}</div>
-  </div>
 }

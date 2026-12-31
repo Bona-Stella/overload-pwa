@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useContext, useSyncExternalStore } from 'react'
+import { AuthContext } from '../auth/context.ts'
+import { deviceValues } from '../settings/device-values.ts'
 
 const changeEvent = 'overload:weekly-muscle-preferences'
 const defaultGrowthGuide = 'off:baseline'
@@ -13,15 +15,16 @@ function subscribe(notify: () => void) {
 }
 
 function usePreference(key: string | null, fallback: string) {
+  const demoDeviceId = useContext(AuthContext)?.state.publicDemoDeviceId
   const value = useSyncExternalStore(subscribe, () => {
-    try { return key ? localStorage.getItem(key) ?? fallback : fallback }
+    try { return key ? deviceValues(demoDeviceId).getItem(key) ?? fallback : fallback }
     catch { return fallback }
   }, () => fallback)
 
   const save = (next: string) => {
     if (!key) return
     try {
-      localStorage.setItem(key, next)
+      deviceValues(demoDeviceId).setItem(key, next)
       window.dispatchEvent(new Event(changeEvent))
     } catch { return }
   }

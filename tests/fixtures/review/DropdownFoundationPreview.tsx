@@ -3,7 +3,7 @@ import { AppShell } from '../../../src/app/AppShell.tsx'
 import { ActionMenu } from '../../../src/components/common-ui/ActionMenu.tsx'
 import { ConnectedDropdown } from '../../../src/components/common-ui/ConnectedDropdown.tsx'
 import { DropdownField, SelectDropdown } from '../../../src/components/common-ui/SelectDropdown.tsx'
-import { ContentError } from '../../../src/components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { Card, Button } from '../../../src/components/ui.tsx'
 import { useConfirmation } from '../../../src/components/useConfirmation.tsx'
@@ -15,6 +15,7 @@ import type { RoutineTag } from '../../../src/features/home/tags.ts'
 import { activities } from './routine-samples.ts'
 import styles from '../../../src/components/common-ui/ConnectedDropdown.module.css'
 import filterTags from '../../../src/components/common-ui/FilterTags.module.css'
+import { framed } from './preview-mode.ts'
 import preview from './CommonUiPreview.module.css'
 
 const makers = [
@@ -39,8 +40,8 @@ export default function DropdownFoundationPreview() {
   const [action, setAction] = useState('')
   const [failed, setFailed] = useState(false)
   const [ask, confirmation] = useConfirmation()
-  return <AppShell authenticated tab="routines" onNavigate={() => {}}>
-    <div className={preview.intro}><h1>드롭다운·검색·메뉴 검수</h1>
+  return <AppShell authenticated focused={framed} tab="routines" onNavigate={() => {}}>
+    <div className={preview.intro} data-preview-tools><h1>드롭다운·검색·메뉴 검수</h1>
       <p>이 페이지의 조작은 합성 예시 값에만 적용됩니다.</p>
       <a href={location.pathname}>공통 UI Preview</a>
     </div>
@@ -82,7 +83,7 @@ export default function DropdownFoundationPreview() {
     </Card>
     <Card aria-label="가용 공간과 오류 상태">
       <DropdownField label="일요일 루틴" options={routines} value={day} onChange={setDay} disabled={failed} />
-      {failed ? <ContentError embedded title="루틴을 불러오지 못했어요." action={<RefreshButton onRefresh={() => setFailed(false)} />} />
+      {failed ? <ReadError action={<RefreshButton appearance="retry" onRefresh={() => setFailed(false)} />} />
         : <Button onClick={() => setFailed(true)}>조회 실패 보기</Button>}
     </Card>
     {confirmation}

@@ -16,13 +16,15 @@ import { CatalogView } from '../../../src/features/workout-online/PublicCatalog.
 import type { AuthState } from '../../../src/features/auth/controller.ts'
 import { emptyAccount } from '../../../src/features/auth/account.ts'
 import { useScreenHistory } from '../../../src/app/navigation.ts'
-import { activities, exercises, scope } from './routine-samples.ts'
+import { activities, scope } from './routine-samples.ts'
 import { catalogSamples } from './catalog-samples.ts'
 import { createPageExample, ignore, sleep } from './front18-pages.ts'
+import { framed } from './preview-mode.ts'
 import { useReviewRecovery } from './review-read.ts'
 import type { ReadExample } from './front18-pages.ts'
 import styles from './CommonUiPreview.module.css'
 
+export const recentRecordsKey = 'review-records-recent'
 export type PageExample = 'home' | 'routine' | 'schedule' | 'records' | 'growth' | 'rest' | 'catalog'
 const authenticated: AuthState = { status: 'authenticated', userId: scope.userId, pending: null, challenge: null,
   resendAt: 0, verifyAt: 0, issue: null, notice: '', updatedAt: 0, accountOpen: false, account: emptyAccount() }
@@ -46,7 +48,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
   const routes = useRoutineEditorRoutes(scope)
   const [, selectPlan] = useScreenHistory<string | null>('routine-plan:' + scope.userId + ':' + scope.dataGeneration, null)
   const [readsCleared, setReadsCleared] = useState(0)
-  const [recent, setRecent] = useState(true)
+  const [recent, setRecent] = useScreenHistory(recentRecordsKey, true)
   const [recordPage, setRecordPage] = useState<RecordFeedPage | null>(null)
   const [catalogMode, setCatalogMode] = useState<'normal' | 'empty' | 'failed' | 'retained'>('normal')
   const catalogRead = useReviewRecovery()
@@ -86,7 +88,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     setHomeFault('none')
   }
   if (page === 'catalog') return <>
-    <details open className="card" data-front18-tools><summary>상태 전환 · 운동 종목</summary><div className={styles.controls}>
+    <details open className="card" data-preview-tools><summary>상태 전환 · 운동 종목</summary><div className={styles.controls}>
       <Button onClick={() => showCatalog('normal')}>정상 운동 목록</Button>
       <Button onClick={() => showCatalog('empty')}>빈 운동 목록</Button>
       <Button onClick={() => showCatalog('failed')}>데이터 없는 운동 목록 조회 실패</Button>
@@ -101,7 +103,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     read('records', mode)
   }
   return <>
-    <details open className="card" data-front18-tools data-routine-reads={page === 'routine' ? fixture.routineReadCount() : undefined}><summary>상태 전환 · {page === 'home' ? '홈' : page === 'routine' ? '루틴' : page === 'rest' ? '휴식 설정' : page === 'growth' ? '성장 추적' : page === 'records' ? '기록' : '주간 일정·계획 분석'}</summary>
+    <details open className="card" data-preview-tools data-routine-reads={page === 'routine' ? fixture.routineReadCount() : undefined}><summary>상태 전환 · {page === 'home' ? '홈' : page === 'routine' ? '루틴' : page === 'rest' ? '휴식 설정' : page === 'growth' ? '성장 추적' : page === 'records' ? '기록' : '주간 일정·계획 분석'}</summary>
       <div className={styles.controls}>
     {page === 'home' && <>
           <Button onClick={() => read('schedule', 'normal')}>정상 데이터 · 재조회</Button>
@@ -169,7 +171,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
       {page === 'home' && <p>시작 상태를 선택한 뒤 홈에서 ‘운동 시작’을 눌러 보세요.</p>}
       {page === 'routine' && <p>저장 오류는 편집 화면에서 이름을 바꾸고 저장해 확인해요.</p>}
       {page === 'schedule' && <p>저장 상태를 선택한 뒤 일정 편집 화면에서 요일 배정을 바꾸고 저장하세요. 최신 일정 확인 전 변경사항을 버릴지 선택할 수 있어요.</p>}
-      {page === 'growth' && <p>검색 오류는 검색창을 열고, 기간 오류는 운동을 선택한 뒤 기간을 바꿔 확인하세요.</p>}
+      {page === 'growth' && <p>검색 오류는 바로, 기간 오류는 운동을 선택한 뒤 기간을 바꿔 확인하세요.</p>}
       {page === 'records' && <p>기록 조회 실패를 선택한 다음 원하는 새로고침 상태를 예약하고 화면의 ‘새로고침’을 누르세요.</p>}
       {page === 'rest' && <p>저장 상태를 선택한 뒤 휴식 시간을 바꾸고 ‘변경 사항 저장’을 누르세요.</p>}
     </details>
@@ -181,9 +183,9 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     {(page === 'routine' || page === 'schedule') && <SearchExerciseDetails preview={catalogSamples} previewVideo={loadVideo}>
       <WorkspaceView state={state} controller={controller} api={fixture.api} training={training} enabled activities={activities} routes={routes} />
     </SearchExerciseDetails>}
-    {page === 'records' && <RecordFeed key={readsCleared} api={fixture.api} scope={scope} recent={recent} definitions={exercises}
+    {page === 'records' && <RecordFeed key={readsCleared} api={fixture.api} scope={scope} recent={recent}
       refreshKey={String(revision)} cached={recordPage} onPage={setRecordPage} onOpen={ignore} onInvalid={ignore} onViewAll={() => setRecent(false)} />}
     {page === 'growth' && <GrowthPanel api={fixture.growth} scope={scope} onBack={onBack} onInvalid={ignore} onOpen={ignore} refreshKey={String(revision)} />}
-    {page === 'rest' && <RestSettings settings={state.data?.settings} onBack={onBack} onRequest={controller.requestWorkoutSettings} busy={state.busy} review />}
+    {page === 'rest' && <RestSettings settings={state.data?.settings} onBack={onBack} onRequest={controller.requestWorkoutSettings} busy={state.busy} review={!framed} />}
   </>
 }

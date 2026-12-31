@@ -41,7 +41,7 @@ async function login(d, address) {
   const { challengeId } = await d.responseForLast(auth + '/email-otp/request')
   await d.input('#auth-code', (await d.control('otp', { issuanceId: challengeId })).code)
   await d.click('인증하기')
-  await waitFor(() => d.evaluate('!!document.querySelector(".workout-online") && !document.querySelector("#root")?.inert'), 'authenticated workspace')
+  await d.passGuides()
 }
 async function file(d, path) {
   const { root: doc } = await d.send('DOM.getDocument')
@@ -74,10 +74,10 @@ try {
     setCount: 3, minReps: 6, maxReps: 10, initialWeightKg: '60' }
   const plan = { kind: 'TREADMILL', name: 'V22 PWA treadmill', targetSeconds: 603, targetDistanceKm: '1.000001',
     intensity: { mode: 'SPEED', value: '6.5' }, inclinePercent: '3.123456', resistance: null,
-    standardExerciseId: treadmillExerciseId, activityId: treadmillActivityId, heartRateBpm: { min: 100, max: 150 }, cadence: { min: 65, max: null } }
+    standardExerciseId: treadmillExerciseId, activityId: treadmillActivityId, cadence: { min: 65, max: null } }
   const cardio = { id: crypto.randomUUID(), plan }
   const mixed = await api(a, 'POST', root, 201, { id: crypto.randomUUID(), dataGeneration: generation, name: 'N03 웨이트·러닝', tag: 'MIXED', weightPlacements: [weight], cardioPlacements: [cardio] })
-  const other = await api(a, 'POST', root, 201, { id: crypto.randomUUID(), dataGeneration: generation, name: 'N03 보조 루틴',
+  await api(a, 'POST', root, 201, { id: crypto.randomUUID(), dataGeneration: generation, name: 'N03 보조 루틴',
     weightPlacements: [{ ...weight, id: crypto.randomUUID() }], cardioPlacements: [] })
   const saved = await api(a, 'PUT', root + '/' + mixed.id, 200, { dataGeneration: generation, expectedVersion: mixed.version, name: mixed.name, tag: mixed.tag,
     weightPlacements: [{ id: weight.id, mode: 'EXISTING', manufacturerId: null, loadType: null, setCount: 3, minReps: 6, maxReps: 10 }],
@@ -123,7 +123,7 @@ try {
   assert.deepEqual(mixedFile.cardioPlacements[0].plan, plan)
   assert.equal(exported.equipmentMemos[0].text, 'N03 원본 메모')
   assert.match(exported.memoProof, /^[A-Za-z0-9_-]{43}$/)
-  await readyText(a, '다운로드를 요청했어요', exp)
+  await readyText(a, '다운로드 요청 완료', exp)
   assert.equal(a.proxy.routineFiles.filter(row => row.path.endsWith('/export') && row.status === 200).length, 1)
 
   const otherFile = join(fileDir, 'other.json')
@@ -174,7 +174,7 @@ try {
   assert.equal(a.proxy.routineFiles.at(-1).failure, 'AFTER_BACKEND_201')
   const requestHash = a.proxy.routineFiles.at(-1).requestSha256
   await a.click('루틴 2개 가져오기', imp)
-  await readyText(a, '루틴 2개를 가져왔어요.', imp)
+  await readyText(a, '루틴 2개를 가져왔어요', imp)
   await readyText(a, '메모 0개 복원 · 기존 메모 1개 유지', imp)
   assert.equal(a.proxy.routineFiles.at(-1).requestSha256, requestHash)
   assert.equal(a.proxy.routineFiles.at(-1).status, 201)
@@ -202,7 +202,7 @@ try {
   await file(b, downloaded)
   await readyText(b, 'overload-routines.json', imp)
   await b.click('루틴 2개 가져오기', imp)
-  await readyText(b, '루틴 2개를 가져왔어요.', imp)
+  await readyText(b, '루틴 2개를 가져왔어요', imp)
   await readyText(b, '루틴만 가져왔어요.', imp)
   assert.equal((await api(b, 'GET', memoPath, 200)).text, null)
   assert.equal((await api(b, 'GET', root, 200)).routines.length, 2)

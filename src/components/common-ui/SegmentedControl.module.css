@@ -19,8 +19,4 @@
   border-radius: 999px; background: transparent; color: var(--text-primary); font-size: 14px; font-weight: 600;
 }
 .segment > button[aria-pressed='true'] { background: transparent; color: var(--on-accent); }
-@media (prefers-reduced-motion: reduce) { .segment[data-options="four"] { --segment-count: 4; }
-.segment:has(> button:nth-child(2)[aria-pressed="true"]) { --segment-index: 1; }
-.segment:has(> button:nth-child(3)[aria-pressed="true"]) { --segment-index: 2; }
-.segment:has(> button:nth-child(4)[aria-pressed="true"]) { --segment-index: 3; }
-.segment::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .segment::before { transition: none; } }

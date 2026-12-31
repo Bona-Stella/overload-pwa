@@ -1,6 +1,6 @@
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import { WorkoutApiError } from '../workout-online/api.ts'
-import type { CardioPlacement, CardioPlan, CreateRoutine, Routine, Scope, Session, WeightPlacement } from '../workout-online/types.ts'
+import type { CardioPlacement, CardioPlan, CreateRoutine, Routine, RoutineDeleteTarget, Scope, Session, WeightPlacement } from '../workout-online/types.ts'
 import { retiredWorkoutScope } from '../workout-online/workout-generation.ts'
 import * as v from '../workout-online/validation.ts'
 import { routineTags } from '../home/tags.ts'
@@ -220,6 +220,9 @@ export class DeloadApi {
   }
   remove(scope: Scope, id: string, routine: string, body: Change, signal: AbortSignal) {
     return this.writePeriod(scope, routinePath(id, routine), 'DELETE', body, signal, id)
+  }
+  bulkDelete(scope: Scope, id: string, body: Change & { routines: RoutineDeleteTarget[] }, signal: AbortSignal) {
+    return this.writePeriod(scope, periodPath(id) + '/routines', 'DELETE', body, signal, id)
   }
   change(scope: Scope, id: string, body: Change & Choice & { previewToken: string }, signal: AbortSignal) {
     return this.writePeriod(scope, periodPath(id) + '/method', 'PUT', body, signal, id)

@@ -1,9 +1,9 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import { ProgressSegments } from '../../components/common-ui/ProgressSegments.tsx'
 
 import { suggestedApproval } from '../workout-online/approval-weight.ts'
 import type { LoadSemantics, LoadType } from '../workout-online/types.ts'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
@@ -12,6 +12,7 @@ import { ExerciseSwipe } from './ExerciseSwipe.tsx'
 import type { ExerciseSwipeOptions } from './ExerciseSwipe.tsx'
 import { WorkoutSaveLabel } from './WorkoutSaveLabel.tsx'
 import type { WorkoutSaveStatus } from '../workout-local/save-status.ts'
+import type { StartCountdown } from './useStartCountdown.ts'
 import { useWorkoutMotion } from './workoutMotion.ts'
 import styles from './WorkoutFlow.module.css'
 
@@ -36,15 +37,17 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, saveNeedsCheck, onDataStatusDetails, phase, swipeDestination }: {
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, paused = false, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, statusMessage, dataStatus, syncing, saveDetails, onDataStatusDetails, phase, swipeDestination }: {
   routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; restScreen?: RestScreen; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
   feedback?: ReactNode
-  onHome: () => void; backLabel?: string; onEnd: () => void; onRestInteraction?: () => void
+  onHome: () => void; backLabel?: string; onEnd: () => void
+  /** Moving on and finishing wait. The way back stays open. */
+  paused?: boolean
   clockRef?: RefObject<HTMLDivElement | null>
   navigation?: Navigation; swipe?: ExerciseSwipeOptions; reviewNote?: ReactNode; hidden?: boolean; cardioFocus?: boolean
-  dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveNeedsCheck?: boolean; onDataStatusDetails?: () => void
+  statusMessage?: string; dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveDetails?: ReactNode; onDataStatusDetails?: () => void
   exerciseScroll?: ExerciseScrollPosition | null
   phase?: string
   swipeDestination?: string
@@ -97,7 +100,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
   // Read the committed rows before paint and before restoring the next exercise's scroll position.
   useLayoutEffect(() => {
     if (root.current) measureWorkoutFrame(root.current, timeBar.current, footer.current)
-  }, [timeBar, actions, cardioFocus, hidden])
+  }, [timeBar, actions, cardioFocus, hidden, statusMessage])
   useLayoutEffect(() => {
     root.current?.style.removeProperty('--workout-reveal-min-height')
   }, [currentExercise, hidden])
@@ -119,9 +122,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
       if (restInputBlocked && !restToggle.current?.contains(target) && !footer.current?.contains(target)) {
         event.preventDefault()
         event.stopPropagation()
-        return
       }
-      onRestInteraction?.()
     }}
     data-weight-focus={!!navigation || undefined} data-cardio-focus={cardioFocus || undefined}>
     <div className={styles.clockDock} ref={timeBar} data-keyboard-header inert={restInputBlocked}>
@@ -135,22 +136,24 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
             <span className="sr-only">{elapsedHeading} </span>{elapsedText}
           </strong>
         </div>
-        <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} needsCheck={saveNeedsCheck} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
+        <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} expanded={!!saveDetails} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
           <strong>{position ? `현재 ${position} / ${count}종목` : '준비운동'}</strong>
           <ProgressSegments className={styles.segments} count={count} filled={position} />
         </div>
         <div><small data-workout-phase-label>{timerHeading}</small><strong data-time={timer !== undefined || undefined}
           data-long-time={timer !== undefined && timerText.length > 8 || undefined}>{timerText}</strong></div>
       </div>
+      {statusMessage && <p className={styles.statusMessage} role="status">{statusMessage}</p>}
+      {saveDetails && <div className={styles.savePanel} data-workout-save-details>{saveDetails}</div>}
     </div>
     <header className={styles.topNav} data-exercise-navigation={!!navigation || undefined} aria-label={navigation ? '운동 종목 이동' : undefined} inert={restInputBlocked}>
-      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={!navigation.previous} pending={navigation.pending} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>
-        {iconGlyphs.previous} 이전<small title={navigation.previous?.name}>{navigation.previous?.name ?? '첫 종목'}</small>
-      </Button> : <Button shape="control" variant="quiet" onClick={onHome}>{iconGlyphs.previous} {backLabel}</Button>}
+      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={paused || !navigation.previous} pending={navigation.pending} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>
+        <Glyph name="previous" /> 이전<small title={navigation.previous?.name}>{navigation.previous?.name ?? '첫 종목'}</small>
+      </Button> : <Button shape="control" variant="quiet" onClick={onHome}><Glyph name="previous" /> {backLabel}</Button>}
       <strong title={routine} aria-label={routine}>{deload && <small className={styles.eyebrow}>DELOAD</small>}<span>{routine}</span></strong>
-      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.next ? '다음 운동 · ' + navigation.next.name : '다음 운동'} disabled={!navigation.next} pending={navigation.pending} onClick={() => navigation.next && navigation.onGo(navigation.next.id)}>
-        다음 {iconGlyphs.next}<small title={navigation.next?.name}>{navigation.next?.name ?? '마지막 종목'}</small>
-      </Button> : <Button shape="control" variant="quiet" className={styles.endNavigation} onClick={onEnd}>종료</Button>}
+      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.next ? '다음 운동 · ' + navigation.next.name : '다음 운동'} disabled={paused || !navigation.next} pending={navigation.pending} onClick={() => navigation.next && navigation.onGo(navigation.next.id)}>
+        다음 <Glyph name="next" /><small title={navigation.next?.name}>{navigation.next?.name ?? '마지막 종목'}</small>
+      </Button> : <Button shape="control" variant="quiet" className={styles.endNavigation} disabled={paused} onClick={onEnd}>종료</Button>}
     </header>
     <div className={styles.controls} inert={restInputBlocked}>
       {reviewNote}
@@ -199,7 +202,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
 export function Warmup({ next }: { next: { name: string; target: string; equipment?: string } }) {
   return <>
     <Card hero className={styles.warmup} data-workout-warmup>
-      <span aria-hidden="true" className={styles.warmupMark}>{iconGlyphs.diagonal}</span>
+      <span aria-hidden="true" className={styles.warmupMark}><Glyph name="diagonal" /></span>
       <p className={styles.eyebrow}>준비운동</p>
       <h1>몸을 깨우는 시간.</h1>
       <p className="muted">스트레칭과 워밍업으로<br />자유롭게 준비하세요.</p>
@@ -216,9 +219,9 @@ export function ExerciseNavigation({ previous, next, onList, onGo, preview = fal
   previous?: Step; next?: Step; onList: () => void; onGo: (id: string) => void; preview?: boolean
 }) {
   return <nav className={styles.exerciseNav} aria-label="운동 종목 이동">
-    <Button shape="control" variant="quiet" disabled={!previous} onClick={preview ? undefined : () => previous && onGo(previous.id)}>{iconGlyphs.previous} 이전{previous && <small title={previous.name}>{previous.name}</small>}</Button>
+    <Button shape="control" variant="quiet" disabled={!previous} onClick={preview ? undefined : () => previous && onGo(previous.id)}><Glyph name="previous" /> 이전{previous && <small title={previous.name}>{previous.name}</small>}</Button>
     <Button compact onClick={preview ? undefined : onList}>종목 목록</Button>
-    <Button shape="control" variant="quiet" disabled={!next} onClick={preview ? undefined : () => next && onGo(next.id)}>다음 {iconGlyphs.next}{next && <small title={next.name}>{next.name}</small>}</Button>
+    <Button shape="control" variant="quiet" disabled={!next} onClick={preview ? undefined : () => next && onGo(next.id)}>다음 <Glyph name="next" />{next && <small title={next.name}>{next.name}</small>}</Button>
   </nav>
 }
 
@@ -231,10 +234,10 @@ export function WeightRecommendation({ direction, kg, provisional = false, loadT
   const label = assisted ? (direction === 'increase' ? '보조 중량 감소' : '보조 중량 증가')
     : direction === 'increase' ? '증량 가능' : '감량 검토'
   return <div className={styles.recommendation} data-direction={direction} role="status" aria-label={provisional ? '진행 중 잠정 중량 검토' : undefined}
-    title={provisional ? '현재 종목의 서버 저장 수행 기준 잠정 안내입니다. 공식 평가는 운동 종료 후 전체 계획을 기준으로 다시 계산합니다.' : undefined}>
+    title={provisional ? '지금까지 저장한 세트를 기준으로 한 안내예요. 최종 평가는 운동을 마친 뒤 전체 계획으로 다시 계산해요.' : undefined}>
     <div><b>{label}{kg && ` · ${kg}kg → ${proposal}kg`}</b>
-    <small>{source === 'benchmark' ? '이전 유효 기준 기록' : assisted ? '운동 난이도에 맞춰 보조량을 조절해 보세요.' : direction === 'increase' ? '중량 증가를 고려해 보세요.' : '중량 감소를 고려해 보세요.'}</small></div>
-    {onDismiss && <Button shape="control" variant="quiet" aria-label="중량 안내 숨기기" onClick={onDismiss}>{iconGlyphs.close}</Button>}
+    <small>{source === 'benchmark' ? '이전 기준 기록' : assisted ? '운동 난이도에 맞춰 보조량을 조절해 보세요.' : direction === 'increase' ? '중량 증가를 고려해 보세요.' : '중량 감소를 고려해 보세요.'}</small></div>
+    {onDismiss && <Button shape="control" variant="quiet" aria-label="중량 안내 숨기기" onClick={onDismiss}><Glyph name="close" /></Button>}
   </div>
 }
 
@@ -242,6 +245,23 @@ export function RestCountdown({ seconds }: { seconds: number }) {
   return <div className={styles.restCountdown} data-rest-countdown data-warning={seconds <= 10 || undefined}>
     <span>남은 휴식 시간</span><strong>{seconds}<small>초</small></strong>
   </div>
+}
+
+/** `onStart` returns undefined when another action is still running. */
+export function StartActions({ countdown, onStart, clickAction }: {
+  countdown?: StartCountdown; onStart: () => Promise<boolean> | undefined; clickAction?: string
+}) {
+  useEffect(() => {
+    if (!countdown?.due || document.visibilityState !== 'visible') return
+    void onStart()?.then(saved => { if (!saved) countdown.stop() })
+  })
+  const start = <Button variant="primary" className={`${styles.startExercise} ${styles.mainAction}`} data-click-action={clickAction} onClick={() => void onStart()}>
+    운동 시작하기{countdown && <span className={styles.startCountdown}><span className="sr-only"> · 자동 시작까지 </span>{Math.floor(countdown.seconds / 60)}:{String(countdown.seconds % 60).padStart(2, '0')}</span>}
+  </Button>
+  return countdown ? <div className={styles.actions}>
+    <Button aria-label="자동 시작 30초 미루기" onClick={countdown.extend}>+30초</Button>
+    {start}
+  </div> : start
 }
 
 export function RestActions({ remaining, flash, onEnd, onExtend, disabled }: {
@@ -252,8 +272,8 @@ export function RestActions({ remaining, flash, onEnd, onExtend, disabled }: {
       <b>다음 세트 준비</b><strong>{remaining}초</strong>
     </div>}
     <div className={styles.actions}>
-      <Button shape="control" variant="primary" pending={disabled} onClick={onEnd}>휴식 종료</Button>
-      <Button shape="control" pending={disabled} onClick={onExtend}>{iconGlyphs.add}30초</Button>
+      <Button shape="control" pending={disabled} onClick={onExtend}>+30초</Button>
+      <Button shape="control" variant="primary" className={styles.mainAction} pending={disabled} onClick={onEnd}>휴식 종료</Button>
     </div>
   </>
 }

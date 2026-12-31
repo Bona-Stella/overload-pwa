@@ -7,8 +7,9 @@ import { changeWeightCombination, newWeights, savedWeightDraft, updatedWeights }
 import { searchExercises } from '../src/features/workout-online/catalog.ts'
 import { cardioCategory } from '../src/features/workout-online/catalog-label.ts'
 import {routineMatches} from '../src/features/workout-online/routine-match.ts'
+import { copyName, copyRequest, copyRoutine, placeCopies } from '../src/features/workout-online/routine-copy.ts'
 import {newestRoutines} from '../src/features/workout-online/routine-order.ts'
-import {scope,routine,session,bootstrap} from './fixtures/workout-online-data.mjs'
+import {routine,session,bootstrap} from './fixtures/workout-online-data.mjs'
 import * as model from '../src/features/workout-local/model.ts'
 
 test('weight steps keep six decimal places and cannot confirm past the maximum', () => {
@@ -142,4 +143,44 @@ test('ACTIVE replacement gets a new registered ID in place and protects measured
   assert.throws(() => model.replaceCardio(workout, next, run), /측정 시작 전/)
   assert.throws(() => model.updateCardioPlan(workout, next, run), /종목 교체/)
   assert.equal(workout.timers[next].accumulatedMs, 500)
+})
+
+test('a routine copy starts at the approved weights and leaves out what can no longer be added', () => {
+  const [placement] = routine.weightPlacements, exercises = bootstrap.exercises
+  const run = { id: 'run', activityId: 'treadmill', kind: 'TREADMILL', name: '러닝머신', category: 'RUNNING', aliases: [] }
+  const plan = { ...cardioPlan({ ...emptyCardio(), standardExerciseId: 'run', activityId: 'treadmill', kind: 'TREADMILL', name: '옛 러닝머신', seconds: '600', distance: '3' }) }
+  const source = { ...routine, name: '가슴 A', tag: 'PUSH',
+    weightPlacements: [
+      { ...placement, id: 'kept', manufacturerId: null, initialWeightKg: '40', approvedWeightKg: '62.5', deletedAt: null },
+      { ...placement, id: 'deleted', deletedAt: '2026-12-01T00:00:00Z' },
+      { ...placement, id: 'closed', standardExerciseId: 'closed', deletedAt: null },
+      { ...placement, id: 'maker', manufacturerId: 'closed-maker', deletedAt: null },
+    ],
+    cardioPlacements: [{ id: 'c1', plan, deletedAt: null }, { id: 'c2', plan: { ...plan, standardExerciseId: 'closed' }, deletedAt: null }] }
+  let next = 0
+  const newId = () => 'new-' + ++next, options = { names: ['가슴 A'], exercises, manufacturers: [], newId }
+  const copy = copyRoutine(source, { ...options, activities: [run] })
+  assert.equal(copy.omitted, 3)
+  const body = copyRequest(copy, '1', newId)
+  assert.deepEqual([body.name, body.tag, body.weightPlacements.length, body.cardioPlacements.length], ['가슴 A 복사본', 'PUSH', 1, 1])
+  assert.deepEqual([body.weightPlacements[0].initialWeightKg, body.weightPlacements[0].setCount], ['62.5', placement.setCount])
+  assert.deepEqual([body.cardioPlacements[0].plan.name, body.cardioPlacements[0].plan.targetDistanceKm], ['러닝머신', '3'])
+  const ids = [body.id, ...body.weightPlacements.map(p => p.id), ...body.cardioPlacements.map(p => p.id)]
+  assert.ok(new Set(ids).size === ids.length && ids.every(id => id.startsWith('new-')))
+  assert.equal(copyRoutine(source, { ...options, activities: null }).cardio.length, 2, 'unknown cardio choices are left to the server')
+})
+
+test('copy names count up from the original name', () => {
+  assert.equal(copyName('가슴 A', []), '가슴 A 복사본')
+  assert.equal(copyName('가슴 A', ['가슴 A 복사본']), '가슴 A 복사본 2')
+  assert.equal(copyName('가슴 A 복사본', ['가슴 A 복사본', '가슴 A 복사본 2']), '가슴 A 복사본 3')
+})
+
+test('placed copies follow their original even when a filter hides them', () => {
+  const all = ['c', 'b', 'a', 'x'].map(id => ({ id }))
+  const placed = (shown, copies) => placeCopies(shown.map(id => ({ id })), all, copies).map(item => item.id).join('')
+  assert.equal(placed(['c', 'b', 'a', 'x'], [{ id: 'b', after: 'a' }]), 'cabx')
+  assert.equal(placed(['a', 'x'], [{ id: 'b', after: 'a' }, { id: 'c', after: 'a' }]), 'acbx')
+  assert.equal(placed(['x'], [{ id: 'b', after: 'a' }]), 'x')
+  assert.equal(placed(['a', 'x'], [{ id: 'unsaved', after: 'a' }]), 'ax')
 })

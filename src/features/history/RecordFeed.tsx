@@ -1,6 +1,6 @@
+import { Glyph, StatusMark } from '../../components/icons/Glyph.tsx'
 import { Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, Ref, SetStateAction } from 'react'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { compactDuration } from '../../components/duration.ts'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { achievementDisplay } from '../statistics/display-achievement.ts'
@@ -10,7 +10,7 @@ import { Button, Card } from '../../components/ui.tsx'
 import { RecentWorkoutHeading } from '../../components/common-ui/RecentWorkoutHeading.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
-import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyLine, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -34,8 +34,8 @@ import { RecordSearch } from './RecordSearch.tsx'
 import type { HistorySearch } from './RecordSearch.tsx'
 
 function RecordCardPlaceholder() {
-  return <article className={`session-record-card ${styles.recentCard}`} aria-busy="true" aria-label="운동 기록을 확인하는 중입니다.">
-   <div className={styles.recentCardHeading} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'9em'}} /><span className={styles.recentStatus}><span className={styles.recordPlaceholder} style={{width:'3em'}} /></span><span>{iconGlyphs.next}</span></div>
+  return <article className={`session-record-card ${styles.recentCard}`} aria-busy="true" aria-label="운동 기록을 확인하고 있어요.">
+   <div className={styles.recentCardHeading} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'9em'}} /><span className={styles.recentStatus}><span className={styles.recordPlaceholder} style={{width:'3em'}} /></span><span><Glyph name="next" /></span></div>
    <h4 aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'4em'}} /></h4>
    <div className={styles.recentFacts} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'10em'}} /></div>
   </article>
@@ -60,8 +60,8 @@ export function SessionRecordCard({ row, onOpen }: { row: ClosedSummary; onOpen:
     <div className={styles.recentCardHeading}>
       <div className={styles.recordDateGroup}><time dateTime={row.startedAt}>{date}</time>{row.recordCorrected && <StatusTag kind="corrected" label="수정됨" />}</div>
       <span className={`record-card-status ${styles.recentStatus}`} data-state={deload ? undefined : status.kind}>
-        {!deload && <b aria-hidden="true">{status.mark}</b>}{deload ? '디로딩' : label}</span>
-      <span aria-hidden="true">{iconGlyphs.next}</span>
+        {!deload && <b aria-hidden="true"><StatusMark mark={status.mark} /></b>}{deload ? '디로딩' : label}</span>
+      <span aria-hidden="true"><Glyph name="next" /></span>
     </div>
     <h4>{row.routineName}</h4>
     <div className={styles.recentFacts}>{counts}{counts && ' · '}<span className="record-durations">총 {duration}</span></div>
@@ -214,7 +214,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   useLayoutEffect(() => { onReadSettled?.(settled) }, [onReadSettled, settled])
   const feedback = useReadErrorToast(enabled ? monthIssue ?? (hasVerifiedPage && !busy ? issue?.issue : undefined) : undefined)
   const recovery = useReadRecoveryToast(enabled && feedbackVisible ? key + ':' + revision : null, busy ? 'pending' : issue ? 'failed' : hasVerifiedPage ? 'ready' : 'pending', '운동 기록을 불러왔어요.')
-  const retry = <RefreshButton disabled={!enabled} loading={busy} failure={!hasVerifiedPage ? issue?.issue : null} onRefresh={() => recovery.retry(() => void load(issue?.cursor))} />
+  const retry = <RefreshButton appearance={hasVerifiedPage ? 'refresh' : 'retry'} disabled={!enabled} loading={busy} failure={!hasVerifiedPage ? issue?.issue : null} onRefresh={() => recovery.retry(() => void load(issue?.cursor))} />
   const range = page?.range
   return <section className={`stack record-feed ${recent ? '' : activityStyles.page}`} aria-label={recent ? '최근 7일 운동 기록' : '전체 운동 이력'}>
     {recent && <RecentWorkoutHeading range={range?.fromDate && range.toDateExclusive ? `${range.fromDate.slice(2)} ~ ${addDays(range.toDateExclusive, -1).slice(2)}` : undefined} onViewAll={onViewAll} />}
@@ -229,9 +229,10 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
         onChange={value => setSearch(value, true)} onInvalid={onInvalid} />}
     </Card>}
     <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
-      {!hasVerifiedPage && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
-      {hasVerifiedPage && !rows.length && <EmptyState icon={<FeedbackIcon name={displayedSearch ? 'search' : 'record'} size={24} />}
-        title={displayedSearch ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
+      {!hasVerifiedPage && (issue ? recent ? <Card><ReadError action={retry} /></Card> : <ReadError layout="page" title="운동 기록을 불러오지 못했어요" action={retry} /> : <RecordCardPlaceholder />)}
+      {hasVerifiedPage && !rows.length && (recent ? <Card><EmptyLine icon={<FeedbackIcon name="record" size={20} />} title="최근 7일간 운동 기록이 없어요" /></Card>
+        : <EmptyState compact={!!displayedSearch} icon={<FeedbackIcon name={displayedSearch ? 'search' : 'record'} size={24} />}
+          title={displayedSearch ? '검색 결과가 없어요' : '선택한 기간에 운동 기록이 없어요'} />)}
       {rows.map((row, index) => {
         const week = recordWeek(row.recordDate)
         const header = !recent && (index === 0 || week.key !== recordWeek(rows[index - 1].recordDate).key)

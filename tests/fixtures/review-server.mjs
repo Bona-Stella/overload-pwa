@@ -4,6 +4,17 @@ import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 
+// Scope only these modules' storage references to the Preview build. Keep the actual
+// generation checks and preference hooks, including their normal behavior in other fixtures.
+const reviewPreferences = {
+  name: 'review-record-storage',
+  transform(code, id) {
+    if (!id.endsWith('/weekly-muscle-preferences.ts') && !id.endsWith('/workout-generation.ts')) return
+    const source = resolve('tests/fixtures/review/record-storage.ts').replaceAll('\\', '/')
+    return 'import { recordStorage } from ' + JSON.stringify(source) + '\n' + code.replace(/\blocalStorage\b/g, 'recordStorage()')
+  },
+}
+
 export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
   return {
     name: 'overload-review-fixture-entry',
@@ -17,13 +28,18 @@ export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
   }
 }
 
+/** Previews get their version from package.json, as the product build does in scripts/pwa-build.ts. */
+const readAppVersion = async () => JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version
+
 export async function buildReviewHtml(outDir, pages) {
   const root = resolve('scripts/review')
-  const previewVersion = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version
-  return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react(), {
+  const previewVersion = await readAppVersion()
+  return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react(), reviewPreferences, {
     name: 'overload-preview-version', transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'overload-preview-release', content: `v${previewVersion}` }, injectTo: 'head' }],
   }],
-    define: { __OVERLOAD_APP_VERSION__: JSON.stringify(previewVersion) },
+    define: { __OVERLOAD_APP_VERSION__: JSON.stringify(previewVersion),
+      // A sample address keeps the email fallback visible without the real recipient.
+      'import.meta.env.VITE_SUPPORT_EMAIL': JSON.stringify('support@overload.example') },
     build: { outDir, emptyOutDir: false, assetsDir: 'review-assets',
       rolldownOptions: { input: pages.map(page => resolve(root, page)) } },
   })
@@ -36,9 +52,10 @@ const types = {
 }
 
 export async function createReviewFixtureServer(entry, { plugins = [], extraHtml = [] } = {}) {
-  const compile = () => build({
+  const compile = async () => build({
     configFile: false, envDir: false, publicDir: false, logLevel: 'error',
-    plugins: [react(), reviewFixtureEntry(entry), ...plugins],
+    define: { __OVERLOAD_APP_VERSION__: JSON.stringify(await readAppVersion()) },
+    plugins: [react(), reviewPreferences, reviewFixtureEntry(entry), ...plugins],
     build: {
       write: false, minify: false, cssMinify: false,
       rolldownOptions: { input: ['index.html', ...(entry ? [] : ['scripts/review/common-ui-preview.html']), ...extraHtml] },
@@ -58,8 +75,7 @@ export async function createReviewFixtureServer(entry, { plugins = [], extraHtml
       || path === '/otp-login-preview.html')) {
       body = await readFile(path === '/otp-login-preview.html' ? 'scripts/review' + path : 'public' + path).catch(() => undefined)
     }
-    if (body === undefined && (path === '/docs/product/Overload_UI_Baseline_Wireframe_v0.9.html'
-      || /^\/docs\/product\/assets\/exercise-icons\/[\w.-]+\.(?:png|svg)$/.test(path))) {
+    if (body === undefined && /^\/docs\/product\/assets\/exercise-icons\/[\w.-]+\.(?:png|svg)$/.test(path)) {
       body = await readFile(path.slice(1)).catch(() => undefined)
     }
     if (body === undefined && !/^\/(api|oauth2|__review)(\/|$)/.test(path) && (path.endsWith('.html') || !path.includes('.'))) {

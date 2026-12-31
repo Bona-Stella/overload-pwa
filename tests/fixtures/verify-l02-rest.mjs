@@ -46,7 +46,7 @@ async function login(driver, address) {
   const request = await driver.responseForLast('/api/v1/auth/email-otp/request')
   await driver.input('#auth-code', (await driver.control('otp', { issuanceId: request.challengeId })).code)
   await driver.click('인증하기')
-  await waitFor(() => driver.evaluate('!!document.querySelector(".workout-online")'), 'authenticated workspace')
+  await driver.passGuides()
 }
 
 async function open(driver = browser) {
@@ -126,7 +126,7 @@ try {
   await browser.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' })
   await login(browser, email)
   const defaults = await read()
-  assert.deepEqual(defaults.rest, intervals([5, 10, 15, null], [210, 180, 120, 90]))
+  assert.deepEqual(defaults.rest, intervals([10, 12, 15, null], [180, 150, 120, 90]))
   await open()
   for (const width of [320, 393, 430]) {
     await viewport(width)
@@ -138,18 +138,18 @@ try {
   await drafts(defaults.rest)
   assert.equal(await browser.evaluate(`document.querySelector('${submitButton}').disabled`), true)
   await capture('02-before-edit')
-  await choose('1~5회 끝 반복', 7)
-  await direct('1~7회 끝 반복', 10, page, true)
-  assert.match(await browser.text(dialog + ' [role="alert"]'), /1~9회/)
+  await choose('1~10회 끝 반복', 7)
+  await direct('1~7회 끝 반복', 12, page, true)
+  assert.match(await browser.text(dialog + ' [role="alert"]'), /1~11회/)
   await browser.click('취소', dialog)
-  await drafts(intervals([7, 10, 15, null], [210, 180, 120, 90]))
+  await drafts(intervals([7, 12, 15, null], [180, 150, 120, 90]))
   await capture('03-boundary')
   await add()
   await add()
-  await drafts(intervals([7, 10, 15, 18, 21, null], [210, 180, 120, 90, 90, 90]))
+  await drafts(intervals([7, 12, 15, 18, 21, null], [180, 150, 120, 90, 90, 90]))
   await capture('04-added')
-  await browser.click('8~10회 구간 삭제', page)
-  await drafts(intervals([10, 15, 18, 21, null], [210, 120, 90, 90, 90]))
+  await browser.click('8~12회 구간 삭제', page)
+  await drafts(intervals([12, 15, 18, 21, null], [180, 120, 90, 90, 90]))
   await capture('05-deleted-middle')
   assert.equal(browser.proxy.settingsWrites.length, 0)
   const five = await rows()
@@ -175,7 +175,7 @@ try {
     await capture('07-five-' + width)
   }
   await edit()
-  await browser.click('1~10회 구간 삭제', page)
+  await browser.click('1~12회 구간 삭제', page)
   await drafts(intervals([15, 18, 21, null], [120, 90, 90, 90]))
   await capture('05b-deleted-first')
   await browser.click('22회 이상 구간 삭제', page)
@@ -234,10 +234,9 @@ try {
   })
   const policy = intervals([7, null], [0, 3600])
   saved = await patch(saved, { rest: policy })
-  await browser.send('Page.reload')
-  await browser.click('홈')
-  await browser.click('오늘만 다른 루틴 선택', '[aria-label="홈"]')
-  await browser.click('전체', '[aria-label="루틴 일정 필터"]')
+  await browser.evaluate("history.replaceState(null, '', '/'); location.reload()")
+  await browser.click(await waitFor(() => browser.evaluate(`document.querySelector('[aria-label="홈"] [data-dropdown-label$="루틴 선택"]')?.dataset.dropdownLabel`).catch(() => null),
+    'routine chooser'), '[aria-label="홈"]')
   await waitFor(() => browser.evaluate(`(() => {
     const b = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(e => e.querySelector('strong')?.textContent === ${JSON.stringify(routine.name)});
     if (!b || b.disabled) return false; b.click(); return true;

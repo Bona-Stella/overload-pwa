@@ -10,7 +10,7 @@ import styles from './CardioFields.module.css'
 export function CardioTimeField({ label, seconds, onChange, wheelLabel, disabled, modified, initial, automatic, applyOnChange }: {
   label: string; seconds: string; onChange: (seconds: string) => void
   wheelLabel?: string; disabled?: boolean; modified?: boolean; initial?: boolean
-  automatic?: { timerMs: number; onRestore: (activeMs: number) => void }; applyOnChange?: boolean
+  automatic?: { timerMs: number; adjusted: boolean; onRestore: (activeMs: number) => void }; applyOnChange?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -29,14 +29,14 @@ export function CardioTimeField({ label, seconds, onChange, wheelLabel, disabled
       <DurationWheel label={wheelLabel} seconds={applyOnChange ? seconds : draft} onChange={applyOnChange ? onChange : setDraft}
         valueState={initial && draft === '0' ? 'initial' : 'confirmed'} />
       {automatic && <div className={styles.automaticTime}>
-        <small>자동 측정 원본 {formatDuration(automatic.timerMs)}</small>
-        {modified && <Button variant="quiet" disabled={restoreMs === null} onClick={() => {
+        <small>자동으로 잰 시간 {formatDuration(automatic.timerMs)}</small>
+        {automatic.adjusted && <Button variant="quiet" disabled={restoreMs === null} onClick={() => {
           if (restoreMs === null) return
           automatic.onRestore(restoreMs)
           if (applyOnChange) button.current?.focus()
           else close()
         }}>자동 기록으로 복원</Button>}
-        {modified && restoreMs === null && <small>원복할 활동 시간은 1초~24시간이어야 합니다.</small>}
+        {automatic.adjusted && restoreMs === null && <small>되돌릴 활동 시간은 1초~24시간이어야 해요.</small>}
       </div>}
       {!applyOnChange && <div className={styles.timeActions}>
         <Button onClick={close}>시간 수정 취소</Button>

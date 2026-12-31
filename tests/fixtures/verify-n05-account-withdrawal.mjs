@@ -40,8 +40,8 @@ async function call(d, method, path, status, request) {
   assert.equal(response.status, status, `${method} ${path} ${response.body?.code ?? ''}`)
   return response.body
 }
-async function submitCode(d, endpoint, target, label, transform) {
-  await waitFor(() => d.requests.some(request => request.path === endpoint && request.status === 202), 'real OTP issuance')
+async function submitCode(d, endpoint, target, label, transform, since = 0) {
+  await waitFor(() => d.requests.slice(since).some(request => request.path === endpoint && request.status === 202), 'real OTP issuance')
   const { challengeId } = await d.responseForLast(endpoint)
   const { code } = await d.control('otp', { issuanceId: challengeId })
   assert.match(code, /^\d{6}$/)
@@ -59,9 +59,10 @@ async function submitCode(d, endpoint, target, label, transform) {
 async function login(d) {
   await waitFor(() => d.evaluate('!!document.querySelector("#auth-email")'), 'login form')
   await d.input('#auth-email', email)
+  const mark = d.requests.length
   await d.click('이메일로 계속하기')
-  await submitCode(d, auth + '/email-otp/request', '#auth-code', '인증하기')
-  await waitFor(() => d.evaluate('!!document.querySelector(".workout-online")'), 'authenticated workspace')
+  await submitCode(d, auth + '/email-otp/request', '#auth-code', '인증하기', undefined, mark)
+  await d.passGuides()
 }
 async function fit(name, selector) {
   for (const width of [320, 393, 430]) {
@@ -82,7 +83,7 @@ async function local(owner, active, device) {
     const owner = ${JSON.stringify(owner)}, other = ${JSON.stringify(other)}, device = ${JSON.stringify(device)};
     const req = q => new Promise((ok, fail) => { q.onsuccess = () => ok(q.result); q.onerror = () => fail(q.error) });
     const done = tx => new Promise((ok, fail) => { tx.oncomplete = ok; tx.onabort = () => fail(tx.error) });
-    const workouts = await req(indexedDB.open('overload.workout.v1',3));
+    const workouts = await req(indexedDB.open('overload.workout.v1'));
     const memos = await req(indexedDB.open('overload.combination-memos.v1',1));
     const exerciseId = ${JSON.stringify(a.evidence.catalog.weightExerciseId)};
     try {
@@ -105,6 +106,8 @@ async function local(owner, active, device) {
       meta.put({userId:owner,dataGeneration:'0',sessionId:${JSON.stringify(active)},editorDeviceId:device,writerEpoch:'0',nonce,confirmedAt:new Date().toISOString()},'offlineResume');
       localStorage.setItem('overload.offline.access.v1',JSON.stringify({userId:owner,dataGeneration:'0',nonce,allowed:true}));
       localStorage.setItem('overload.cardio-estimate.v1:'+owner,'on');
+      localStorage.setItem('overload.weight-guide.v1:'+owner,'off');
+      localStorage.setItem('overload.auto-start.v1:'+owner,'on:3');
       localStorage.setItem('overload.weekly-muscle-growth-guide.v1:'+owner,'on:focus');
       localStorage.setItem('overload.rest-alert-submissions.v1:'+owner,'fixture');
       localStorage.setItem('overload.n05-unscoped-test','preserve');
@@ -115,7 +118,7 @@ async function local(owner, active, device) {
 function browserRows() {
   return a.evaluate(`(async () => {
     const req = q => new Promise((ok, fail) => { q.onsuccess = () => ok(q.result); q.onerror = () => fail(q.error) });
-    const db = await req(indexedDB.open('overload.workout.v1',3)), memos = await req(indexedDB.open('overload.combination-memos.v1',1));
+    const db = await req(indexedDB.open('overload.workout.v1')), memos = await req(indexedDB.open('overload.combination-memos.v1',1));
     try {
       const tx = db.transaction(['meta','startAttempts','localWorkouts','sessionCopies']);
       const [attempts, workouts, copies, keys, device, drafts] = await Promise.all([
@@ -146,7 +149,7 @@ try {
     { id: crypto.randomUUID(), dataGeneration, routineId: routine.id, editorDeviceId: deviceId, startedAt: at, workoutDate: at.slice(0, 10), startedTimeZone: 'UTC' })
   await open()
   await fit('detail', page)
-  for (const label of ['복구할 수 없어요', '모든 기기에서 로그아웃', '미전송 운동 데이터', '승인 중량과 성장 기록', '새 계정']) await text(a, label, page)
+  for (const label of ['복구할 수 없어요', '모든 기기에서 로그아웃', '아직 저장하지 않은 운동', '승인 중량과 성장 기록', '새 계정']) await text(a, label, page)
   await a.click('루틴 내보내기', page)
   await text(a, routine.name, 'section[aria-label="루틴 내보내기"]')
   await a.click('설정으로', 'section[aria-label="루틴 내보내기"]')
@@ -159,15 +162,15 @@ try {
 
   await a.control('expire-email-proof', {})
   await a.click('회원 탈퇴', page)
-  await text(a, '대표 재인증 이메일', account)
+  await text(a, '이메일 재인증', account)
   await a.click('회원 탈퇴 화면으로', account)
   assert.equal(calls().length, 0)
   await a.click('회원 탈퇴', page)
-  await a.click('이메일로 재인증', account)
-  await submitCode(a, auth + '/reauth/email/request', '#account-code', '코드 확인', code => code === '000000' ? '000001' : '000000')
-  await text(a, '코드가 맞지 않거나 만료됐습니다', account)
+  await a.click('인증코드 요청', account)
+  await submitCode(a, auth + '/reauth/email/request', '#account-code', '확인', code => code === '000000' ? '000001' : '000000')
+  await text(a, '코드가 맞지 않거나 만료됐어요', account)
   assert.equal(calls().length, 0)
-  await submitCode(a, auth + '/reauth/email/request', '#account-code', '코드 확인')
+  await submitCode(a, auth + '/reauth/email/request', '#account-code', '확인')
   await text(a, '회원 탈퇴할까요?', dialog)
   await a.click('취소', dialog)
 
@@ -176,7 +179,7 @@ try {
   assert.equal((await call(secondDevice, 'GET', auth + '/session', 200)).userId, userId)
   const firstTab = await a.openSecondTab()
   const otherTab = (await a.send('Target.getTargetInfo')).targetInfo.targetId
-  await waitFor(() => a.evaluate('!!document.querySelector(".workout-online")'), 'same-browser other tab')
+  await waitFor(() => a.evaluate(`!!document.querySelector('[aria-label="홈"]')`), 'same-browser other tab')
   await a.selectTab(firstTab)
   await local(userId, active.id, deviceId)
   const before = await browserRows()
@@ -215,7 +218,7 @@ try {
     })()`)
   } finally { gate.resolve() }
   await text(a, '회원 탈퇴를 완료했어요.')
-  await text(a, '이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.')
+  await text(a, '탈퇴한 계정의 데이터가 남아 있어요')
   assert.equal(calls().at(-1).status, 204)
   assert(await a.evaluate('!!document.querySelector("#auth-email")'))
   await call(secondDevice, 'GET', auth + '/session', 401)
@@ -223,8 +226,8 @@ try {
   await waitFor(() => a.evaluate('!!document.querySelector("#auth-email")'), 'confirmed retirement in the other tab')
   await a.closeTabAndSelect(firstTab)
   await a.evaluate('window.n05RestoreStorage(); delete window.n05RestoreStorage')
-  await a.click('이 기기 데이터 다시 정리')
-  await waitFor(async () => !(await a.text()).includes('이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.'), 'browser cleanup retry')
+  await a.click('다시 정리')
+  await waitFor(async () => !(await a.text()).includes('탈퇴한 계정의 데이터가 남아 있어요'), 'browser cleanup retry')
   const after = await browserRows()
   for (const rows of [after.attempts, after.workouts, after.copies, after.drafts]) {
     assert(!rows.some(row => row.userId === userId))
@@ -243,7 +246,7 @@ try {
   await login(a)
   const fresh = await call(a, 'GET', settingsPath, 200)
   assert.notEqual(fresh.userId, userId)
-  assert.deepEqual(fresh.rest.map(row => row.seconds), [210, 180, 120, 90])
+  assert.deepEqual(fresh.rest.map(row => row.seconds), [180, 150, 120, 90])
   assert.equal((await call(a, 'GET', sessionPath + '/active', 200)).session, null)
   const imported = await call(a, 'POST', routines + '/import', 201,
     { dataGeneration: fresh.dataGeneration, requestId: crypto.randomUUID(), file })
@@ -264,6 +267,10 @@ try {
   assert(!lost.local.includes('overload.workout-generation.v1:' + fresh.userId))
   assert(await a.evaluate('!!document.querySelector("#auth-email")'))
   console.log(JSON.stringify({ width: [320, 393, 430], withdrawalRequests: calls().length, confirmed: 1, lostAfterCommit: 1 }))
+} catch (error) {
+  // Closing the browsers can fail too and would hide this one.
+  console.error(error)
+  throw error
 } finally {
   await secondDevice?.close()
   await a.close()

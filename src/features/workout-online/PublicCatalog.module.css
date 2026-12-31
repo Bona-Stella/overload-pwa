@@ -8,13 +8,14 @@
 
 .sectionHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .description, .aliases { color: var(--text-muted); font-size: 13px; }
-.catalogList {
+/* An open list that fills the page: the exercise catalogue, and growth tracking before an exercise is chosen. */
+:is(.catalogList, .catalogList:global(.stack)) {
   display: flex;
   flex-direction: column;
   max-block-size: calc(100dvh - var(--page-top-inset, 0px) - var(--page-bottom-inset, 0px));
 }
 .catalogCard,
-.catalogCard > :global(.exercise-search),
+.catalogCard > :is(:global(.exercise-search), :global(.stack), :global(.record-search)),
 .catalogCard :global(.record-search) {
   display: flex;
   flex-direction: column;
@@ -22,13 +23,13 @@
 }
 .catalogCard { gap: var(--card-gap); }
 .catalogList > header,
-.catalogCard > :not(:global(.exercise-search)),
+.catalogCard > :not(:global(.exercise-search), :global(.stack), :global(.record-search)),
 .catalogCard :global(.record-search) > :not(.results) { flex-shrink: 0; }
 .catalogCard :global(.record-search) > .results { max-height: none; }
 
 /* When the controls leave little room for results, let the page scroll as one. */
 @media (max-height: 600px) {
-  .catalogList { max-block-size: none; }
+  :is(.catalogList, .catalogList:global(.stack)) { max-block-size: none; }
   .catalogCard :global(.record-search) > .results { overflow-y: visible; }
 }
 .results, .muscles { list-style: none; margin: 0; padding: 0; }
@@ -51,7 +52,6 @@
   line-height: 1.4;
 }
 .resultText strong { font-size: 14px; }
-.arrow { flex: 0 0 auto; color: var(--text-muted); font-size: 21px; line-height: 1; }
 
 .detailHeader {
   display: flex;

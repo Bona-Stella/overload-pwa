@@ -1,8 +1,9 @@
+import { AddLabel } from '../../components/icons/Glyph.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { memoChevron } from '../../components/icons/workout.tsx'
 
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Button, Card, Help } from '../../components/ui.tsx'
 import { CircleCheck } from '../../components/common-ui/CircleCheck.tsx'
 import { SettingsReveal } from '../../components/common-ui/SettingsReveal.tsx'
@@ -18,6 +19,7 @@ import type { Equipment, Manufacturer } from '../workout-online/types.ts'
 import type { WeightFocusData } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import { useFitWorkoutTitle } from './useFitWorkoutTitle.ts'
+import { WorkoutTitleAction } from './WorkoutTitleAction.tsx'
 
 function adjustKg(value: string, direction: -1 | 1, step?: 1 | 2.5) {
   try {
@@ -30,24 +32,29 @@ function adjustReps(value: string, direction: -1 | 1) {
   const next = adjustRepsDraft(value, direction)
   return next !== null && Number(next) <= MAX_REPS ? next : null
 }
-export function KgWheel({ label, value, onChange, step = 2.5, compact = false, preview, disabled, pending, required = false, valueState, valueNote, stableValue, prominent, plainSteps }: {
-  label: string; value: string; onChange: (value: string) => void; step?: 1 | 2.5; compact?: boolean; preview?: boolean; disabled?: boolean; pending?: boolean; required?: boolean; valueState?: NumericValueState; valueNote?: string; stableValue?: boolean; prominent?: boolean; plainSteps?: boolean
+export function KgWheel({ label, value, onChange, step = 2.5, compact = false, preview, disabled, pending, required = false, valueState, valueNote, stableValue, boxed, plainSteps }: {
+  label: string; value: string; onChange: (value: string) => void; step?: 1 | 2.5; compact?: boolean; preview?: boolean; disabled?: boolean; pending?: boolean; required?: boolean; valueState?: NumericValueState; valueNote?: string; stableValue?: boolean; boxed?: 'large' | 'compact'; plainSteps?: boolean
 }) {
   return <NumberWheel preview={preview} disabled={disabled} pending={pending} label={label} value={value} onChange={onChange} unit="kg" start="0"
     displayValue={!value && !required ? '—' : undefined} valueState={valueState ?? (!value && !required ? 'empty' : undefined)} valueNote={valueNote}
     adjust={(value, direction) => adjustKg(value, direction, step)} validate={value => required || value.trim() ? weightDraft(value) : ''}
-    stepLabel={compact || plainSteps ? '' : String(step)} compactStepper={compact} plainSteps={plainSteps} stableValue={stableValue} prominent={prominent} />
+    stepLabel={compact || plainSteps ? '' : String(step)} compactStepper={compact} plainSteps={plainSteps} stableValue={stableValue} boxed={boxed} />
+}
+
+// A decimal point takes roughly half a tabular digit. Keep the actual value intact.
+function weightWidth(value: string) {
+  return { '--weight-digits': value.length - (value.includes('.') ? 0.5 : 0) } as CSSProperties
 }
 
 export function WeightFocus({ weight, position, description, manufacturers, progressNote, issue, deload, preparing, resting, completionProtected, editing, editTools,
-  onReps, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onList, onEnd, approvalNote, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
+  onReps, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onList, onEnd, exit, approvalNote, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
   weight: WeightFocusData; position: number; description: string; manufacturers: Manufacturer[]; progressNote?: string
   issue?: ReactNode; deload: boolean; preparing?: boolean; resting: boolean; completionProtected?: boolean; editing: boolean; editTools: ReactNode
   onReps: (id: number, reps: string) => void; onComplete: (id: number) => void
   onUndo: (id: number) => void; onExcludeSet: (id: number) => void
   onAddSet: () => void
   onWeight: () => void; onEdit: () => void
-  onList: () => void; onEnd: () => void
+  onList: () => void; onEnd: () => void; exit?: Omit<WorkoutExitProps, 'onEnd'>
   memoContent: ReactNode; approvalNote?: string; preview?: boolean
   memoOpen?: boolean; onMemoToggle?: () => void
 }) {
@@ -96,14 +103,14 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
                 animated={!preview} disabled={!result && (resting || completionProtected)} onClick={preview ? undefined : () => result ? onUndo(set.id) : onComplete(set.id)} />
             </div>
             {editing && (canAddHere || !result) && <div className={styles.setActions}>
-              {canAddHere && <Button onClick={onAddSet} disabled={count >= MAX_SETS}>+ 세트 추가</Button>}
+              {canAddHere && <Button onClick={onAddSet} disabled={count >= MAX_SETS}><AddLabel>세트 추가</AddLabel></Button>}
               {!result && <Button disabled={count === 1} onClick={() => onExcludeSet(set.id)}>{ordinal}세트 제외</Button>}
             </div>}
           </div>
         })}
       </div>
     </Card>
-    {weight.sets.length < count && <p className="muted small">입력할 세트 주변 20개와 완료 기록을 표시합니다. 전체 {count}세트 계획은 유지됩니다.</p>}
+    {weight.sets.length < count && <p className="muted small">입력할 세트 주변 20개와 완료 기록을 표시해요. 전체 {count}세트 계획은 유지돼요.</p>}
     <div className={styles.editReveal} data-workout-start-layout>
       <SettingsReveal open={!editing}>
         <Button aria-expanded={false} onClick={preview ? undefined : onEdit}>운동·세트 편집</Button>
@@ -124,7 +131,9 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
     <section className={styles.focus}>
       <p className={styles.eyebrow}>WEIGHT</p>
       <div className={styles.focusTitle}>
-        <h1 ref={titleRef} className={styles.exerciseTitle} title={title} aria-label={title}>{title}</h1>
+        <h1 ref={titleRef} className={styles.exerciseTitle} title={title} aria-label={title}>
+          <WorkoutTitleAction key={`${weight.id}:${weight.standardId}`} exerciseId={weight.standardId} name={weight.name} title={title} preview={preview} />
+        </h1>
         <Button compact className={styles.listTrigger} onClick={preview ? undefined : onList}>종목 보기/변경</Button>
       </div>
       <p className="muted small">{description}</p>
@@ -137,20 +146,34 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
         <Button compact variant="quiet" className={styles.weightChange} onClick={preview ? undefined : onWeight}>{weight.loadSemantics === 'ASSISTANCE' ? '보조 중량 변경' : '중량 변경'}</Button>
       </div>
       <div className={styles.workingValues}>
-        <strong><span data-numeric-value={workingInitial ? 'initial' : undefined}
+        <strong><span style={weightWidth(shownWeight)} data-numeric-value={workingInitial ? 'initial' : undefined}
           aria-label={weight.workingUnavailable === 'pending' ? '이전 중량 확인 중' : weight.workingUnavailable
             ? '진행 중량 미입력' : workingInitial ? `${shownWeight} kg 초기값` : undefined}>{shownWeight}</span><small>kg</small></strong>
         <p className="muted small">{weightCaption}
           {weight.mode === 'progression' && (' · ' + (approvalNote ?? '진행 중량 변경 시연'))}</p>
       </div>
       {plateWeight !== null && <div className={`${styles.workingValues} ${styles.plateSide}`}>
-        <strong><span>{plateWeight}</span><small>kg</small></strong>
+        <strong><span style={weightWidth(plateWeight)}>{plateWeight}</span><small>kg</small></strong>
       </div>}
-      <div className={styles.equipment} aria-label="현재 장비"><span>{manufacturer?.name ?? '제조사 미지정'}</span><span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
+      <div className={styles.equipment} aria-label="현재 장비">{manufacturer && <span>{manufacturer.name}</span>}<span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
     </Card>
     {preparing ? [memo, training] : [training, memo]}
-    <Button className={styles.endWorkout} data-workout-start-layout onClick={preview ? undefined : onEnd}>운동 종료</Button>
+    <WorkoutExit {...exit} onEnd={onEnd} preview={preview} data-workout-start-layout />
   </>
+}
+
+type WorkoutExitProps = { onSettings?: () => void; openingSettings?: boolean; onCancel?: () => void; onEnd?: () => void }
+
+/** Rarely used ways out of the workout. The warmup and cardio screens finish from their header instead. */
+export function WorkoutExit({ onSettings, openingSettings, onCancel, onEnd, preview = false, ...props }: WorkoutExitProps & {
+  preview?: boolean; 'data-workout-start-layout'?: boolean
+}) {
+  if (!onSettings && !onCancel && !onEnd) return null
+  return <div {...props} className={`${styles.actions} ${styles.workoutExit}`}>
+    {onSettings && <Button variant="quiet" loading={openingSettings} onClick={preview ? undefined : onSettings}>설정</Button>}
+    {onCancel && <Button variant="quiet" onClick={preview ? undefined : onCancel}>운동 취소</Button>}
+    {onEnd && <Button variant="quiet" className={styles.endWorkout} onClick={preview ? undefined : onEnd}>운동 종료</Button>}
+  </div>
 }
 
 export function EquipmentEditor({ equipment, manufacturers, readWeight, onApply, editingWeight = false }: {
@@ -196,7 +219,7 @@ export function EquipmentEditor({ equipment, manufacturers, readWeight, onApply,
 
   return <Card>
     <div className={styles.headingRow}><h2>현재 세션의 장비 설정</h2>
-      <Help label="장비 변경 범위">이후 세트에 적용됩니다. 완료 당시 장비와 원본 루틴은 보존합니다.</Help></div>
+      <Help label="장비 변경 범위">다음 세트부터 적용돼요. 이미 완료한 세트의 장비와 원래 루틴은 바뀌지 않아요.</Help></div>
     <EquipmentFields disabled={phase === 'saving'} loadSemantics={equipment.loadSemantics} value={draft} onChange={(value, field) => {
       lookup.current?.abort()
       lookup.current = null

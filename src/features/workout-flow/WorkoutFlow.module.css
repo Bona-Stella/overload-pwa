@@ -18,21 +18,21 @@
 @media (prefers-reduced-motion: reduce) {
   .swipeViewport[data-swipe-settling] > .swipeTrack { transition: none; }
 }
-.flow { --radius-card: 5px; --radius-control: 5px; --card-padding-override: var(--space-card); --workout-input-space: var(--editor-keyboard-space, 0px); margin-top: calc(-20px - env(safe-area-inset-top)); padding-top: calc(var(--workout-clock-height, 80px) + 12px); padding-bottom: calc(var(--workout-footer-height, 0px) + var(--workout-input-space) + 8px); }
+.flow { --radius-card: 5px; --radius-control: 5px; --card-padding-override: var(--space-card); --workout-input-space: var(--editor-keyboard-space, 0px); margin-top: calc(-1 * var(--page-top-inset)); padding-top: calc(var(--workout-clock-height, 80px) + 12px); padding-bottom: calc(var(--workout-footer-height, 0px) + var(--workout-input-space) + 8px); }
 :global([data-workout-arriving]) { overflow-x: clip; }
 .flow :is(input, textarea, select) { border-radius: var(--radius-control); }
 .flow:not([data-fixed-actions]) { padding-bottom: calc(var(--workout-input-space) + env(safe-area-inset-bottom) + 8px); }
 .flow:has([data-workout-memo]) { --workout-input-space: max(var(--memo-keyboard-space, 0px), var(--editor-keyboard-space, 0px)); }
 :global(html):has([data-workout-frame]:not([hidden]) [data-exercise-swipe]) { overflow-anchor: none; }
-:global(html):has([data-rest-input-blocked]) { overflow: hidden; overscroll-behavior: none; }
+:global(html):has([data-rest-input-blocked]:not([hidden] *)) { overflow: hidden; overscroll-behavior: none; }
 .flow:is([data-weight-focus], [data-cardio-focus]) { display: flex; flex-direction: column; min-block-size: max(100dvh, var(--workout-reveal-min-height, 0px)); }
 .flow h1, .summary h1 { font-size: clamp(22px, 6.5vw, 29px); line-height: 1.2; }
 .flow h2, .summary h2 { font-size: 16px; }
 .actions > :global(button[data-modal-neutral]) { font-weight: var(--type-button-weight); }
 .summary h4 { margin: 0; font-size: 14px; }
 .eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .11em; }
-.clockDock { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); z-index: 15; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--surface-card); }
-.clock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface-card); border-bottom: 1px solid var(--line); }
+.clockDock { display: flex; flex-direction: column; max-height: calc(100dvh - var(--workout-footer-height, 0px) - 24px); position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); z-index: 15; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--surface-card); }
+.clock { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface-card); border-bottom: 1px solid var(--line); }
 .clock > div { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; padding: 8px 4px; min-width: 0; min-height: 62px; }
 .clock > div + div { border-left: 1px solid var(--line); }
 .clock small { font-size: 10px; color: var(--text-muted); }
@@ -41,6 +41,21 @@
 .clock .saveLabel { display: inline-flex; align-items: center; justify-content: center; inline-size: 100%; gap: 3px; white-space: nowrap; }
 .saveLabel svg { flex: none; }
 .saveLabel[data-workout-save-status='saved'] svg { color: var(--status-done); }
+.statusMessage { margin: 0; padding: 6px 12px; text-align: center; color: var(--status-warning); background: var(--surface-warning); border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.4; }
+.savePanel { min-height: 0; max-height: 50dvh; overflow: auto; overscroll-behavior: contain; padding: 6px 16px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.saveStatus { display: grid; gap: 12px; min-width: 0; }
+.saveHeading { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: -6px; }
+.saveHeading > h2 { font-size: 16px; font-weight: 600; }
+.saveHeading > button { margin-inline-end: -13px; }
+.saveActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-block: -4px; }
+.saveActions > button[aria-haspopup] { margin-block: 0; }
+.approvalForm { display: grid; gap: 12px; min-width: 0; }
+.approvalForm > .actions > button { font-size: 14px; }
+.approvedWeight { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--text-muted); font-size: 13px; }
+.approvedWeight > strong { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.weightMode { display: grid; gap: 8px; }
+.weightMode > p { color: var(--text-muted); font-size: 12px; line-height: var(--type-caption-line); text-align: center; word-break: keep-all; }
+.saveLabel[data-workout-save-status='check'] svg,
 .saveLabel[data-workout-save-status='waiting'] svg { color: var(--status-warning); }
 .saveLabel[data-workout-save-status='failed'] svg { color: var(--status-danger-text); }
 .clock .saveDetails { position: absolute; inset: 0; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
@@ -116,7 +131,7 @@
 .topNav button { padding-inline: 0; width: 100%; }
 .topNav button:first-child { text-align: left; }
 .topNav button:last-child { text-align: right; }
-.topNav :global(button.quiet).endNavigation { color: var(--status-warning); }
+.topNav :global(button.quiet).endNavigation, .flow .workoutExit > .endWorkout { color: color-mix(in srgb, var(--status-warning) 78%, var(--surface-page)); }
 .topNav strong { min-width: 0; display: grid; font-size: 15px; }
 .topNav strong > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .topNav[data-exercise-navigation] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); }
@@ -129,6 +144,21 @@
 .focusTitle .listTrigger { flex-shrink: 0; font-size: 11px; }
 .flow .exerciseTitle { font-size: var(--workout-title-size, clamp(22px, 6.5vw, 29px)); min-width: 0; min-height: calc(clamp(22px, 6.5vw, 29px) * 1.2); margin-bottom: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .focusTitle .exerciseTitle { margin-block: 0; }
+.flow button.titleAction:global(.quiet) {
+  min-height: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+.flow button.titleAction:active { background: var(--accent-soft); }
 .equipment { display: grid; gap: 2px; align-content: center; min-width: 0; font-size: 11px; line-height: 1.4; text-align: right; color: var(--text-primary); }
 .equipment span { display: block; margin-top: 3px; }
 .exerciseNav { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; }
@@ -148,8 +178,14 @@
 .working:has(.plateSide) .equipment { grid-area: 2 / 3 / 4; overflow-wrap: anywhere; }
 .workingValues { min-width: 0; display: grid; gap: 4px; }
 .workingValues > p { overflow-wrap: anywhere; }
-.workingValues > strong { display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); line-height: var(--type-control-line); }
-.workingValues > strong span { min-width: 0; overflow-wrap: anywhere; }
+.workingValues > strong { container-type: inline-size; min-height: 1.2em; display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); line-height: var(--type-control-line); }
+/* Reserve the unit and gap. At 600 a Pretendard tabular digit is 0.641em. */
+.workingValues > strong span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(16px, calc((100cqi - 21px) / (var(--weight-digits) * .65)), 1em);
+  text-wrap: balance;
+}
 .workingValues > strong small { flex: none; font-size: 13px; color: var(--text-muted); }
 .plateLabel, .plateSide > strong { text-align: center; }
 .plateSide > strong { justify-content: center; font-size: clamp(24px, 6.5vw, 30px); }
@@ -203,10 +239,18 @@
 @media (prefers-reduced-motion: reduce) {
   .memoToggle svg, .setProgress > span, .segments > span, .setRow > b { transition: none; }
 }
-.flow :global(button.outline).endWorkout { color: var(--status-warning); border-color: var(--status-warning); border-width: 2px; padding-block: 8px; }
+/* Rarely needed during a workout, so both stay small and quiet. Only the finish keeps a softened yellow. */
+/* Centre what the eye takes as the middle: the divider between two links, the second of three. */
+.flow .workoutExit { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0; }
+.flow .workoutExit:has(> :nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
+.flow .workoutExit > :first-child { justify-self: end; }
+.flow .workoutExit > :last-child { justify-self: start; }
+.flow .workoutExit > :only-child { grid-column: 1 / -1; justify-self: center; }
+.flow .workoutExit > button { position: relative; flex: none; min-height: 44px; padding: 0 18px; color: var(--text-muted); font-size: 13px; font-weight: 500; }
+.flow .workoutExit > button + button::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 16px; width: 1px; background: var(--border-subtle); }
 .setActions { grid-column: 1 / -1; display: flex; gap: 8px; padding-block: 3px; }
 .setActions > button { flex: 1; min-width: 0; min-height: 44px; padding: 7px 6px; font-size: 12px; }
-.footer { --workout-action-height: 50px; position: fixed; z-index: 8; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); display: grid; gap: 6px; padding: 9px var(--space-page) calc(9px + env(safe-area-inset-bottom)); background: var(--surface-page); border-top: 1px solid var(--line); }
+.footer { --workout-action-height: 50px; position: fixed; z-index: 8; bottom: 0; left: 50%; transform: translateX(-50%); width: min(calc(100% - 2 * var(--side-clearance, 0px)), 520px); display: grid; gap: 6px; padding: 9px var(--space-page) calc(9px + env(safe-area-inset-bottom)); background: var(--surface-page); border-top: 1px solid var(--line); }
 .footer > button[data-action-shape], .footer > .actions > button {
   display: flex; align-items: center; justify-content: center; text-align: center;
   height: var(--workout-action-height); min-height: var(--workout-action-height); padding: 0 12px;
@@ -215,10 +259,10 @@
 .flow[data-workout-frame] .footer :global(button.primary),
 .flow[data-workout-frame] .footer button[data-click-action$=':finish'] { font-weight: var(--type-primary-action-weight); }
 .flow .footer > button.editClose { color: var(--on-accent); }
-.flow .footer > button.startExercise { background: var(--surface-page); color: var(--accent); border: 3px solid var(--accent); }
-.flow .footer > button.startExercise:hover { filter: none; }
+.flow .footer button.startExercise { background: var(--surface-page); color: var(--accent); border: 3px solid var(--accent); }
+.flow .footer button.startExercise:hover { filter: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .footer > .startExercise { animation: start-exercise-border 2.5s ease-in-out infinite; }
+  .footer .startExercise { animation: start-exercise-border 2.5s ease-in-out infinite; }
 }
 @keyframes start-exercise-border {
   50% { border-color: color-mix(in srgb, var(--accent) 50%, var(--surface-page)); }
@@ -228,6 +272,8 @@
 .flow:has([data-workout-memo]:focus) :is(.footer, .restDimmer:not([data-minimized])) { display: none; }
 .actions { display: flex; gap: 8px; width: 100%; margin: 0; }
 .actions > button { flex: 1 1 0; min-width: 0; min-height: 46px; padding-inline: 7px; }
+.actions > .mainAction { flex-grow: 3; }
+.startCountdown { margin-inline-start: 12px; font-variant-numeric: tabular-nums; }
 .prepare { display: flex; justify-content: space-between; align-items: center; min-height: var(--workout-action-height); padding: 0 12px; color: var(--status-warning); border: 1px solid var(--status-warning); background: var(--surface-warning); border-radius: var(--radius-control); }
 :is(.restProtected, .checkCell[data-completion-protected] > button):disabled { opacity: 1; cursor: pointer; }
 /* Match the enabled button's hover feedback while native activation is blocked. */
@@ -264,7 +310,13 @@
 .recordHead { display: grid; grid-template-columns: minmax(64px, 1fr) max-content; gap: 8px; align-items: baseline; overflow-x: auto; overscroll-behavior-x: contain; }
 .recordHead > h4, .recordHead > b { min-width: 0; font-size: 14px; font-weight: 700; color: var(--text-primary); }
 .recordHead > b { white-space: nowrap; text-align: right; }
+.recordHead:not(.cardioRecordHead) > h4, .replacement > p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.replacement { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; font-size: var(--font-metadata); }
+.replacement .recordGoal { min-width: 0; margin: 0; }
+.replacement + .recordGoalRow { margin-top: 4px; }
 .recordGoal { margin: 2px 0 4px; color: var(--text-muted); font-size: 12px; }
+/* A long one-line exercise name is cut instead of widening the card. */
+.performance > section { min-width: 0; }
 .performance > section > .recordItem:first-of-type { padding-top: 4px; }
 .recordSet { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .recordSet { padding: 4px 0; font-size: 12px; }
@@ -348,7 +400,7 @@
   margin-inline-start: auto;
   text-align: right;
   font-size: var(--font-metadata);
-  color: var(--achievement-color);
+  color: var(--achievement-color, var(--text-muted));
 }
 .achievementReasons > span { display: block; }
 .cardioRecordGoals { margin-block: 6px; }

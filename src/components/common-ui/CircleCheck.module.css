@@ -19,7 +19,7 @@
 }
 
 .mark[data-checked] { color: var(--status-done); border-color: var(--status-done); }
-.mark > span { opacity: 0; }
+.mark > span { display: grid; place-items: center; opacity: 0; }
 .mark[data-checked] > span { opacity: 1; }
 .mark[data-animated] { transition: color 180ms ease, border-color 180ms ease; }
 .mark[data-animated] > span { transition: opacity 180ms ease; }

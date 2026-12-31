@@ -1,7 +1,9 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import { averageBpmEnabled } from "./average-bpm.ts"
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { durationLabel, durationMinutesLabel } from '../../components/duration.ts'
 import { Button, Card } from '../../components/ui.tsx'
 import { AccountIcon } from '../auth/AccountDetailUi.tsx'
@@ -40,12 +42,12 @@ function Progress({ title, done, total }: { title: string; done: number; total: 
 
 function Device({ other = false, info, children }: { other?: boolean; info?: DeviceInfo; children?: ReactNode }) {
   const kind = info?.deviceType ? deviceKinds[info.deviceType] : null
+  const details = info && [kind?.label, info.browser, info.executionEnvironment && executionEnvironmentLabel(info.executionEnvironment)].filter(Boolean).join(' · ')
   return <div className={styles.device} data-current={!other || undefined}>
     <div className={styles.deviceHeading}>
       <span className={styles.deviceIcon}><AccountIcon name={kind?.icon ?? 'devices'} /></span>
-      <div className={styles.deviceName}><strong>{info?.os ?? 'OS 미확인'}</strong>
-        <small>{kind?.label ?? '기기 유형 미확인'} · {info?.browser ?? '브라우저 미확인'}</small>
-        <small>{executionEnvironmentLabel(info?.executionEnvironment)}{other && info?.executionEnvironment && ' · 마지막 확인'}</small></div>
+      <div className={styles.deviceName}><strong>{info?.os ?? (other ? '이전 기기' : '현재 기기')}</strong>
+        <small>{details || '기기 정보 미확인'}</small></div>
       <div className={styles.deviceRole}>
         <span>{other ? '다른 기기' : '이 기기'}</span>
         <small data-active={other || undefined}>{other ? '편집 권한 보유' : '읽기 전용'}</small>
@@ -152,7 +154,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
           </div>
           {lastWeight && weightPlan && <div className={styles.right}><strong>{sets.get(lastWeight.sessionExerciseId)} / {weightPlan.setCount}</strong><p>세트 완료</p></div>}
           {lastCardio && <div className={styles.right}>완료</div>}
-        </div> : <p className={styles.empty}>아직 저장된 수행이 없습니다.</p>}
+        </div> : <p className={styles.empty}>아직 저장한 세트가 없어요.</p>}
       </div>
     </Card>
     <h2 className={styles.permissionTitle}>운동 편집 권한</h2>
@@ -162,18 +164,18 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
           <dd>{Number.isFinite(elapsed) && elapsed >= 0 ? durationMinutesLabel(elapsed) : '확인 불가'}</dd></div>
         <div><dt>마지막 서버 저장</dt><dd><time dateTime={session.lastWorkoutSyncedAt}>{savedAt}</time></dd></div></dl>
       </Device>
-      <div className={styles.arrow} aria-hidden="true">↓</div>
+      <div className={styles.arrow} aria-hidden="true"><Glyph name="down" /></div>
       <Device info={currentDevice()} />
-      <p className={styles.help}>기기를 변경하면 이전 기기의 미동기화 기록은 삭제됩니다.</p>
-      {saved ? <Button variant="primary" shape="control" loading={pending} disabled={busy && !pending}
+      <p className={styles.help}>이전 기기에 남은 미저장 기록은 옮겨지지 않아요.</p>
+      {saved ? <Button variant="primary" loading={pending} disabled={busy && !pending}
         onClick={() => void requestTakeover()}>이 기기로 운동 가져오기</Button>
-        : <Button loading={busy} onClick={onRefresh}>세션 상세 다시 확인</Button>}
+        : <NoticeButton icon centered loading={busy} onClick={onRefresh}>운동 정보 다시 확인</NoticeButton>}
     </Card>
     {onRoutine && <Card className={styles.routine}>
       <Button variant="quiet" shape="control" className={styles.routineRow} onClick={onRoutine}><span>루틴 상세 보기</span><AccountIcon name="forward" /></Button>
     </Card>}
     <ActionDialog kind="confirm" tone="error" open={!!issue} title="기기 변경 실패" description={<p>{issue}</p>}
-      cancelLabel="취소" confirmLabel="다시 시도" pending={pending || busy}
+      cancelLabel="취소" confirmLabel="다시 시도" pending={pending || busy} pendingLabel="확인 중…"
       onDismiss={() => setIssue(undefined)} onConfirm={() => void requestTakeover()} />
   </section>
 }

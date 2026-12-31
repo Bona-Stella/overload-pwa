@@ -39,6 +39,14 @@ test('growth validates decimal values, placement provenance and optional workout
   for (const patch of [{approvedWeightKg:82.5},{approvedWeightKg:'8e2'},{source:'DELOAD'},{sessionId:SECOND},{placementId:'unknown'},{approvedWeightKg:'-1'},{routineName:''}])
     assert.equal(growthPoint({...point(),...patch}), false)
 })
+test('a first workout starts the chart with the performed weight and is not counted as an approval', () => {
+  const start = { ...point(SECOND), source: 'FIRST_WORKOUT', previousWeightKg: null, approvedWeightKg: null, performedWeightKg: '77.5',
+    occurredAt: '2026-10-01T00:00:00Z', sessionId: OTHER }
+  assert.equal(growthPoint(start), true)
+  for (const patch of [{ performedWeightKg: null }, { approvedWeightKg: '80' }, { sessionId: null }]) assert.equal(growthPoint({ ...start, ...patch }), false)
+  assert.equal(growthPoint({ ...point(), performedWeightKg: '80' }), false)
+  assert.deepEqual(growthChartData([point(), start], 'UTC').map(p => [p.value, p.start]), [['77.5', true], ['82.5', false]])
+})
 test('growth chart keeps independent placement series and every overlapping approval', () => {
   const a = point(), b = {...point(SECOND),placementId:SECOND}
   const c = {...point(OTHER),previousWeightKg:'82.5',approvedWeightKg:'85',occurredAt:'2026-11-02T00:00:00Z'}
@@ -53,10 +61,10 @@ test('large decimal and zero approved weights render without floating point loss
   const html=renderToStaticMarkup(React.createElement(GrowthGraph,{points:[{...point(),approvedWeightKg:'99999999999999.999999'},{...point(SECOND),occurredAt:'2026-11-02T00:00:00Z',approvedWeightKg:'0'}],zone:'UTC'}))
   assert.match(html,/99999999999999\.999999/);assert.match(html,/0kg/);assert.doesNotMatch(html,/NaN|Infinity/)
 })
-test('growth screen exposes all four periods and historical search without claiming workout load is approval',()=>{
+test('growth screen opens the exercise list first and leaves the analysis until one is chosen',()=>{
   const html=renderToStaticMarkup(React.createElement(GrowthPanel,{api:new GrowthApi({workoutRequest:async()=>{throw Error('SSR must not fetch')}}),scope,refreshKey:'test',onInvalid(){},onOpen(){}}))
-  for(const value of ['1개월','3개월','6개월','전체','과거 운동 검색'])assert.ok(html.includes(value))
-  assert.match(html,/분석할 운동을 선택해 주세요/);assert.match(html,/공식 승인 중량만 성장 그래프에 반영/)
+  assert.match(html,/과거 운동 검색/);assert.match(html,/aria-label="검색 닫기" aria-expanded="true"/)
+  assert.doesNotMatch(html,/성장 추적 기간|성장 분석|분석할 운동을 선택해 주세요/)
 })
 test('growth rejects repeated cursors and duplicate event IDs within a page', async () => {
   const data = { ...envelope(), standardExerciseId: OTHER, points: [point()], nextCursor: null }

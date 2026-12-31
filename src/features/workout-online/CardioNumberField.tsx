@@ -3,7 +3,7 @@ import numeric from '../../components/NumberWheel.module.css'
 import { CardioValueRow } from '../workout-flow/CardioValueRow.tsx'
 import { numericStateDescription } from '../../components/wheel-options.ts'
 import type { NumericValueState } from '../../components/wheel-options.ts'
-import { adjustCardioWheel, cardioWheelValue } from './cardio-draft.ts'
+import { adjustCardioWheel, cardioEntryValue } from './cardio-draft.ts'
 import { cardioMotionValue } from './cardio-measurement.ts'
 import styles from './CardioFields.module.css'
 
@@ -16,16 +16,17 @@ export function CardioNumberField({ field, label, value, onChange, actual = fals
   const display = value ? cardioMotionValue(value) : '—'
   const seed = value ? display : '0.0'
   const validate = (input: string) => {
-    if (actual && wide && value === '0' && input.trim() === '0') return value
-    return cardioWheelValue(input, actual && field === 'speed' ? 'actualSpeed' : field)
+    // Confirming an unchanged estimate or stored value keeps its precision.
+    if (value && input.trim() === value) return value
+    return cardioEntryValue(input, actual && field === 'speed' ? 'actualSpeed' : field)
   }
-  return <div className={wide ? styles.goalRow : numeric.field}>
+  return <div className={wide ? styles.goalRow : numeric.tile}>
     {!wide && <span>{label} · 선택</span>}
-    <NumberWheel label={`${label} (${unit})`} unit={unit} hideSteps inputMode="decimal" start="0.0"
-      value={value} wheelSeed={seed} displayValue={display} valueState={valueState} showEmptyUnit={!actual} preview={!onChange} disabled={!onChange}
+    <NumberWheel tile={!wide} label={`${label} (${unit})`} unit={unit} hideSteps inputMode="decimal" start="0.0"
+      value={value} wheelSeed={seed} displayValue={display} valueState={valueState} showEmptyUnit preview={!onChange} disabled={!onChange}
       validate={validate} validateSelection={input => input === '0.0' && (wide || (field === 'speed' && !actual)) ? '' : validate(input)}
       renderTrigger={wide ? (open, disabled) => <CardioValueRow label={label + ' · 선택'}
-        value={<span className={styles.measurementValue}><span data-numeric-value={valueState}>{display}</span>{(value || !actual) && ' ' + unit}</span>}
+        value={<span className={styles.measurementValue}><span data-numeric-value={valueState}>{display}</span> <small>{unit}</small></span>}
         valueDescription={value ? `${display} ${unit} ${numericStateDescription[valueState]}`
           : valueState === 'modified' ? `${numericStateDescription.empty} ${numericStateDescription.modified}` : numericStateDescription.empty}
         editLabel={label + ' 수정'} onEdit={open} disabled={disabled || !onChange} /> : undefined}

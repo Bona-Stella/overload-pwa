@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'vite'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 
 test('record detail cache in isolated Chromium', async t => {
   const executable = chromeExecutable()
@@ -35,7 +35,7 @@ test('record detail cache in isolated Chromium', async t => {
   })
   const profile = await mkdtemp(join(tmpdir(), 'overload-record-cache-'))
   await new Promise((done, fail) => http.once('error', fail).listen(0, '127.0.0.1', done))
-  const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking',
+  const browser = spawn(executable, [...headless, '--disable-gpu', '--disable-background-networking',
     '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + profile, 'http://127.0.0.1:' + http.address().port],
   { windowsHide: true, stdio: 'ignore' })
   const closed = new Promise(done => browser.once('close', done))

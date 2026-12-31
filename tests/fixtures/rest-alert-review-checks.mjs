@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { pageSettled } from './page-settled.mjs'
 
 export async function verifyRestAlerts({ send, evaluate, wait, click, set, body, verifyWidth, screenshot }) {
   const motion = value => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] })
@@ -110,7 +111,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.ok(Math.abs(frames.samples[0][2] - frames.samples.at(-1)[2]) > 5, 'shared switch handle moves')
   await press('화면 깜빡임')
   await wait(() => evaluate(`document.querySelector('[aria-label="화면 깜빡임 설정"] [data-open="true"]').getBoundingClientRect().height > 100`), 'flash reopens')
-  await evaluate(`new Promise(resolve => setTimeout(resolve, 280))`)
+  await evaluate(pageSettled)
   // Reversing a running transition never leaves a focusable closed control.
   await evaluate(`(async () => { const b = document.querySelector('[aria-label="화면 깜빡임"][role="switch"]'); b.click(); await new Promise(requestAnimationFrame); b.click(); })()`)
   await wait(() => evaluate(`document.querySelector('[aria-label="화면 깜빡임"][role="switch"]').ariaChecked === 'true'`), 'rapid reverse ends open')
@@ -273,7 +274,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.equal(await evaluate(`document.querySelector('${slider}').disabled`), true)
   assert.deepEqual(await volume(), beforeFlashChange)
   await flashed([[false, false], [true, false]])
-  await wait(() => evaluate(`document.querySelector('${mock}').getBoundingClientRect().bottom <= document.querySelector('nav[aria-label="기본 탐색"]').getBoundingClientRect().top`), 'inline preview clears fixed navigation')
+  await wait(() => evaluate(`document.querySelector('${mock}').getBoundingClientRect().bottom <= innerHeight && !document.querySelector('nav[aria-label="기본 탐색"]')`), 'the inline preview stays in view without a bottom menu')
   await advance(9100); await flashed([[false, true], [true, false]])
   await wait(() => evaluate(`document.querySelector('${mock} [data-flash]')?.getAnimations().length > 0`), 'active flash animation')
   assert.ok(await evaluate(`(() => {
@@ -337,7 +338,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.equal(await heads('화면 어둡게'), 'true')
   assert.equal(await heads('중간 알림음'), 'true')
   await left('35%')
-  await click('홈', 'ariaLabel', 'nav button')
+  await press('설정으로'); await click('홈', 'ariaLabel', 'nav button')
   await click('운동 시작'); await click('준비운동 완료')
   const beforeWorkoutRest = await tones()
   await click('1세트 완료')

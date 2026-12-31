@@ -2,7 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { ClosedWorkout } from '../../src/features/workout-online/ClosedWorkout.tsx'
-import { scope, session, OTHER, SESSION_EXERCISE } from './workout-online-data.mjs'
+import { session, OTHER, SESSION_EXERCISE } from './workout-online-data.mjs'
 import '../../src/index.css'
 
 const noop = () => {}
@@ -216,13 +216,13 @@ async function denied(source, reason) {
   f.render()
   await until(() => f.calls.detail.length && f.calls.weightReview.length)
   f.calls[source][0].reject(reason)
-  await until(() => !article() && button('새로고침'))
+  await until(() => !article() && button('다시 시도'))
   for (const [name,calls] of Object.entries(f.calls)) {
     calls[0].resolve(name==='detail' ? f.server : name==='changes' ? historyFor(f.server) : reviewFor(f.server))
   }
   await frame()
   check('T07 ' + source + ' ' + (reason.code ?? reason.status) + ' evicts cache and bars late responses',
-    [article(), menu(), f.cache.size, visible(button('새로고침'))], [null,null,0,true])
+    [article(), menu(), f.cache.size, visible(button('다시 시도'))], [null,null,0,true])
   close()
 }
 
@@ -231,7 +231,7 @@ async function deletedRead() {
   f.render()
   await until(() => f.calls.detail.length)
   f.detail({ ...f.server, version:'3', deletedAt:f.server.closedAt })
-  await until(() => document.body.innerText.includes('삭제된 운동입니다.'))
+  await until(() => document.body.innerText.includes('삭제된 운동이에요.'))
   check('T07 confirmed soft deletion hides the old body and evicts cache', [article(),menu(),f.cache.size], [null,null,0])
   close()
 }

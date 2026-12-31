@@ -10,6 +10,7 @@ import ts from 'typescript'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {session,SESSION_EXERCISE as E,OTHER,missingTiming} from './fixtures/workout-online-data.mjs'
+import {replacedDefinitions,replacedIds,replacedRecord} from './fixtures/review/replaced-record.ts'
 import {recordSummary,recordKg} from '../src/features/workout-online/record-summary.ts'
 import {achievementReasons,achievementDisplay} from '../src/features/statistics/display-achievement.ts'
 import {summaryData} from '../src/features/workout-online/summary-data.ts'
@@ -91,7 +92,7 @@ test('server reasons keep missing distance and unverifiable evidence visible tog
   {sessionExerciseId:OTHER,initialSlotId:OTHER,kind:'CARDIO',status:'BELOW',reasonCodes:['DISTANCE_NOT_RECORDED','EVIDENCE_UNAVAILABLE']}
  ]
  assert.equal(achievementDisplay(s.achievement.displayStatus).kind,'missed')
- assert.deepEqual(achievementReasons(s),{[E]:['계획 세트 미수행'],[OTHER]:['거리 미기록','달성 근거 확인 불가']})
+ assert.deepEqual(achievementReasons(s),{[E]:['계획 세트 미수행'],[OTHER]:['거리 미기록','달성 여부 확인 불가']})
 })
 test('recent cards render the confirmed server verdict independently of inputs and detail availability',()=>{
  const s=mixedRecord();s.achievement.weight={planned:0,completed:0,unknown:0}
@@ -124,6 +125,41 @@ test('detail uses three columns, actual six values and frozen approvals without 
  assert.match(reduced,/>24kg</);assert.match(reduced,/data-approval-direction="decrease"><strong>20kg/);assert.match(reduced,/감량 완료/)
  const pending=render(WeightReview,{weights:[{id:E,name:'운동',results:[],review:{...review,approval:undefined}}],readOnly:true})
  assert.match(pending,/30kg/);assert.match(pending,/미승인/);assert.doesNotMatch(pending,/증량 완료|감량 완료/)
+})
+test('a record lists replaced exercises once, in the order they were performed',()=>{
+ const s=replacedRecord(mixedRecord()),ids=replacedIds,definitions=replacedDefinitions,before=structuredClone(s),data=summaryData(s,definitions)
+ assert.deepEqual(data.weights.map(w=>w.name),['사이드 레터럴 레이즈','트라이셉스 오버헤드 익스텐션','딥스','머신 숄더 프레스'])
+ assert.deepEqual(data.weights.map(w=>w.replacement),[{from:'머신 레터럴 레이즈',credited:true},undefined,{from:'펙 덱 플라이',credited:false},undefined])
+ const html=render(WorkoutSummary,{...data,manufacturers:[],onBack(){}}),rows=html.split('class="recordItem"').slice(1)
+ const [side,triceps,dips,press]=rows
+ assert.match(side,/3\/4세트 · 총 360kg.*data-kind="replacement">대체 운동<\/span>.*머신 레터럴 레이즈에서 변경.*>12–20회 × 4세트<.*계획 세트 미수행/)
+ assert.match(triceps,/기준 [\d.]+kg · 12–20회 × 2세트/);assert.doesNotMatch(triceps,/대체|변경|미수행/)
+ assert.match(dips,/펙 덱 플라이에서 변경.*대체 인정 안 됨/);assert.doesNotMatch(dips,/대체 운동|미수행/)
+ assert.match(press,/<b>0\/2세트<\/b>.*오늘 제외/);assert.doesNotMatch(press.split('</section>')[0],/완료한 세트 없음|미수행|총 0kg/)
+ assert.match(side,/<small>덤벨<\/small>/);assert.doesNotMatch(html,/제조사 미지정|기준 미지정|세트 목표 미달/)
+ assert.deepEqual(s,before)
+
+ // Before the first set the server still names the planned exercise.
+ s.snapshot.state.performedSets=s.snapshot.state.performedSets.filter(set=>set.sessionExerciseId!==ids.side)
+ s.achievementDetails[0]={...s.achievementDetails[0],sessionExerciseId:ids.raise,reasonCodes:['SETS_NOT_PERFORMED']}
+ const none=summaryData(s,definitions),last=none.weights.find(w=>w.id===ids.side)
+ assert.deepEqual([last.replacement.credited,none.achievementReasons[ids.side]],[false,['계획 세트 미수행']])
+ assert.deepEqual(none.weights.map(w=>w.name).slice(0,2),['트라이셉스 오버헤드 익스텐션','딥스'])
+
+ // A deload is not judged, so the change stays visible without a tag or a warning mark.
+ const deload=render(WorkoutSummary,{...data,deload:true,manufacturers:[],onBack(){}})
+ assert.match(deload,/머신 레터럴 레이즈에서 변경/);assert.match(deload,/오늘 제외/);assert.doesNotMatch(deload,/대체 운동|대체 인정|계획 세트 미수행/)
+})
+test('cardio follows the order of completion and an excluded cardio is named once',()=>{
+ const s=mixedRecord(),state=s.snapshot.state,[planned]=s.initialPlan.cardioActivities,[record]=state.cardioResults
+ const activity=(sessionActivityId,name)=>({...planned,sessionActivityId,plan:{...planned.plan,name}})
+ s.initialPlan.cardioActivities=[activity('a','걷기'),activity('b','러닝'),activity('c','사이클')]
+ state.appliedPlan.cardioActivities=s.initialPlan.cardioActivities.slice(0,2).map(({sessionActivityId,plan})=>({sessionActivityId,plan}))
+ state.cardioResults=[{...record,id:'ra',sessionActivityId:'a',occurredAt:'2026-10-31T13:10:00Z'},{...record,id:'rb',sessionActivityId:'b',occurredAt:'2026-10-31T12:55:00Z'}]
+ s.achievementDetails=[{sessionExerciseId:'c',initialSlotId:'c',kind:'CARDIO',status:'BELOW',reasonCodes:['CARDIO_NOT_PERFORMED']}]
+ const data=summaryData(s),html=render(WorkoutSummary,{...data,manufacturers:[],onBack(){}})
+ assert.deepEqual(data.cardio.map(c=>c.plan.name),['러닝','걷기','사이클'])
+ assert.match(html,/사이클.*오늘 제외/);assert.doesNotMatch(html,/계획 종목 미수행|수행 기록 없음/)
 })
 test('immediate summary uses the original set count and shows only saved cardio measurements',()=>{
  const s=mixedRecord(),state=s.snapshot.state
@@ -215,7 +251,7 @@ test('detail keeps one common title, distinguishes unknown timing from zero, and
  assert.match(html,/중량 변경 승인 이력/);assert.doesNotMatch(html,/기록 보존 안내/);assert.match(html,/기록으로 돌아가기/)
 })
 
-test('detail labels cardio values and shows only the confirmed time with its correction color',()=>{
+test('detail labels cardio values and leaves a time adjusted during the workout unmarked',()=>{
  for(const corrected of [false,true]){
   const s=mixedRecord(),result=s.snapshot.state.cardioResults[0].result
   result.corrected=corrected;result.measurement={actualSpeedKmh:'7.5',distanceSource:'MANUAL'};result.averageBpm=125
@@ -225,8 +261,8 @@ test('detail labels cardio values and shows only the confirmed time with its cor
   assert.doesNotMatch(html,/직접 입력 거리/)
   assert.match(html,/<dt>평균 속도<\/dt><dd><span>7\.5<\/span><small> km\/h<\/small>/)
   assert.doesNotMatch(html,/평균 심박수|125 BPM/)
-  assert.match(html, corrected ? /<dt>실제 활동 시간<\/dt><dd><span data-numeric-value="modified">20:00/ : /<dt>실제 활동 시간<\/dt><dd><span>20:00/)
-  assert.doesNotMatch(html,/\(수정\)|자동 기록|자동 측정 원본/)
+  assert.match(html,/<dt>실제 활동 시간<\/dt><dd><span>20:00/)
+  assert.doesNotMatch(html,/\(수정\)|자동 기록|자동으로 잰 시간/)
   assert.deepEqual(s,before)
  }
 })
@@ -261,14 +297,14 @@ test('record metrics retain exact distance and display only actual values with g
  assert.doesNotMatch(html,/십자|전체 운동 시간 일부 확인/)
 })
 
-test('record history groups only server transaction versions, retaining distinct simultaneous entries', () => {
+test('record history groups edits made after the end by version and leaves out changes made during the workout', () => {
   const record = createAudit('original', 'SET', 'CORRECTED', {weightKg:'20',reps:8}, {weightKg:'25',reps:10}, '2')
   const deleted = { ...createAudit('deleted', 'SET', 'DELETED', {weightKg:'25',reps:8}, null,'2'), recordId:'another-set' }
   const restored = { ...createAudit('restored', 'CARDIO', 'RECOVERED', null, {result:{activeMs:600000}}, '3'), recordedAt:'2026-11-18T03:03:00.000001Z' }
   const earlier = createAudit('earlier', 'SET', 'CORRECTED', {weightKg:'15',reps:8}, {weightKg:'20',reps:8})
   const simultaneous = createAudit('other', 'SET', 'DELETED', {weightKg:'15',reps:8}, null)
   const groups = recordChangeGroups([record, deleted, restored, earlier, simultaneous])
-  assert.equal(groups.length, 4)
+  assert.deepEqual(groups.map(group => group.id), ['version-3', 'version-2'])
   assert.equal(groups[0].entries[0].id, 'restored')
   assert.equal(groups.find(group => group.id === 'version-2').entries.length, 2)
   assert.deepEqual(changedFields(record).map(change => change.field), ['weight','reps'])
@@ -296,7 +332,11 @@ test('durable audit highlights current changed fields and defers derived distanc
   const manual = {...restored, result:{...restored.result,activeMs:1201000,corrected:true}}
   server.snapshot.state.cardioResults[0] = restored
   const restoreEvent = {...createAudit('restore','CARDIO','CORRECTED',manual,restored,'5'),recordId:cardio.id}
-  assert.equal(correctedRecordFields(server,[restoreEvent]).has(cardio.id),false)
+  assert.deepEqual([...correctedRecordFields(server,[restoreEvent]).get(cardio.id)],['time'])
+  assert.equal(correctedRecordFields(server,[{...restoreEvent,changeContext:null}]).has(cardio.id),false)
+  const back = {...createAudit('back','CARDIO','CORRECTED',restored,manual,'6'),recordId:cardio.id}
+  server.snapshot.state.cardioResults[0] = manual
+  assert.equal(correctedRecordFields(server,[restoreEvent,back]).has(cardio.id),false)
 })
 
 test('correction keeps explicit distance clearing independent of the automatic setting', () => {

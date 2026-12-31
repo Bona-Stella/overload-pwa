@@ -40,10 +40,10 @@ export function ExerciseDemoVideo({ exerciseId, load }: { exerciseId: string; lo
         previous === current ? { ...current, video: undefined, failure: 'unavailable' } : previous)} /> :
       <div className={styles.videoFrame}>
         <span aria-hidden="true">▧</span>
-        {current?.failure === 'limit' ? <div role="status"><strong>영상 조회 한도에 도달했습니다</strong>
+        {current?.failure === 'limit' ? <div role="status"><strong>영상 조회 한도에 도달했어요</strong>
           <p>다음 이용 가능 시간에 다시 시도해 주세요.</p></div> :
-          <p role="status">{current?.failure ? '동작 시연 영상을 불러오지 못했습니다.' :
-            current ? '동작 시연 영상을 제공하지 않습니다.' : '동작 시연 영상을 불러오는 중입니다.'}</p>}
+          <p role="status">{current?.failure ? '동작 시연 영상을 불러오지 못했어요.' :
+            current ? '동작 시연 영상을 제공하지 않아요.' : '동작 시연 영상을 불러오고 있어요.'}</p>}
       </div>}
     {video && <div className={styles.videoCaption}>
       <p className={styles.description}>{video.fallback ? '테스트용 대체 영상' : '연동 테스트'} · {video.demoExerciseName}</p>

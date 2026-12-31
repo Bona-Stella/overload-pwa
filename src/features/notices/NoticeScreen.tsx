@@ -1,11 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { EmptyState, ReadError } from '../../components/common-ui/ContentFeedback.tsx'
+import { Icon } from '../../components/icons/Icon.tsx'
+import { settingsIcons } from '../../components/icons/settings.tsx'
+import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
-import { Button, Card, StatusNotice } from '../../components/ui.tsx'
-import { LegalBody } from '../auth/LegalScreen.tsx'
+import { NoticeButton, NoticeLink } from '../../components/common-ui/NoticeButton.tsx'
+import { Card, StatusNotice } from '../../components/ui.tsx'
+import { NoticeBody } from '../auth/LegalScreen.tsx'
 import { legalPaths } from '../auth/legal-document.ts'
 import type { LegalDocument } from '../auth/legal-document.ts'
 import { SettingsRow } from '../settings/SettingsMain.tsx'
+import { dateInZone } from '../home/model.ts'
 import { isUnreadImportantNotice, noticeTypes } from './contract.ts'
 import type { Notice, NoticeDetail } from './contract.ts'
 import settings from '../settings/SettingsMain.module.css'
@@ -35,10 +41,10 @@ export function NoticeListScreen({ items, loading, issue, onBack, onOpen, onRetr
   }, [returnId])
   return <section className={settings.page} aria-busy={loading}>
     <RecordSubpageHeader title="공지사항" onBack={onBack} backLabel={backLabel} headingRef={heading} />
-    {issue && <StatusNotice error>{issue}</StatusNotice>}
-    {!items ? (loading ? <StatusNotice>공지사항을 불러오고 있어요.</StatusNotice>
-      : <Button variant="secondary" shape="control" onClick={onRetry}>다시 확인</Button>)
-      : !items.length ? <StatusNotice>등록된 공지사항이 없어요.</StatusNotice>
+    {items && issue && <StatusNotice error>{issue}</StatusNotice>}
+    {!items ? (loading && !issue ? <StatusNotice>공지사항을 불러오고 있어요.</StatusNotice>
+      : <ReadError layout="page" title="공지사항을 불러오지 못했어요" action={<RefreshButton appearance="retry" loading={loading} failure={issue} onRefresh={onRetry} />} />)
+      : !items.length ? <EmptyState icon={<Icon icon={settingsIcons.megaphone} />} title="등록된 공지사항이 없어요" />
         : <Card className={settings.rows}>
           {items.map(notice => <SettingsRow key={notice.id} title={notice.title} description={<Metadata notice={notice} />}
             titleTag={notice.importance === 'IMPORTANT' ? <StatusTag kind="error" label="중요" /> : <StatusTag kind="neutral" label="일반" />}
@@ -69,26 +75,24 @@ export function NoticeDetailScreen({ detail, issue, loading, onBack, onRetry, on
   }, [markRead, notice])
   return <article className={legal.document} aria-busy={loading}>
     <RecordSubpageHeader title={notice?.title ?? '공지사항'} onBack={onBack} backLabel="공지사항 목록으로" headingRef={heading} />
-    {notice && detail ? <Card className={legal.document}>
-      <p className={legal.meta}><Metadata notice={notice} /></p>
-      <LegalBody source={detail.body} notice />
-      {(notice.termsVersion || notice.privacyVersion) && <p>
+    {notice && detail ? <div className={legal.notice}>
+      <div className={legal.noticeMeta}><StatusTag kind="activity" label={noticeTypes[notice.type]} />
+        <time dateTime={notice.publishedAt}>{dateInZone(new Date(notice.publishedAt), 'Asia/Seoul').replaceAll('-', '.')}</time></div>
+      <NoticeBody source={detail.body} />
+      {(notice.termsVersion || notice.privacyVersion) && <div className={legal.noticeLinks}>
         {notice.termsVersion && <LegalLink document="terms" onOpen={onLegal}>이용약관</LegalLink>}
-        {notice.termsVersion && notice.privacyVersion && ' · '}
         {notice.privacyVersion && <LegalLink document="privacy" onOpen={onLegal}>개인정보 처리방침</LegalLink>}
-      </p>}
-      {readError === notice && <><StatusNotice error>읽음 상태를 확인하지 못했어요.</StatusNotice>
-        <Button shape="control" variant="secondary" onClick={onRetry}>공지 다시 확인</Button></>}
-    </Card> : loading ? <StatusNotice>공지 내용을 불러오고 있어요.</StatusNotice>
-      : <><StatusNotice error>{issue}</StatusNotice>
-        <Button shape="control" variant="secondary" onClick={onRetry}>다시 확인</Button></>}
+      </div>}
+      {readError === notice && <ReadError title="읽음 상태를 확인하지 못했어요" action={<NoticeButton icon onClick={onRetry}>다시 확인</NoticeButton>} />}
+    </div> : loading ? <StatusNotice>공지 내용을 불러오고 있어요.</StatusNotice>
+      : <ReadError layout="page" title={issue} action={<RefreshButton appearance="retry" onRefresh={onRetry} />} />}
   </article>
 }
 
 function LegalLink({ document, onOpen, children }: { document: LegalDocument; onOpen: (document: LegalDocument) => void; children: string }) {
-  return <a href={legalPaths[document]} onClick={event => {
+  return <NoticeLink href={legalPaths[document]} onClick={event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     onOpen(document)
-  }}>{children}</a>
+  }}>{children}</NoticeLink>
 }

@@ -1,8 +1,7 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { SearchList } from '../../../src/components/SearchList.tsx'
 import { Card } from '../../../src/components/ui.tsx'
 import { ActionButton } from '../../../src/components/common-ui/ActionButton.tsx'
-import { RoutineTagList } from '../../../src/components/common-ui/RoutineTagList.tsx'
 import activityStyles from '../../../src/features/statistics/Activity.module.css'
 import { SearchScopePopover } from '../../../src/features/statistics/SearchScopePopover.tsx'
 import { catalogGroups } from '../../../src/features/workout-online/catalog-browse.ts'
@@ -33,14 +32,6 @@ const muscles = [
   { id: 'deltoid', name: '삼각근', group: 'SHOULDERS', description: '어깨 · 주요 자극 근육' },
 ]
 const categories = groups.map(group => ({ ...group, group: group.id, description: '운동 분류' }))
-
-const routineTags = [
-  { id: '', title: '미지정', description: '분류 태그 없이 루틴 이름 사용' },
-  { id: 'PUSH', title: 'PUSH', description: '가슴·어깨·삼두 중심의 밀기 운동' },
-  { id: 'PULL', title: 'PULL', description: '등·이두 중심의 당기기 운동' },
-  { id: 'LEGS', title: 'LEGS', description: '다리 근육을 집중적으로 훈련하는 루틴' },
-  { id: 'CARDIO', title: 'CARDIO', description: '유산소 운동 중심', disabled: true },
-]
 
 function TrendSearchExample() {
   const [scope, setScope] = useState('exercise')
@@ -76,31 +67,13 @@ function TrendSearchExample() {
 }
 
 export function TagPickerExamples() {
-  const [example, setExample] = useState<'search' | 'routine' | null>(null)
-  const [state, setState] = useState<'ready' | 'loading' | 'empty'>('ready')
-  const [selected, setSelected] = useState('')
-  const routineTrigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
 
   return <section className={styles.section} aria-label="목록 UI">
     <h2>목록 UI</h2>
-    <div className={styles.controls}>
-      <ActionButton size="small" aria-pressed={example === 'search'} onClick={() => setExample('search')}>검색 태그 UI</ActionButton>
-      <ActionButton size="small" aria-pressed={example === 'routine'} onClick={event => {
-        routineTrigger.current = event.currentTarget
-        setExample('routine')
-        setState('ready')
-      }}>루틴 태그 선택 목록</ActionButton>
+    <div className={styles.controls} data-preview-tools>
+      <ActionButton size="small" aria-pressed={open} onClick={() => setOpen(true)}>검색 태그 UI</ActionButton>
     </div>
-    {example === 'search' && <TrendSearchExample />}
-    {example === 'routine' && <>
-      <div className={styles.controls}>
-        <ActionButton size="small" aria-pressed={state === 'ready'} onClick={() => setState('ready')}>목록 표시</ActionButton>
-        <ActionButton size="small" aria-pressed={state === 'loading'} onClick={() => setState('loading')}>목록 스켈레톤</ActionButton>
-        <ActionButton size="small" aria-pressed={state === 'empty'} onClick={() => setState('empty')}>빈 목록</ActionButton>
-      </div>
-      <RoutineTagList label="루틴 태그 선택" options={state === 'empty' ? [] : routineTags}
-        selectedId={selected} onSelect={setSelected} loading={state === 'loading'}
-        onCancel={() => { setExample(null); routineTrigger.current?.focus() }} />
-    </>}
+    {open && <TrendSearchExample />}
   </section>
 }

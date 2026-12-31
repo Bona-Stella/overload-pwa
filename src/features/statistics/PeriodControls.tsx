@@ -1,11 +1,13 @@
+import { StatusMark } from '../../components/icons/Glyph.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { chevronLeft, chevronRight } from '../../components/icons/common.tsx'
 import { periodCalendar } from '../../components/icons/period.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
-import { Dialog } from '../../components/Dialog.tsx'
+import { Dialog, DialogClose } from '../../components/Dialog.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { Button, Card } from '../../components/ui.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
@@ -16,7 +18,7 @@ import type { DeloadBand } from '../deload/presentation.ts'
 import type { Overview, Period } from './api.ts'
 import { boundRecordPeriod, localToday, monthMove, navigationTarget, selectedPeriod } from './period-selection.ts'
 import type { PeriodSelection } from './period-selection.ts'
-import { achievementDisplay } from './display-achievement.ts'
+import { hasPerformed, recordedDisplay } from './display-achievement.ts'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import activityStyles from './Activity.module.css'
 
@@ -53,11 +55,11 @@ function CalendarGrid({ month, today, maxDate, anchor, deload, onSelect }: {
       const inDeload = day <= today && !disabled && covered(bands, day)
       const actual = actualByDate.get(day)
       const planned = byDate.get(day)
-      const performed = actual && (actual.weights.completedSets !== '0' || actual.cardioActiveMs !== '0')
+      const performed = hasPerformed(actual)
       const assessed = planned && dayStatus(planned, day, today)
       const status = disabled || deload || inDeload ? undefined : performed
-        ? assessed && ['complete', 'partial', 'missed'].includes(assessed.kind) ? assessed : { ...achievementDisplay('FULL'), label: '운동 기록 있음' }
-        : assessed?.kind === 'rest' ? assessed : actual ? { mark: '·', label: '운동 기록 없음', kind: 'empty' } : undefined
+        ? assessed && ['complete', 'partial', 'missed'].includes(assessed.kind) ? assessed : recordedDisplay
+        : assessed && ['rest', 'made-up'].includes(assessed.kind) ? assessed : actual ? { mark: '·', label: '운동 기록 없음', kind: 'empty' } : undefined
       const capsule = deload && inDeload
       const start = capsule && (weekday === 1 || index === 0 || !covered(bands, addDays(day, -1)))
       const end = capsule && (weekday === 7 || index === count - 1 || day === today || !covered(bands, addDays(day, 1)))
@@ -67,7 +69,7 @@ function CalendarGrid({ month, today, maxDate, anchor, deload, onSelect }: {
         data-deload-start={start || undefined} data-deload-end={end || undefined}
         onClick={() => onSelect(day)} title={inDeload ? '디로딩' : status?.label}>
         <span>{index + 1}</span>
-        <small aria-hidden={!moon} data-state={status?.kind}>{moon ? <DeloadMoon tone="deload" /> : status?.mark}</small>
+        <small aria-hidden={!moon} data-state={status?.kind}>{moon ? <DeloadMoon tone="deload" /> : <StatusMark mark={status?.mark} />}</small>
       </button>
     })}
   </div>
@@ -187,7 +189,7 @@ export function PeriodControls({ value: selection, onChange, monthOnly = false, 
           <button type="button" className="quiet" aria-label="달력 이전 달" disabled={!calendar} onClick={() => stepMonth(-1)}><Icon icon={chevronLeft} /></button>
           <b id={title}>{calendar ? monthLabel(calendar.first) : '조회 기간 선택'}</b>
           <button type="button" className="quiet" aria-label="달력 다음 달" disabled={!calendar || !!latestMonth && calendar.first >= latestMonth} onClick={() => stepMonth(1)}><Icon icon={chevronRight} /></button>
-          <button type="button" ref={dismiss} data-calendar-dismiss data-close-text className="quiet" onClick={close}>닫기</button>
+          <DialogClose ref={dismiss} data-calendar-dismiss onClick={close} />
         </div>}>
       <div className="record-calendar-body" ref={calendarBody}>
         {calendar && <CalendarGrid month={calendar} today={today} maxDate={maxDate} anchor={value.anchor} deload={deload}
@@ -196,13 +198,12 @@ export function PeriodControls({ value: selection, onChange, monthOnly = false, 
             chooseAfterClose.current = () => onChange({ ...value, anchor: day })
             close()
           }} />}
-        {showLoading && <p role="status">날짜 상태를 확인하는 중입니다.</p>}
+        {showLoading && <p role="status">날짜 상태를 확인하고 있어요.</p>}
         {(issue || bandIssue) && <div className="calendar-read-issue">
-          <p role="status">{issue?.message ?? '디로딩 기간을 불러오지 못했어요.'}</p>
-          <RefreshButton failure={issue?.message} onRefresh={() => recovery.retry(() => {
+          <ReadError action={<RefreshButton appearance="retry" failure={issue?.message} onRefresh={() => recovery.retry(() => {
             if (bandIssue) calendarBands?.retry?.()
             if (issue) setFailure(undefined)
-          })} />
+          })} />} />
         </div>}
       </div>
       <Toast toast={recovery.toast} onDismiss={recovery.dismiss} />

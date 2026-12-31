@@ -1,5 +1,5 @@
 import { withoutAverageBpm } from "../workout-online/average-bpm.ts"
-import { checkpointSessionClock, transitionSessionClock } from './session-clock.ts'
+import { checkpointSessionClock, transitionSessionClock, workoutNow } from './session-clock.ts'
 import { LocalStoreError, LocalWriteBlocked, WorkoutStore } from '../workout-online/storage.ts'
 import type { Session } from '../workout-online/types.ts'
 import { applyLocalChange, editDraft, emptyTimer } from './model.ts'
@@ -8,9 +8,10 @@ import { acquireEditor } from './lock.ts'
 import type { EditorLease } from './lock.ts'
 import type { CardioTimer, LocalKey, LocalWorkout, SetDraft } from './types.ts'
 import { WorkoutSynchronizer } from './sync.ts'
-import type { SyncOptions, SyncStatus } from './sync.ts'
+import type { CancelResult, SyncOptions, SyncStatus } from './sync.ts'
 import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
+import { recordDiagnostic } from '../../diagnostics/client.ts'
 import { errorDetails } from '../../app/request-issue.ts'
 import type { ErrorDetailsData } from '../../app/request-issue.ts'
 import { updateWritesHeld } from '../../pwa/update-write-lock.ts'
@@ -19,7 +20,7 @@ type Store = Pick<WorkoutStore, 'openLocal' | 'readLocal' | 'saveLocal'> & Parti
 export type EditorState = { workout: LocalWorkout | null; writable: boolean; loading: boolean; pending: number; issue: string | null;
   openFailure?: { kind: 'lock' | 'conflict' | 'storage'; preserved: boolean } | null;
   drafts: Record<string, Partial<SetDraft>>; cardioDrafts: Record<string, Partial<CardioTimer>>; unsavedDrafts: boolean; syncStatus?: SyncStatus; syncIssue?: string | null;
-  issueDetails?: ErrorDetailsData; syncDetails?: ErrorDetailsData; syncRetryAt?: number }
+  issueDetails?: ErrorDetailsData; syncDetails?: ErrorDetailsData; syncRetryAt?: number; lastSyncFailure?: ErrorDetailsData }
 type DraftCollections = Pick<EditorState, 'drafts' | 'cardioDrafts'>
 type DraftPatch = Partial<DraftCollections & Pick<EditorState, 'unsavedDrafts'>>
 type DraftWrite = { queued?: DraftPatch; committed: () => DraftPatch | undefined }
@@ -40,6 +41,7 @@ export class LocalWorkoutController {
   private opening: Promise<unknown> = Promise.resolve()
   private releasing: Promise<unknown> = Promise.resolve()
   private readonly syncOptions?: SyncOptions
+  private localWriteFailed = false
   private synchronizer: WorkoutSynchronizer | null = null
   constructor(store: Store, authorized: () => boolean, acquire = acquireEditor, sync?: SyncOptions) { this.store = store; this.authorized = authorized; this.acquire = acquire; this.syncOptions = sync }
   getSnapshot = () => this.state
@@ -77,15 +79,17 @@ export class LocalWorkoutController {
         await this.releaseEditor()
         const workout = await this.store.readLocal(key)
         if (current()) this.set({ workout, loading: false,
-          issue: lease ? '편집 권한을 다시 확인해 주세요.' : '다른 탭이나 앱 창이 운동을 편집 중이거나 이 환경이 편집 잠금을 지원하지 않습니다.',
+          issue: lease ? '편집 권한을 다시 확인해 주세요.' : '다른 탭이나 창에서 이 운동을 열고 있어요. 닫은 뒤 다시 확인해 주세요.',
           openFailure: { kind: lease ? 'conflict' : 'lock', preserved: !!workout } })
         return
       }
       let workout = await this.store.openLocal(server, allowed)
       // FINISH was sealed with its last clock checkpoint. Recovery must replay that durable intent as-is.
       if (!workout.finish && workout.clock?.visible) {
+        // The recording opens even when the clock is far behind. The next action explains the clock instead.
+        const openedAt = Math.max(Date.now(), Date.parse(workout.snapshot.timeline?.throughAt ?? workout.startedAt))
         const next = applyLocalChange(workout, w => {
-          checkpointSessionClock(w, Date.now(), false)
+          checkpointSessionClock(w, openedAt, false)
           if (w.clock) w.clock.visible = false
         }, true)
         await this.store.saveLocal(next, workout.editVersion, allowed)
@@ -93,21 +97,22 @@ export class LocalWorkoutController {
       }
       if (!current()) return
       if (!allowed()) throw new LocalWriteBlocked()
-      this.set({ workout, loading: false, writable: true, issue: null, openFailure: null, issueDetails: undefined, syncIssue: null, syncStatus: undefined, syncDetails: undefined, syncRetryAt: undefined })
+      this.localWriteFailed = false
+      this.set({ workout, loading: false, writable: true, issue: null, openFailure: null, issueDetails: undefined, syncIssue: null, syncStatus: undefined, syncDetails: undefined, syncRetryAt: undefined, lastSyncFailure: undefined })
       if (this.syncOptions && allowed()) {
         this.synchronizer = new WorkoutSynchronizer(this.syncOptions, {
           read: () => this.state.workout, allowed,
           mutate: fn => this.update(fn, true), saveServer: s => this.store.saveSession!(s, s),
-          discardLocal: value => this.store.discardLocal?.(value),
+          discardLocal: (value, reason) => this.store.discardLocal?.(value, reason),
           block: () => {
             if (!current()) return
             const released = this.releaseEditor()
             this.set({ writable: false })
             return released
           },
-          status: (syncStatus, issue, syncDetails, syncRetryAt) => {
+          status: (syncStatus, issue, syncDetails, syncRetryAt, lastSyncFailure) => {
             if (current()) this.set({ syncStatus, syncIssue: issue ?? null,
-              ...(syncStatus !== 'SENDING' ? { syncDetails, syncRetryAt } : {}), ...(syncStatus === 'OTHER' ? { writable: false } : {}) })
+              ...(syncStatus !== 'SENDING' ? { syncDetails, syncRetryAt, lastSyncFailure } : {}), ...(syncStatus === 'OTHER' ? { writable: false } : {}) })
           },
         })
         if (syncOnOpen) void this.synchronizer.retry()
@@ -129,7 +134,9 @@ export class LocalWorkoutController {
   }
   private update(transform: (workout: LocalWorkout, now: number) => void, sync: boolean, at?: number, draft?: DraftWrite, onFailure?: OnActionFailure): Promise<boolean> {
     const blocked = () => {
-      onFailure?.({ kind: 'blocked', message: '편집 상태가 변경되었습니다. 운동을 다시 확인해 주세요.' })
+      // The edit lock ended without this screen noticing. Read-only mode offers the check that takes it back.
+      if (this.state.writable && !this.stopped && this.lease && !this.lease.held()) this.set({ writable: false })
+      onFailure?.({ kind: 'blocked', message: '지금은 이 화면에서 기록할 수 없어요. 운동을 다시 확인해 주세요.' })
       return false
     }
     if (!this.allowed() || !this.state.writable || this.holdingForLogout && !sync) return Promise.resolve(blocked())
@@ -139,7 +146,7 @@ export class LocalWorkoutController {
     if (counted) this.set({ pending: this.state.pending + 1, ...draft?.queued })
     const operation = this.tail.then(async () => {
       if (!allowed() || !this.state.workout || !this.state.writable || !sync && this.state.workout.finish) return blocked()
-      const previous = this.state.workout, now = at ?? Date.now()
+      const previous = this.state.workout, now = sync ? at ?? Date.now() : workoutNow(this.state.workout, at ?? Date.now())
       let next: LocalWorkout
       try {
         next = applyLocalChange(previous, w => {
@@ -160,13 +167,17 @@ export class LocalWorkoutController {
           await this.store.saveSyncLocal(next, previous.editVersion, allowed)
         } else await this.store.saveLocal(next, previous.editVersion, allowed)
         if (!allowed()) return blocked()
-        this.set({ workout: next, issue: null, issueDetails: undefined, ...draft?.committed() })
+        // A server ACK for an older set cannot repair a failed local edit.
+        if (!sync) this.localWriteFailed = false
+        this.set({ workout: next, ...(!this.localWriteFailed && { issue: null, issueDetails: undefined }), ...draft?.committed() })
         if (!sync && (next.localRevision !== previous.localRevision || !previous.finish && next.finish)) this.synchronizer?.request()
         return true
       } catch (error) {
         if (error instanceof LocalWriteBlocked) void this.releaseEditor()
         const message = error instanceof LocalWriteBlocked || error instanceof LocalStoreError ? error.message : new LocalStoreError().message
-        this.set({ issue: message, issueDetails: errorDetails(message, error, 'workout'),
+        if (!sync) this.localWriteFailed = true
+        const diagnostic = sync ? undefined : recordDiagnostic('workout.sync.failed', 'workout', 'LOCAL')
+        this.set({ issue: message, issueDetails: errorDetails(message, error, 'workout', diagnostic),
           ...(error instanceof LocalWriteBlocked ? { writable: false } : {}) })
         onFailure?.({ kind: 'storage', message })
         return false
@@ -215,7 +226,7 @@ export class LocalWorkoutController {
     // A failed draft must never silently complete using the older persisted input.
     await this.tail
     if (this.state.unsavedDrafts && !await this.retryDrafts()) {
-      onFailure?.({ kind: 'storage', message: '입력값을 이 기기에 보존하지 못했습니다. 저장 상태를 열어 다시 확인해 주세요.' })
+      onFailure?.({ kind: 'storage', message: '입력한 값을 이 기기에 저장하지 못했어요. 저장 상태를 열어 다시 확인해 주세요.' })
       return false
     }
     return this.update(transform, false, Date.now(), undefined, onFailure)
@@ -223,26 +234,29 @@ export class LocalWorkoutController {
   observeWeightVisibility = (visible: boolean, now = Date.now()) => {
     const workout = this.state.workout
     if (!workout?.clock || updateWritesHeld()) return Promise.resolve(true)
-    const boundary = Date.parse(workout.snapshot.timeline?.throughAt ?? '')
-    // A newly granted editor may be a few milliseconds behind the server anchor.
-    const at = workout.clock.boundary && boundary > now && boundary - now <= 5000 ? boundary : now
-    return this.update(w => { if (w.clock) w.clock.visible = visible }, false, at)
+    return this.update(w => { if (w.clock) w.clock.visible = visible }, false, now)
   }
   async settled() { await this.tail }
   flushDrafts = async (at?: number) => { await this.tail; return !this.state.unsavedDrafts || this.retryDrafts(at) }
   retrySync = () => this.holdingForLogout ? undefined : this.synchronizer?.retry()
+  resumeSync = (authenticatedAgain = false) => this.holdingForLogout ? undefined : this.synchronizer?.retry(true, authenticatedAgain)
   canRetrySync = () => this.allowed() && !!this.synchronizer
   finish = async (now: number, onFailure?: OnActionFailure) => {
     if (this.holdingForLogout) return false
     if (this.state.workout?.finish) { await this.retrySync(); return false }
     if (!await this.flushDrafts(now)) {
-      onFailure?.({ kind: 'storage', message: '입력값을 이 기기에 보존하지 못했습니다. 저장 상태를 열어 다시 확인해 주세요.' })
+      onFailure?.({ kind: 'storage', message: '입력한 값을 이 기기에 저장하지 못했어요. 저장 상태를 열어 다시 확인해 주세요.' })
       return false
     }
-    const saved = await this.update(w => intendFinish(w, now), false, now, undefined, onFailure)
+    const saved = await this.update((w, at) => intendFinish(w, at), false, now, undefined, onFailure)
     // A prior snapshot failure can suspend automatic sends. An explicit finish must restart reconciliation.
     if (saved) void this.synchronizer?.retry()
     return saved
+  }
+  cancelWorkout = async (): Promise<CancelResult> => {
+    if (this.holdingForLogout || !this.allowed() || !this.state.writable || this.state.workout?.finish) return 'failed'
+    await this.tail
+    return await this.synchronizer?.cancelWorkout() ?? 'offline'
   }
   async syncSettled() { await this.synchronizer?.settled(); await this.tail }
   async holdForLogout(server: Session, synchronize: boolean, logout: () => Promise<boolean>) {

@@ -2,14 +2,15 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { build, loadEnv } from 'vite'
+import { loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 import { appRecoveryPath, isAppVersion } from '../src/pwa/version-policy.ts'
 import { releaseHistory } from '../src/pwa/release-notes.ts'
-import { workoutDatabaseVersion, workoutResumeFormat } from '../src/pwa/update-write-lock.ts'
+import { workoutDatabaseName, workoutDatabaseVersion, workoutResumeFormat } from '../src/pwa/update-write-lock.ts'
 
 const bundledAssets = [
   { name: 'Lucide icons', license: 'ISC / MIT', file: 'Lucide-LICENSE.txt' },
+  { name: 'Pretendard Variable', version: '1.3.9', license: 'OFL-1.1', file: 'Pretendard-OFL.txt' },
   { name: 'Google Sans', license: 'OFL-1.1', file: 'Google-Sans-OFL.txt' },
 ]
 const licenseCatalogPath = 'licenses/catalog.json'
@@ -18,6 +19,7 @@ const licenseCatalogPath = 'licenses/catalog.json'
 export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string,
   diagnostics = process.env.OVERLOAD_BUILD_CLIENT_DIAGNOSTICS === 'true', previewPath?: string): Plugin {
   let directory = ''
+  const optional: string[] = []
   if (!isAppVersion(version)) throw new Error('package.json requires a MAJOR.MINOR.PATCH app version')
   return {
     name: 'overload-static-shell',
@@ -42,6 +44,28 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       return [{ tag: 'meta', attrs: { name: 'overload-release', content: `v${version}` }, injectTo: 'head' }]
     },
     async generateBundle(_options, bundle) {
+      // Retain every digest. Defer only chunks exclusive to a guide import.
+      const examples = new Set(Object.values(bundle).filter(chunk => chunk.type === 'chunk' &&
+        /\/features\/guides\/(Home|Routine|Workout|Records)Example\.tsx$/.test(chunk.facadeModuleId?.replaceAll('\\', '/') ?? ''))
+        .map(chunk => chunk.fileName))
+      if (examples.size) {
+        const reachable = (roots: string[], skipExamples: boolean) => {
+          const seen = new Set(roots)
+          for (const file of seen) {
+            const chunk = bundle[file]
+            if (chunk?.type !== 'chunk') continue
+            for (const dependency of [...chunk.imports, ...chunk.dynamicImports, ...(chunk.viteMetadata?.importedCss ?? [])]) {
+              if (!skipExamples || !examples.has(dependency)) seen.add(dependency)
+            }
+          }
+          return seen
+        }
+        const entries = Object.values(bundle).filter(chunk => chunk.type === 'chunk' && chunk.isEntry).map(chunk => chunk.fileName)
+        const essential = reachable(entries, true)
+        if (essential.size) for (const name of reachable([...examples], false)) {
+          if (!essential.has(name) && name.startsWith('assets/') && /\.(js|css)$/.test(name)) optional.push('/' + name)
+        }
+      }
       const packageRoots = new Set<string>()
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== 'chunk') continue
@@ -62,8 +86,8 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
         const documents = await Promise.all(names.map(async file => ({ file, text: await readFile(resolve(root, file), 'utf8') })))
         return { name, version, license: license ?? 'See license text', documents }
       }))
-      const assets = await Promise.all(bundledAssets.map(async ({ name, license, file }) => ({
-        name, version: null, license, documents: [{ file, text: await readFile(new URL('../public/licenses/' + file, import.meta.url), 'utf8') }],
+      const assets = await Promise.all(bundledAssets.map(async ({ name, version = null, license, file }) => ({
+        name, version, license, documents: [{ file, text: await readFile(new URL('../public/licenses/' + file, import.meta.url), 'utf8') }],
       })))
       this.emitFile({ type: 'asset', fileName: licenseCatalogPath, source: JSON.stringify([...assets, ...information]) })
       this.emitFile({ type: 'asset', fileName: 'licenses/third-party.txt',
@@ -94,15 +118,9 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       const notes = releaseHistory.find(release => release.version === version)?.notes ?? []
       await writeFile(releasePath, JSON.stringify({ version, id, appFiles, notes }))
       const template = await readFile(new URL('../src/pwa/worker.js', import.meta.url), 'utf8')
-      // Bundle the same read-only v4 proof used by the app's version-change transaction.
-      const guard = await build({ configFile: false, envDir: false, publicDir: false, logLevel: 'warn',
-        build: { write: false, minify: false, lib: { entry: resolve('src/features/workout-online/storage-transition.ts'),
-          name: 'workoutStorageTransition', formats: ['iife'], fileName: 'storage-transition' } } })
-      if (!Array.isArray(guard) || guard.length !== 1 || !('output' in guard[0])) throw new Error('Missing workout storage transition bundle')
-      const chunk = guard[0].output.find(file => file.type === 'chunk')
-      if (!chunk) throw new Error('Missing workout storage transition code')
-      const shell = { id, version, assets, appFiles, workoutDatabaseVersion, workoutResumeFormat, previewPath }
-      await writeFile(resolve(directory, 'sw.js'), chunk.code + '\n' + template.replace('__SHELL_CONFIG__', JSON.stringify(shell)))
+      const shell = { id, version, assets, ...(optional.length && { optional }), appFiles, workoutDatabaseName, workoutDatabaseVersion, workoutResumeFormat,
+        recoveryPath: appRecoveryPath, previewPath }
+      await writeFile(resolve(directory, 'sw.js'), template.replace('__SHELL_CONFIG__', JSON.stringify(shell)))
     },
   }
 }

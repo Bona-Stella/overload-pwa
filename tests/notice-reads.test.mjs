@@ -11,14 +11,16 @@ const notice = { id, revision: 1, title: 'Test', type: 'POLICY', importance: 'NO
   effectiveOn: null, termsVersion: '1.0', privacyVersion: '1.0', read: false }
 const response = data => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
 
-test('WORK F preserves legacy read revisions and removes the alert after all important notices are read', async () => {
-  const existing = { ...notice, importance: undefined, revision: 2 }
+test('WORK F keeps read revisions and removes the alert after all important notices are read', async () => {
+  const existing = { ...notice, revision: 2 }
   const important = { ...notice, id: '19ba717d-5187-4386-bdaa-89945b66be69', importance: 'IMPORTANT' }
   const api = new AuthApi(async () => response({ userId: owner, items: [existing, important] }))
   const signal = new AbortController().signal
   const items = await api.noticeList(owner, signal)
-  assert.deepEqual(items[0], { ...notice, revision: 2 })
+  assert.deepEqual(items[0], existing)
   assert.equal(items.some(isUnreadImportantNotice), true)
+  const unlabelled = new AuthApi(async () => response({ userId: owner, items: [{ ...notice, importance: undefined }] }))
+  await assert.rejects(unlabelled.noticeList(owner, signal), { code: 'RESPONSE_INVALID' })
   important.read = true
   assert.equal((await api.noticeList(owner, signal)).some(isUnreadImportantNotice), false)
 })

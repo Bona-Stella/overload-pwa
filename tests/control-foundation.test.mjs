@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { extendWheelOptions, wheelOptions } from '../src/components/wheel-options.ts'
-import { adjustCardioWheel, adjustPaceWheel, cardioGoalValues, cardioPlan, cardioRangeValues, cardioWheelValue, draftCardio, emptyCardio, paceDirectValue, paceFromSeconds, paceLabel, parseGoalRange } from '../src/features/workout-online/cardio-draft.ts'
+import { adjustCardioWheel, adjustPaceWheel, cardioEntryValue, cardioGoalValues, cardioPlan, cardioRangeValues, cardioWheelValue, draftCardio, emptyCardio, paceDirectValue, paceFromSeconds, paceLabel, parseGoalRange } from '../src/features/workout-online/cardio-draft.ts'
 import { actualAverageBpm } from '../src/features/workout-online/cardio-measurement.ts'
 import { durationParts, durationSeconds } from '../src/components/duration.ts'
 
@@ -32,13 +32,28 @@ test('cardio wheel uses exact tenths from zero while direct input retains off-gr
   assert.equal(distance, '8.0')
   for (let index = 0; index < 80; index++) distance = adjustCardioWheel(distance, -1, 'distance')
   assert.equal(distance, '0.0')
-  assert.equal(adjustCardioWheel('100', 1, 'speed'), null)
-  assert.equal(adjustCardioWheel('99.9', 1, 'speed'), '100.0')
+  assert.equal(adjustCardioWheel('60', 1, 'speed'), null)
+  assert.equal(adjustCardioWheel('59.9', 1, 'speed'), '60.0')
+  assert.equal(adjustCardioWheel('200', 1, 'distance'), null)
   assert.equal(adjustCardioWheel('0.1', -1, 'distance'), '0.0')
   assert.equal(adjustCardioWheel('0.0', -1, 'distance'), null)
   assert.equal(cardioWheelValue('52.300001', 'distance'), '52.300001')
   assert.equal(cardioWheelValue('', 'distance'), '')
-  assert.throws(() => cardioWheelValue('0', 'distance'), /0\.001~500/)
+  assert.throws(() => cardioWheelValue('0', 'distance'), /0\.1~200km/)
+})
+
+test('typed cardio values stay in a sensible range while estimated and stored ones keep the server limits', () => {
+  for (const [value, field, expected] of [['0.1', 'distance', '0.1'], ['200', 'distance', '200'], ['5.25', 'distance', '5.25'],
+    ['60', 'speed', '60'], ['0', 'actualSpeed', '0'], ['12.50', 'actualSpeed', '12.5'], ['', 'speed', '']]) {
+    assert.equal(cardioEntryValue(value, field), expected)
+  }
+  for (const [value, field, message] of [['0.05', 'distance', '거리는 0.1~200km로 입력해 주세요.'], ['200.1', 'distance', '거리는 0.1~200km로 입력해 주세요.'],
+    ['abc', 'distance', '거리는 0.1~200km로 입력해 주세요.'], ['-1', 'actualSpeed', '속도는 0.1~60km/h로 입력해 주세요.'],
+    ['61', 'speed', '속도는 0.1~60km/h로 입력해 주세요.'], ['5.123', 'distance', '소수점 둘째 자리까지 입력해 주세요.']]) {
+    assert.throws(() => cardioEntryValue(value, field), { message })
+  }
+  assert.equal(cardioWheelValue('0.041667', 'distance'), '0.041667')
+  assert.equal(cardioWheelValue('72.5', 'actualSpeed'), '72.5')
 })
 
 test('goal and record time wheels retain whole seconds when changing minutes', () => {
@@ -53,16 +68,16 @@ test('pace wheel rolls across minutes and retains the decimal-minute API contrac
   const next = adjustPaceWheel('415', 1)
   assert.equal(paceLabel(Number(next)), '7:00')
   assert.equal(adjustPaceWheel(next, -1), '415')
-  assert.equal(adjustPaceWheel('0', 1), '10')
-  assert.equal(adjustPaceWheel('10', -1), '0')
+  assert.equal(adjustPaceWheel('0', 1), '60')
+  assert.equal(adjustPaceWheel('60', -1), '0')
   assert.equal(adjustPaceWheel('3600', 1), null)
   assert.equal(paceFromSeconds('415'), '6.916667')
   assert.equal(paceDirectValue('6:55'), '6.916667')
   assert.equal(paceDirectValue('6.512345'), '6.512345')
-  assert.equal(paceDirectValue('0:06'), '0.1')
+  assert.equal(paceDirectValue('1:00'), '1')
   assert.equal(paceDirectValue('60:00'), '60')
   assert.equal(paceDirectValue(''), '')
-  for (const value of ['0', '0:00', '3:60', '60:01']) assert.throws(() => paceDirectValue(value))
+  for (const value of ['0', '0:00', '0:59', '3:60', '60:01']) assert.throws(() => paceDirectValue(value))
 })
 
 test('incline, resistance and actual average BPM preserve their separate bounds and optional values', () => {

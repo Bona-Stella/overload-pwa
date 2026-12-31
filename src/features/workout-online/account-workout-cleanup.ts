@@ -11,9 +11,10 @@ const running = new Map<string, Promise<boolean>>()
 
 function discardAccountPreferences(userId: string) {
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(`overload.workout-settings.v1:${userId}:`) || key.startsWith(`overload.rest-test-mode.v1:${userId}:`)) localStorage.removeItem(key)
+    if (key.startsWith(`overload.guide-pending.v1:${userId}:`) || key.startsWith(`overload.workout-settings.v1:${userId}:`) || key.startsWith(`overload.rest-test-mode.v1:${userId}:`)
+      || key.startsWith(`overload.rest-test-mode.v2:${userId}:`)) localStorage.removeItem(key)
   }
-  for (const prefix of ['overload.rest-alert-submissions.v1:', 'overload.cardio-estimate.v1:',
+  for (const prefix of ['overload.rest-alert-submissions.v1:', 'overload.cardio-estimate.v1:', 'overload.weight-guide.v1:', 'overload.auto-start.v1:',
     'overload.weekly-muscle-growth-guide.v1:', 'overload.weekly-muscle-include-zero.v1:']) {
     localStorage.removeItem(prefix + userId)
   }

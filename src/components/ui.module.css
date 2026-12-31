@@ -1,6 +1,9 @@
 .button { font-weight: var(--type-button-weight); line-height: var(--type-control-line); min-height: 44px; padding: 11px 16px; transition: background-color .15s, border-color .15s; }
 .cardAction { font-size: 13px; }
+.button.detailAction { display: inline-flex; align-items: center; gap: 2px; padding-inline: 2px; white-space: nowrap; font-size: 13px; }
 .button.selectionAction:global(.quiet) { min-height:44px; padding:0 4px; font-size:13px; white-space:nowrap; }
+/* Selection text keeps its quiet surface even in a pressed workout control group. */
+.button.selectionAction:global(.quiet)[aria-pressed] { border-color:transparent; }
 .button.selectionAction:global(.quiet):not([aria-pressed='true']) { color:var(--accent); }
 .button[data-modal-neutral] { border-width: 2px; padding: 10px 15px; }
 .button[data-action-shape='pill']:where(:not([data-button-size])) {
@@ -58,10 +61,6 @@
   background: var(--hero-gradient);
   border-color: var(--hero-border);
 }
-.heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
-.heading h1 { font-size: 24px; margin: 4px 0 0; }
-.eyebrow { font-size: 10px; color: var(--text-muted); letter-spacing: .14em; }
-.field { display: grid; gap: 4px; color: var(--text-muted); }
 .input.input { min-height: 48px; height: auto; min-width: 0; padding: 8px 12px; border-radius: 5px; font-size: var(--type-input-size); font-weight: var(--type-control-weight); line-height: var(--type-control-line); text-align: start; }
 textarea.input.input { height: auto; }
 .metadata { color: var(--text-muted); font-size: var(--font-metadata); font-weight: 400; }

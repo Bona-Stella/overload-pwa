@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import ts from 'typescript'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { scope, DEVICE, OTHER, bootstrap, routine, session, start } from './fixtures/workout-online-data.mjs'
+import { scope, DEVICE, OTHER, bootstrap, routine, session } from './fixtures/workout-online-data.mjs'
 registerHooks({
   resolve(specifier, context, nextResolve) {
     try { return nextResolve(specifier,context) } catch(error) {
@@ -22,6 +22,7 @@ registerHooks({
     return nextLoad(url,context)
   }
 })
+const {AuthContext}=await import('../src/features/auth/context.ts')
 const {WeightReview}=await import('../src/features/workout-flow/WeightReview.tsx')
 const {WorkspaceView}=await import('../src/features/workout-online/WorkoutWorkspace.tsx')
 const {WorkoutHandoff}=await import('../src/features/workout-online/WorkoutHandoff.tsx')
@@ -33,14 +34,16 @@ const {CombinationMemo,CombinationMemoProvider}=await import('../src/features/wo
 const {LocalWorkoutView}=await import('../src/features/workout-local/LocalWorkoutScreen.tsx')
 const {ClosedWorkoutView}=await import('../src/features/workout-online/ClosedWorkout.tsx')
 const {summaryData}=await import('../src/features/workout-online/summary-data.ts')
-const {createLocalWorkout,applyLocalChange,editDraft,completeSet}=await import('../src/features/workout-local/model.ts')
+const {WorkoutSummary}=await import('../src/features/workout-flow/WorkoutSummary.tsx')
+const {trialSession,trialResult,trialSummary}=await import('../src/features/demo/demo-workout.ts')
+const {createLocalWorkout,applyLocalChange,editDraft,completeSet,replaceWeight}=await import('../src/features/workout-local/model.ts')
 const render=(type,props)=>renderToStaticMarkup(React.createElement(type,props))
 const state={...scope,scope,userId:scope.userId,data:bootstrap,selected:null,active:null,detail:null,deviceId:DEVICE,attempt:null,status:'ready',busy:false,localReady:true,copySaved:false,issue:null,notice:''}
 const editorState=workout=>({workout:{...workout,warmupCompleted:true},writable:true,loading:false,pending:0,issue:null,drafts:{},cardioDrafts:{},unsavedDrafts:false})
 test('AUTO_CLOSED UI keeps actual end absent, hides the former assessment route and protocol counters',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'})
   const html=render(ClosedWorkoutView,{state:{server,changes:{events:[]},copies:[],pending:null,busy:false,writable:false,issue:null,notice:''},controller:{}})
-  assert.match(html,/종료 미확인/);assert.match(html,/기록이 자동 마감/);assert.doesNotMatch(html,/평가 변경 이력|기록 변경 이력|수정됨/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
+  assert.match(html,/종료 미확인/);assert.match(html,/운동을 자동으로 마쳤어요/);assert.doesNotMatch(html,/평가 변경 이력|기록 변경 이력|수정됨/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
 })
 test('deleted closed-session UI blocks corrections, recovery and deletion controls while retaining its history',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z',deletedAt:'2026-11-01T01:01:00.000Z'})
@@ -58,6 +61,24 @@ test('a preserved explicit cardio skip may be deleted without inventing complete
   assert.match(html,/미시작|건너뜀/);assert.match(html,/기록 정정/);assert.doesNotMatch(html,/유산소 정정·삭제|거리 0 km|심박수 0/)
 })
 
+test('the public demo shows a record with its correction controls disabled and explains why',()=>{
+  const server=session({status:'FINISHED',endedAt:'2026-11-01T01:00:00.000Z',closedAt:'2026-11-01T01:00:00.000Z'})
+  const props={state:{server,assessment:null,changes:{events:[]},copies:[],pending:null,busy:false,writable:true,issue:null,notice:''},controller:{}}
+  const view=publicDemoDeviceId=>render(AuthContext,{value:{state:{status:'authenticated',userId:scope.userId,tier:'TEST',publicDemoDeviceId}},children:React.createElement(ClosedWorkoutView,props)})
+  const correct=html=>html.match(/<button[^>]*>(?:(?!<\/button>).)*기록 정정/)?.[0]
+  const remove=html=>html.match(/<button[^>]*>(?:(?!<\/button>).)*기록 전체 삭제/)?.[0]
+  assert.match(view(DEVICE),/데모에서는 운동 기록을 수정할 수 없어요/);assert.match(correct(view(DEVICE)),/disabled/);assert.match(remove(view(DEVICE)),/disabled/)
+  assert.doesNotMatch(view(undefined),/데모에서는/);assert.doesNotMatch(correct(view(undefined)),/disabled/);assert.doesNotMatch(remove(view(undefined)),/disabled/)
+})
+test('a trial result shows a swapped exercise as one planned exercise',()=>{
+  const server=trialSession({...routine,weightPlacements:[{...routine.weightPlacements[0],setCount:1}]},DEVICE)
+  const workout=applyLocalChange(createLocalWorkout(server),w=>{replaceWeight(w,w.currentExerciseId,OTHER,'덤벨프레스')
+    editDraft(w,w.currentExerciseId,1,{weight:'20',reps:'8'});completeSet(w,w.currentExerciseId,1,Date.parse(w.startedAt)+1000)})
+  const result=trialResult(server,{...workout,finish:{endedAt:new Date(Date.parse(server.startedAt)+2000).toISOString(),snapshot:workout.snapshot}})
+  const html=render(WorkoutSummary,{...trialSummary(result,[{id:OTHER,name:'덤벨프레스',aliases:[]}]),trial:true,deload:false,onBack:()=>{}})
+  assert.match(html,/1\/1<\/strong><small>수행\/계획 종목/);assert.match(html,/1\/1<\/strong>\s*<small>수행\/계획 세트/)
+  assert.match(html,/덤벨프레스/);assert.doesNotMatch(html,/벤치프레스|완료한 세트 없음/)
+})
 test('real workout view reuses approved layout with exact weight and truthful local status',()=>{
   const w=createLocalWorkout(session(),bootstrap.settings),html=render(LocalWorkoutView,{state:editorState(w),controller:{},definitions:bootstrap.exercises})
   assert.match(html,/999.999999/);assert.match(html,/data-workout-frame/);assert.match(html,/1세트 이번 반복 횟수/);assert.match(html,/기구 세팅 메모/);assert.match(html,/운동 종료/)
@@ -154,7 +175,7 @@ test('routine weekly tiles distinguish unregistered, explicit rest and an unavai
 
 test('routine detail formats stored goals and schedule membership without form controls',()=>{
   const selected = { ...routine, tag: 'PUSH', createdAt: '2026-11-14T16:00:00Z', cardioPlacements: [
-    { id: 'bike', deletedAt: null, plan: { kind: 'BIKE', name: '실내 사이클', targetSeconds: 601, targetDistanceKm: null, activityId: 'legacy-bike',
+    { id: 'bike', deletedAt: null, plan: { kind: 'BIKE', name: '실내 사이클', targetSeconds: 601, targetDistanceKm: null, standardExerciseId: 'indoor-bike', activityId: 'bike-activity',
       intensity: { mode: 'PACE', value: '3.125' }, resistance: '7.5', inclinePercent: null } },
     { id: 'run', deletedAt: null, plan: { kind: 'TREADMILL', name: '당시 러닝머신 이름', targetSeconds: 1200, targetDistanceKm: '2.5', standardExerciseId: 'treadmill', activityId: 'run-activity',
       intensity: { mode: 'SPEED', value: '8' }, resistance: null, inclinePercent: '0' } },
@@ -164,7 +185,7 @@ test('routine detail formats stored goals and schedule membership without form c
   const activities = [
     { id: 'walking-pad', activityId: 'walk-activity', category: 'WALKING', name: '실내 걷기', kind: 'TREADMILL', aliases: [] },
     { id: 'treadmill', activityId: 'run-activity', category: 'RUNNING', name: '러닝머신', kind: 'TREADMILL', aliases: [] },
-    { id: 'indoor-bike', activityId: 'legacy-bike', category: 'CYCLING', name: '실내 자전거', kind: 'BIKE', aliases: [] },
+    { id: 'indoor-bike', activityId: 'bike-activity', category: 'CYCLING', name: '실내 자전거', kind: 'BIKE', aliases: [] },
   ]
   const presets = [
     { id: '1', name: '배정되지 않은 프리셋', assignments: [] },
@@ -175,9 +196,9 @@ test('routine detail formats stored goals and schedule membership without form c
   assert.match(html,/승인 중량.*999\.999999.*kg/)
   assert.match(html,/<h2[^>]*>실제 계정 루틴 Ω<\/h2>.*생성 · <time[^>]*>2026\.11\.15/)
   assert.match(html,/당시 러닝머신 이름<\/span><\/h3>.*달리기 · 러닝머신/)
-  assert.match(html,/실내 사이클<\/span><\/h3><div[^>]*><span title="사이클">사이클<\/span>/)
+  assert.match(html,/실내 사이클<\/span><\/h3><\/div><div[^>]*><span title="사이클 · 실내 자전거">사이클 · 실내 자전거<\/span>/)
   assert.match(html,/aria-label="유산소 3".*유산소 분류 미확인/)
-  assert.doesNotMatch(html,/걷기 · 실내 걷기|사이클 · 실내 자전거/)
+  assert.doesNotMatch(html,/걷기 · 실내 걷기/)
   assert.match(html,/목표 시간.*10:01.*목표 페이스.*3:08.*분\/km.*목표 저항<\/dt><dd>8<\/dd>/)
   assert.match(html,/목표 경사도<\/dt><dd>0\.0<small>%/)
   assert.deepEqual(selected, original)
@@ -190,7 +211,7 @@ test('an ACTIVE session with no performed sets shows real plan totals and can be
   const props={saved:true,busy:false,onRefresh(){},onTakeover:async()=>undefined,onRoutine(){}}
   const html=render(WorkoutHandoff,{...props,session:session({editorDeviceId:OTHER})})
   assert.match(html,/다른 기기.*편집 권한 보유.*이 기기.*읽기 전용/);assert.match(html,/이 기기로 운동 가져오기/)
-  assert.match(html,/WEIGHT.*0 \/ 1.*CARDIO.*0 \/ 0.*아직 저장된 수행이 없습니다\./)
+  assert.match(html,/WEIGHT.*0 \/ 1.*CARDIO.*0 \/ 0.*아직 저장한 세트가 없어요\./)
   assert.doesNotMatch(html,/<input|세트 완료|운동 기록 상세 보기/)
   for(const status of ['FINISHED','AUTO_CLOSED']) assert.equal(render(WorkoutHandoff,{...props,session:session({status})}),'')
 })
@@ -222,7 +243,7 @@ test('routine editor shows a single weight stepper and leaves approval to explic
 test('server strings are escaped, and the local-save warning never claims workout recording is ready',()=>{
   const value=session();value.initialPlan.routineName='<img src=x onerror=alert(1)>'
   const html=render(WorkoutHandoff,{session:value,saved:false,busy:false,onRefresh(){}})
-  assert.match(html,/&lt;img/);assert.doesNotMatch(html,/<img/);assert.match(html,/세션 상세 다시 확인/)
+  assert.match(html,/&lt;img/);assert.doesNotMatch(html,/<img/);assert.match(html,/운동 정보 다시 확인/)
 })
 
 test('standard routine UI shows catalog search and optional equipment without personal creation',()=>{
@@ -230,7 +251,7 @@ test('standard routine UI shows catalog search and optional equipment without pe
   assert.match(html,/aria-expanded="false"/);assert.match(html,/웨이트 종목 추가/);assert.doesNotMatch(html,/role="combobox"/)
   assert.doesNotMatch(html,/내 종목 생성|목록에 없는 내 종목|내 운동 종목/)
   const edit=render(RoutineForm,{routine,generation:scope.dataGeneration,exercises:bootstrap.exercises,manufacturers:[],busy:false,controller:{},onClose(){}})
-  assert.match(edit,/제조사 · 선택/);assert.match(edit,/부하 방식 · 선택/);assert.match(edit,/<details[^>]*><summary>제거한 종목 복원<\/summary>/)
+  assert.match(edit,/제조사 · 선택/);assert.match(edit,/부하 방식 · 선택/);assert.match(edit,/<details[^>]*><summary[^>]*><span>제거한 종목 복원<\/span>/)
 })
 
 test('closed completed sets display the recorded manufacturer rather than the current plan equipment',()=>{
@@ -240,11 +261,11 @@ test('closed completed sets display the recorded manufacturer rather than the cu
   assert.match(html,/파나타 · 원판식/)
 })
 
-test('workout status reflects confirmed storage and offers details only when needed',()=>{
+test('workout status reflects confirmed storage and offers details without opening a dialog',()=>{
   const w=createLocalWorkout(session(),bootstrap.settings)
   const view=patch=>render(LocalWorkoutView,{state:{...editorState(w),...patch},controller:{},definitions:[]})
   assert.match(view({syncStatus:'SAVED'}),/data-workout-save-status="saved"/)
-  assert.doesNotMatch(view({syncStatus:'WAITING'}),/데이터 상태 확인|<aside|<dialog/)
+  assert.doesNotMatch(view({syncStatus:'WAITING'}),/<aside|<dialog/)
   assert.match(view({pending:1,unsavedDrafts:true}),/data-workout-save-status="saving"/)
   assert.match(view({workout:{...w,syncState:'UNSENT'},syncStatus:'WAITING'}),/전송 대기 · 데이터 상태 확인/)
   assert.match(view({syncStatus:'CHECK',syncIssue:'서버 저장 실패'}),/저장 실패 · 데이터 상태 확인/)

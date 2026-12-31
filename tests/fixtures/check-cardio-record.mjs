@@ -95,13 +95,11 @@ export async function checkCardioRecord(width) {
       else checkRecordText(record, fields, context)
       require(!record.querySelector('dd + dd'), `${context} distance source`)
       require(record.querySelectorAll('[aria-label="미입력"]').length === expected.filter(([, value]) => value === '—').length, `${context} missing values`)
-      require(!/자동 기록|자동 측정 원본/.test(record.textContent), `${context} automatic time outside editor`)
+      require(!/자동 기록|자동으로 잰 시간/.test(record.textContent), `${context} automatic time outside editor`)
       require(innerWidth === width && document.documentElement.scrollWidth === document.documentElement.clientWidth, `${context} page overflow`)
-      const corrected = scenario !== 'rounded'
       const timeValue = fields[0].querySelector('dd span')
-      require((getComputedStyle(timeValue).color === 'rgb(214, 188, 101)') === corrected, `${context} time highlight`)
-      const tag = fields[0].querySelector('dt [data-kind="corrected"]')
-      require((tag?.textContent ?? null) === (completed && corrected ? '(수정됨)' : null), `${context} time tag`)
+      require(getComputedStyle(timeValue).color !== 'rgb(214, 188, 101)', `${context} time highlight`)
+      require(!record.querySelector('[data-kind="corrected"]'), `${context} time tag`)
       const goalValue = completed && record.parentElement.parentElement.querySelector('dl dd')
       for (const cell of fields) {
         const valueNode = cell.querySelector('dd')
@@ -149,7 +147,7 @@ export async function checkCardioTimeEditing() {
   const currentTime = () => element(`${recordSelector} dd span`)
   const editTime = label => button('실제 활동 시간 ' + label)
   const restore = () => button('자동 기록으로 복원')
-  const original = () => document.body.textContent.match(/자동 측정 원본 [\d:]+/)?.[0]
+  const original = () => document.body.textContent.match(/자동으로 잰 시간 [\d:]+/)?.[0]
   const warning = 'rgb(214, 188, 101)'
   const checkTime = (value, corrected) => {
     require(currentTime().textContent === value, 'Unexpected activity time')
@@ -176,13 +174,13 @@ export async function checkCardioTimeEditing() {
   await select('review', 'rounded')
   require(!original() && !restore(), 'Automatic time visible in completion review before time editing')
   await click(editTime('수정'))
-  require(original() === '자동 측정 원본 00:00:01' && !restore(), 'Original 1124 ms must round to 1 second')
+  require(original() === '자동으로 잰 시간 00:00:01' && !restore(), 'Original 1124 ms must round to 1 second')
   await enterSeconds('2')
   await click(button('시간 적용'))
   require(window.cardioSurface.draft.correctedSeconds === '2' && !original(), 'Completion review manual time')
   const reviewClock = () => element('[class*="timerStatus"]').previousElementSibling.textContent
   require(reviewClock() === '00:00:02', 'Completion review timer should show the applied time')
-  require(getComputedStyle(editTime('수정').previousElementSibling.firstElementChild).color === warning, 'Manual review time must be highlighted')
+  require(getComputedStyle(editTime('수정').previousElementSibling.firstElementChild).color !== warning, 'A time adjusted during the workout must keep its normal color')
   await click(editTime('수정'))
   await click(restore())
   require(window.cardioSurface.draft.correctedSeconds === null && !original(), 'Completion review restore must clear manual time')
@@ -202,10 +200,10 @@ export async function checkCardioTimeEditing() {
   require(!button('변경사항 저장') || button('변경사항 저장').disabled, 'Restoring current automatic time must clear the pending edit')
 
   await select('detail', 'manual')
-  checkTime('0:02', true)
+  checkTime('0:02', false)
   await openCorrection()
   await click(restore())
-  checkTime('0:01', false)
+  checkTime('0:01', true)
   await click(button('변경사항 저장'))
   const patch = window.cardioSurface.correction
   require(patch.activeMs === 1000 && patch.corrected === false && patch.timerMs === undefined && patch.measurement.distanceSource === 'CALCULATED', 'Explicit restore PATCH must preserve timer and apply the rounded automatic time')
@@ -213,7 +211,7 @@ export async function checkCardioTimeEditing() {
   for (const [scenario, originalTime] of [['short', '00:00:00'], ['over', '24:00:00']]) {
     await select('detail', scenario)
     await openCorrection()
-    require(original() === '자동 측정 원본 ' + originalTime && restore()?.disabled, `${scenario} must block restoration despite rounding`)
+    require(original() === '자동으로 잰 시간 ' + originalTime && restore()?.disabled, `${scenario} must block restoration despite rounding`)
   }
   await select('detail', 'default')
   return true

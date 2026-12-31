@@ -1,6 +1,6 @@
 import { requestIssue } from './request-issue.ts'
 
-const readDeadlineMs = 30_000
+export const readDeadlineMs = 30_000
 
 export class ReadTimeout extends Error {
   readonly code = 'TIMEOUT'

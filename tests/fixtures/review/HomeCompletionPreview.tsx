@@ -7,7 +7,8 @@ import { activeWorkoutProgress } from '../../../src/features/home/active-workout
 import { dayOfWeek } from '../../../src/features/home/model.ts'
 import type { Overview, PlannedDay, StatisticsApi } from '../../../src/features/statistics/api.ts'
 import type { WorkoutApi } from '../../../src/features/workout-online/api.ts'
-import { exercises, reviewHome, reviewSample, reviewToday, scope } from './routine-samples.ts'
+import { previewOption } from './preview-mode.ts'
+import { exercises, reviewHome, reviewSample, reviewToday, routinePlan, scope } from './routine-samples.ts'
 
 const sample = reviewSample('normal')
 const [original, alternate] = sample.routines
@@ -19,15 +20,25 @@ const data = reviewHome(sample)
 const rows = data.recentRows.map((row, index) => ({ ...row, recordCorrected: index !== 1,
   startedAt: row.workoutDate + ['T01:05:00Z', 'T00:11:00Z', 'T08:00:00+09:00'][index],
   timing: { ...row.timing, officialWorkoutMs: ['10000', '198000', '33000'][index] } }))
-const finished = { ...sample.sessions[0], workoutDate: reviewToday, initialPlan: { ...sample.sessions[0].initialPlan, routineId: original.id } }
-const active = { ...finished, status: 'ACTIVE' as const }
+const finished = { ...sample.sessions[0], workoutDate: reviewToday, initialPlan: { ...routinePlan(sample.sessions[0]), routineId: original.id } }
+const active = { ...finished, status: 'ACTIVE' as const, startedAt: new Date(Date.now() - 754_000).toISOString() }
 const alternateFinish = { ...finished, id: sample.sessions[1].id, initialPlan: { ...finished.initialPlan, routineId: alternate.id } }
 type Result = PlannedDay['achievement']['displayStatus']
 type FixtureState = { result: Result; revision: number; resting?: boolean; visible?: boolean; active?: boolean;
   acknowledged?: boolean;
   finish?: 'default' | 'alternate'; fail?: boolean; denyStart?: boolean; deleted?: boolean; mismatch?: boolean;
   officialUnknown?: boolean; protectedView?: boolean; visit?: number; busy?: boolean; tabRefreshing?: boolean }
-const initial: FixtureState = { result: 'FULL', revision: 0 }
+const cases = {
+  full: { result: 'FULL', revision: 0 },
+  partial: { result: 'PARTIAL', revision: 0 },
+  below: { result: 'BELOW', revision: 0 },
+  unverifiable: { result: 'UNVERIFIABLE', revision: 0 },
+  pending: { result: 'PENDING', revision: 0 },
+  resting: { result: 'REST', revision: 0, resting: true },
+  active: { result: 'PENDING', revision: 0, active: true },
+  protected: { result: 'PENDING', revision: 0, protectedView: true },
+} satisfies Record<string, FixtureState>
+const initial: FixtureState = cases[previewOption('home', cases, 'full')]
 const held: { resolve: (overview: Overview) => void; overview: Overview }[] = []
 let overviewReads = 0
 const requests: string[] = []
@@ -80,7 +91,8 @@ export default function HomeCompletionPreview({ interactive = false }: { interac
           protection: state.protectedView ? 'ACTIVE' : undefined, refresh: () => {} } as Parameters<typeof HomePanel>[0]['training']}
         visible={visible} visit={state.visit ?? 0} refreshKey={String(state.revision)}
         active={activeSession} progress={progress}
-        recentFinish={closed ? { id: closed.id, workoutDate: closed.workoutDate, routineId: closed.initialPlan.routineId } : undefined}
+        recentFinish={closed ? { id: closed.id, workoutDate: closed.workoutDate, routineId: closed.initialPlan.routineId,
+          performed: true, recordsRevision: state.revision } : undefined}
         deletedRecords={state.deleted ? new Set([rows[0].id]) : undefined}
         attempt={false} busy={!!state.busy} tabRefreshing={state.tabRefreshing} localReady issue={null}
         onStart={async routine => { requests.push('start:' + routine.id) }} onResume={() => { requests.push('resume') }} onRetry={() => {}}

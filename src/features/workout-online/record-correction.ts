@@ -48,7 +48,7 @@ export function correctionRequest(draft: CorrectionDraft, remove = false) {
     const result = record.result
     const { activeMs } = draft
     if (!validCardioTime(result.timerMs, activeMs, draft.corrected))
-      throw Error('활동 시간은 1초~24시간이어야 합니다.')
+      throw Error('활동 시간은 1초~24시간이어야 해요.')
     const averageBpm = averageBpmEnabled ? actualAverageBpm(draft.bpm) : null
     const speed = cardioWheelValue(measurements.speed, 'actualSpeed') || null
     const incline = cardioWheelValue(measurements.incline ?? '', 'incline') || null

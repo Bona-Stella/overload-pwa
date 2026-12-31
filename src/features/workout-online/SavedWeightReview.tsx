@@ -1,7 +1,8 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {RefreshButton} from '../../components/common-ui/RefreshButton.tsx'
 import {readFailure,readWithDeadline} from '../../app/read-deadline.ts'
-import {ContentError} from '../../components/common-ui/ContentFeedback.tsx'
+import {Card} from '../../components/ui.tsx'
+import {ReadError} from '../../components/common-ui/ContentFeedback.tsx'
 import {Toast} from '../../components/common-ui/Toast.tsx'
 import {useReadErrorToast} from '../../components/common-ui/useReadErrorToast.ts'
 import {useReadRecoveryToast} from '../../components/common-ui/useReadRecoveryToast.ts'
@@ -50,7 +51,7 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
    setReadVersion(session.version)
    if (saved.version !== session.version && !awaitingHistory.current) {
     setView(null)
-    setIssue('조회 중 기록이 바뀌었습니다. 최신 기록을 다시 확인해 주세요.')
+    setIssue('조회 중 기록이 바뀌었어요.')
     if (BigInt(saved.version) > BigInt(session.version)) void onChanged(saved.version)
     return
    }
@@ -77,12 +78,12 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
  const refreshing = reload !== settledReload
  const feedback=useReadErrorToast(readOnly && current && !refreshing ? issue : null)
  const recovery=useReadRecoveryToast(authorized() ? session.id+':'+session.version : null, refreshing ? 'pending' : issue ? 'failed' : current ? 'ready' : 'pending')
- const retry=issue && <RefreshButton loading={refreshing} failure={!current ? issue : null} onRefresh={()=>{
+ const retry=issue && <RefreshButton appearance={current ? 'refresh' : 'retry'} loading={refreshing} failure={!current ? issue : null} onRefresh={()=>{
   const refresh = () => setReload(n=>n+1)
   if(awaitingHistory.current) refresh()
   else recovery.retry(refresh)
  }} />
- if(!current)return issue ? <ContentError title={issue} action={retry} /> : <div role="status" className="sr-only">당시 중량 검토 확인 중…</div>
+ if(!current)return issue ? <Card><h2>중량 변경 승인 이력</h2><ReadError action={retry} /></Card> : <div role="status" className="sr-only">당시 중량 검토 확인 중…</div>
  const loadSemantics = current.loadSemanticsByExercise ?? session.loadSemanticsByExercise
  const approvals=current.approvals.filter(a=>a.source==='WORKOUT_REVIEW')
  const weights:WeightSummary[]=(frozen?.exercises??[]).flatMap(item=>{

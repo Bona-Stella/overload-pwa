@@ -1,11 +1,11 @@
-import { iconGlyphs } from '../icons/glyphs.ts'
+import { Glyph } from '../icons/Glyph.tsx'
 import type { ReactNode } from 'react'
 import { Button } from '../ui.tsx'
 import styles from './CircleCheck.module.css'
 
 export function CircleCheckMark({ checked, animated }: { checked: boolean; animated?: boolean }) {
   return <span className={styles.mark} data-checked={checked || undefined} data-animated={animated || undefined} aria-hidden="true">
-    {animated ? <span>{iconGlyphs.check}</span> : checked ? iconGlyphs.check : ''}
+    {animated ? <span><Glyph name="check" /></span> : checked ? <Glyph name="check" /> : ''}
   </span>
 }
 

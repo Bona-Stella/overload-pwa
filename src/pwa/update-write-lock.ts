@@ -1,6 +1,7 @@
 // The candidate Worker takes this lock exclusively through the activation request.
 const updateWriteLock = 'overload.pwa.update-writes'
 // Both releases must understand the current IndexedDB documents and sealed workout requests.
+export const workoutDatabaseName = 'overload.workout.v1'
 export const workoutDatabaseVersion = 5
 export const workoutResumeFormat = `workout-idb${workoutDatabaseVersion}-document2-sealed1`
 let prepared = false

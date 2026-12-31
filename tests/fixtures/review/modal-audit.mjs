@@ -31,7 +31,7 @@ export async function auditMessageDialog({ send, evaluate }, use, expectedTone) 
           return getComputedStyle(dialog.parentElement).getPropertyValue('--radius-card').trim();
         }
         const title = dialog.querySelector('[data-dialog-heading]'), icon = dialog.querySelector('[data-feedback-icon]');
-        const actions = [...dialog.querySelectorAll('button:not([data-close-text]), button[data-modal-neutral], button[data-appearance]')];
+        const actions = [...dialog.querySelectorAll('button:not([data-dialog-close]), button[data-modal-neutral], button[data-appearance]')];
         const descriptions = [...dialog.querySelectorAll(':scope > [data-dialog-description], :scope > p, :scope > .stack > p')];
         const descriptionBlocks = dialog.querySelectorAll(':scope > :is([data-dialog-description], p, ul, .notice), :scope > .stack > :is([data-dialog-description], p, ul, .notice)');
         const actionGaps = [...descriptionBlocks].flatMap(block => {
@@ -55,8 +55,7 @@ export async function auditMessageDialog({ send, evaluate }, use, expectedTone) 
           descriptions: descriptions.map(p => ({text: p.innerText, aligned: getComputedStyle(p).textAlign,
             words: getComputedStyle(p).wordBreak, fits: p.scrollWidth <= p.clientWidth})),
           actions: actions.map(b => ({label: b.innerText, background: getComputedStyle(b).backgroundColor,
-            text: getComputedStyle(b).color, border: getComputedStyle(b).borderWidth, disabled: b.disabled,
-            recovery: b.matches('.recovery-action, [data-appearance="recovery"]')})),
+            text: getComputedStyle(b).color, border: getComputedStyle(b).borderWidth, disabled: b.disabled})),
         });
       }))`)
       assert.ok(sample, `${use} is open at ${width}`)
@@ -72,9 +71,6 @@ export async function auditMessageDialog({ send, evaluate }, use, expectedTone) 
         assert.ok(sample.left >= 16 && sample.right <= width - 16 && sample.width <= 340 && sample.fits, `${use} at ${width}`)
         for (const [left, right] of sample.pairs) assert.ok(left.every((value, i) => Math.abs(value - right[i]) < 0.1), `${use} has equal action sizes at ${width}`)
         for (const p of sample.descriptions) assert.deepEqual([p.aligned, p.words, p.fits], ['center', 'keep-all', true], `${use} at ${width}: ${p.text}`)
-        for (const action of sample.actions.filter(action => action.recovery && !action.disabled)) {
-          assert.deepEqual([action.background, action.text, action.border], ['rgb(240, 241, 244)', 'rgb(17, 18, 22)', '1px'], use)
-        }
       }
       samples.push(sample)
     }

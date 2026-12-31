@@ -1,8 +1,6 @@
 import { lineIcons } from './definition.ts'
 import type { IconDefinition } from './definition.ts'
 
-export const musclePeriod = { path: () => <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></>, width: 16, strokeWidth: 1.8, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
-
 export const weightHistory = { path: "M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2", width: 16, strokeWidth: 1.6, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
 
 const recordLineIcons = lineIcons({

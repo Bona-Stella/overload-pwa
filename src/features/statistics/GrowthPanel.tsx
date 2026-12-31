@@ -1,10 +1,11 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { weightHistory } from '../../components/icons/record.tsx'
 import {catalogGroups} from '../workout-online/catalog-browse.ts'
 import type {CatalogGroup} from '../workout-online/catalog-browse.ts'
 import { growthChartData, growthPointGroups } from './growth-chart.ts'
+import { growthWeight } from './growth.ts'
 import type { ReactNode } from 'react'
 import { RecordChart } from './RecordChart.tsx'
 import { useRecordPreview } from './RecordDisplayContext.ts'
@@ -13,7 +14,7 @@ import { SearchList } from '../../components/SearchList.tsx'
 import { useSearchPages } from '../../components/useSearchPages.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
-import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -28,6 +29,7 @@ import { boundaryError, readAccessDenied } from '../home/load.ts'
 import { dateInZone } from '../home/model.ts'
 import { StatisticsWait } from './StatisticsWait.tsx'
 import styles from './Growth.module.css'
+import catalog from '../workout-online/PublicCatalog.module.css'
 
 type Context = { api: GrowthApi; scope: Scope; period: GrowthPeriod; zone: string; today: string; refreshKey: string; onInvalid: (error: unknown) => void; onOpen: (id: string) => void }
 const amount = (text: string) => { const [whole, part = ''] = text.split('.'); return BigInt(whole) * 1000000n + BigInt(part.padEnd(6, '0')) }
@@ -40,6 +42,7 @@ function GrowthPeriods({ period, pending, onChange }: { period: GrowthPeriod; pe
 }
 
 function GrowthDelta({ point, comparison = false }: { point: GrowthPoint; comparison?: boolean }) {
+  if (point.source === 'FIRST_WORKOUT') return null
   const delta = amount(point.approvedWeightKg) - amount(point.previousWeightKg)
   if (delta === 0n) return null
   const increase = delta > 0n
@@ -57,36 +60,42 @@ function GrowthCount({ count, partial = false }: { count?: number; partial?: boo
   return <span>{count===undefined?'':`${partial?'불러온 ':''}${count}건`}</span>
 }
 
-function GrowthAnalysis({ controls, latest, count, partial, zone, children }: {
-  controls?: ReactNode; latest?: GrowthPoint; count?: number; partial?: boolean; zone: string; children: ReactNode
+function GrowthAnalysis({ controls, points, partial, zone, children }: {
+  controls?: ReactNode; points?: GrowthPoint[]; partial?: boolean; zone: string; children: ReactNode
 }) {
+  const approvals = points?.filter(point => point.source !== 'FIRST_WORKOUT')
+  const latest = approvals?.[0] ?? points?.[0]
+  const load = latest?.loadSemantics === 'ASSISTANCE' ? '보조 중량' : '중량'
+  const first = latest?.source === 'FIRST_WORKOUT'
   return <Card>
-    <div className={styles.heading}><h2>성장 분석</h2><span>공식 승인 중량</span></div>
+    <div className={styles.heading}><h2>성장 분석</h2><span>첫 기록 · 승인 중량</span></div>
     {controls}
     <div className={styles.summary}>
       <div className={styles.latestRow}>
         <div className={styles.latest}>
-          <span>{latest?.loadSemantics === 'ASSISTANCE' ? '최신 공식 승인 보조 중량' : '최신 공식 승인 중량'}</span>
-          <strong className="growth-latest">{latest?<>{latest.approvedWeightKg}<small>kg</small></>:count !== undefined && '미확인'}</strong>
-          {latest&&<time dateTime={latest.occurredAt}>최근 승인 · {new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',timeZone:zone}).format(new Date(latest.occurredAt))}</time>}
+          <span>{first ? '첫 운동 기록' : '최신 공식 승인'} {load}</span>
+          <strong className="growth-latest">{latest?<>{growthWeight(latest)}<small>kg</small></>:points && '기록 없음'}</strong>
+          {latest&&<time dateTime={latest.occurredAt}>{first ? '첫 운동' : '최근 승인'} · {new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',timeZone:zone}).format(new Date(latest.occurredAt))}</time>}
         </div>
         {latest&&<GrowthDelta point={latest} comparison />}
       </div>
       <div className={styles.countRow}>
         <span><Icon icon={weightHistory} />승인 중량 변경</span>
-        <GrowthCount count={count} partial={partial} />
+        <GrowthCount count={approvals?.length} partial={partial} />
       </div>
     </div>
     {children}
-    <p className="muted small">공식 승인 중량만 성장 그래프에 반영하며 일반 운동 세트와 디로딩 중량은 포함하지 않습니다.</p>
+    <p className="muted small">루틴별 첫 기록은 그 운동을 처음 한 날 완료한 가장 무거운 중량(보조 중량은 가장 적은 값)이에요. 그다음부터는 승인한 중량만 성장 그래프에 표시하고, 일반 세트와 디로딩 중량은 넣지 않아요.</p>
   </Card>
 }
 
 function GrowthChartSection({ points, zone }: { points: GrowthPoint[]; zone: string }) {
   const weightLabel = points[0]?.loadSemantics === 'ASSISTANCE' ? '보조 중량' : '중량'
   return <section className={styles.chart} aria-label={weightLabel + ' 변화 그래프'}>
-    <div className={styles.heading}><h3>{weightLabel} 변화 그래프</h3>{points.length>0&&<span className={styles.legend}>승인 {weightLabel}</span>}</div>
-    <p className="muted small">공식 승인 기록 기준 · kg</p>
+    <div className={styles.heading}><h3>{weightLabel} 변화 그래프</h3>{points.length>0&&<span className={styles.legends}>
+      {points.some(point => point.source === 'FIRST_WORKOUT') && <span className={styles.legend} data-start>첫 기록</span>}
+      <span className={styles.legend}>승인 {weightLabel}</span></span>}</div>
+    <p className="muted small">첫 운동 기록과 공식 승인 기준 · kg</p>
     <GrowthGraph points={points} zone={zone} />
   </section>
 }
@@ -95,7 +104,7 @@ function GrowthHistoryCard({ points, name, zone, onOpen, partial = false }: {
   points: GrowthPoint[]; name: string; zone: string; onOpen: (id: string) => void; partial?: boolean
 }) {
   return <Card className={styles.historyCard}>
-    <div className={styles.heading}><h2>승인 중량 변경 이력</h2><GrowthCount count={points.length} partial={partial} /></div>
+    <div className={styles.heading}><h2>중량 변화 이력</h2><GrowthCount count={points.length} partial={partial} /></div>
     {points.length>0&&<ul className={styles.historyList}>{points.toReversed().map(p=><li key={p.id}><GrowthEvent point={p} name={name} zone={zone} onOpen={onOpen} /></li>)}</ul>}
   </Card>
 }
@@ -112,7 +121,7 @@ export function GrowthGraph({ points, zone }: { points: GrowthPoint[]; zone: str
       {points.length ? <RecordChart data={data} kind="line" unit="kg" label={points[0]?.loadSemantics === 'ASSISTANCE' ? '승인 보조 중량 변화' : '승인 중량 변화'} timeZone={zone}
         selectedId={selected?.id} onPointSelect={select} onPointPreview={id => {
           if (!selection || !groups.get(id)?.includes(selection)) select(id)
-        }} /> : <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="선택한 기간에 승인 중량 변경 기록이 없어요" />}
+        }} /> : <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="이 기간에는 승인 중량 변경 기록이 없어요" description="다른 기간을 선택해 보세요." />}
     </div>
     {selected && <div className={styles.chartSelection} aria-label="선택한 승인 기록">
       <div className={styles.selectionFacts} aria-live="polite">
@@ -121,22 +130,22 @@ export function GrowthGraph({ points, zone }: { points: GrowthPoint[]; zone: str
         <span className={styles.eventValues}><GrowthWeights point={selected} /><GrowthDelta point={selected} /></span>
       </div>
       {group && group.length > 1 && <div className={styles.overlapControls} aria-label="같은 위치의 승인 기록">
-        <Button compact variant="quiet" aria-label="이전 승인점" onClick={() => select(group[(index + group.length - 1) % group.length])}>{iconGlyphs.previous}</Button>
+        <Button compact variant="quiet" aria-label="이전 승인점" onClick={() => select(group[(index + group.length - 1) % group.length])}><Glyph name="previous" /></Button>
         <span>{index + 1}/{group.length}</span>
-        <Button compact variant="quiet" aria-label="다음 승인점" onClick={() => select(group[(index + 1) % group.length])}>{iconGlyphs.next}</Button>
+        <Button compact variant="quiet" aria-label="다음 승인점" onClick={() => select(group[(index + 1) % group.length])}><Glyph name="next" /></Button>
       </div>}
     </div>}
   </>
 }
-function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context }: Context & { query: string; onQuery:(value:string)=>void; selected?:string; onClear:()=>void; onSelect: (value: GrowthExercise) => void }) {
-  const { api, scope, period, zone, today, onInvalid, refreshKey } = context
+/** Any period: the period is chosen after the exercise, so the list must not hide older ones. */
+function SearchResults({ query, onQuery, selected, onClear, onSelect, searchOpen, setSearchOpen, ...context }: Omit<Context, 'period'> & { searchOpen: boolean; setSearchOpen: (open: boolean) => void; query: string; onQuery:(value:string)=>void; selected?:string; onClear:()=>void; onSelect: (value: GrowthExercise) => void }) {
+  const { api, scope, zone, today, onInvalid, refreshKey } = context
   const { userId, dataGeneration } = scope
   const [tag, setTag] = useState('ALL')
-  const [searchOpen, setSearchOpen] = useState(false)
   const [retry, retrySearch] = useState(0)
   const [retrying, setRetrying] = useState<{ key: string; attempt: number }>()
   const term = query.trim()
-  const searchContext = JSON.stringify([userId, dataGeneration, period, zone, today])
+  const searchContext = JSON.stringify([userId, dataGeneration, zone, today])
   const queryKey = JSON.stringify([searchContext, refreshKey, term, tag])
   const { retained, current, publishPage, clearPages } = useSearchPages<{ key: string; rows: GrowthExercise[]; next: number | null }>(searchContext, queryKey)
   const [failure, setFailure] = useState<{ key: string; message: string; offset?: number }>()
@@ -152,7 +161,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     if (currentKey) return () => flight.current?.abort()
     const abort = new AbortController()
     flight.current = abort
-    void readWithDeadline(abort.signal, signal => api.search({ userId, dataGeneration }, period, zone, term, 0, signal, tag))
+    void readWithDeadline(abort.signal, signal => api.search({ userId, dataGeneration }, 'all', zone, term, 0, signal, tag))
       .then(result => {
         if (abort.signal.aborted) return
         publishPage({ key: queryKey, rows: result.exercises, next: result.nextOffset })
@@ -160,14 +169,14 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
       }).catch((error: unknown) => {
         if (abort.signal.aborted) return
         if (readAccessDenied(error) || boundaryError(error)) clearPages()
-        reportInvalid(error)
+        if (boundaryError(error)) reportInvalid(error)
         setFailure({ key: queryKey, message: readFailure(error, '과거 운동을 불러오지 못했어요.') })
       }).finally(() => {
         if (flight.current === abort) flight.current = null
         setRetrying(value => value?.key === queryKey && value.attempt === retry ? undefined : value)
       })
     return () => { abort.abort(); flight.current?.abort() }
-  }, [api, userId, dataGeneration, period, zone, term, searchOpen, tag, queryKey, currentKey, retry, publishPage, clearPages])
+  }, [api, userId, dataGeneration, zone, term, searchOpen, tag, queryKey, currentKey, retry, publishPage, clearPages])
 
   const closeSearch = () => { flight.current?.abort(); setSearchOpen(false) }
   async function more() {
@@ -178,7 +187,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     flight.current = abort
     setPaging(request)
     try {
-      const result = await readWithDeadline(abort.signal, signal => api.search(scope, period, zone, term, offset, signal, tag))
+      const result = await readWithDeadline(abort.signal, signal => api.search(scope, 'all', zone, term, offset, signal, tag))
       if (abort.signal.aborted) return
       const rows = [...new Map([...current.rows, ...result.exercises].map(row => [row.standardExerciseId, row])).values()]
       publishPage({ ...current, rows, next: result.nextOffset })
@@ -187,7 +196,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
       if (abort.signal.aborted) return
       const denied = readAccessDenied(error) || boundaryError(error)
       if (denied) clearPages()
-      onInvalid(error)
+      if (boundaryError(error)) onInvalid(error)
       setFailure({ key: queryKey, message: readFailure(error, '운동을 더 불러오지 못했어요.'), offset: denied ? undefined : offset })
     } finally {
       if (flight.current === abort) flight.current = null
@@ -198,14 +207,14 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   const feedback = useReadErrorToast(searchOpen && retained && !retryBusy && !moreBusy ? issue?.message : null)
   const recovery = useReadRecoveryToast(searchOpen ? queryKey : null, retryBusy || moreBusy ? 'pending' : issue ? 'failed' : current ? 'ready' : 'pending')
   return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:setTag}}
-    onSearchOpenChange={setSearchOpen} onCloseSearch={closeSearch} query={query} onQuery={onQuery} selected={selected}
+    defaultOpen onSearchOpenChange={setSearchOpen} onCloseSearch={closeSearch} query={query} onQuery={onQuery} selected={selected}
     onClear={() => { closeSearch(); onClear() }} label="과거 운동 검색" issue={issue?.message}
     emptyConfirmed={!!retained} loading={!retained && !issue} resultsPending={!current}
     options={rows.map(exercise => ({ id: exercise.standardExerciseId, exerciseId: exercise.standardExerciseId, ...recordExerciseOption(exercise) }))}
-    emptyTitle="선택 기간에 승인 이력이 있는 운동이 없어요"
+    emptyTitle={term || tag !== 'ALL' ? undefined : '아직 기록이 있는 운동이 없어요'}
     onSelect={id=>{const row=current?.rows.find(e=>e.standardExerciseId===id);if(row){closeSearch();onSelect(row)}}}
     resultsFooter={issue
-      ? <RefreshButton loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => recovery.retry(() => {
+      ? <RefreshButton appearance={rows.length ? 'refresh' : 'retry'} loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => recovery.retry(() => {
         if (issue.offset !== undefined && current) void more()
         else {
           setRetrying({ key: queryKey, attempt: retry + 1 })
@@ -253,7 +262,7 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
       .catch(error => {
         if (abort.signal.aborted) return
         if (readAccessDenied(error) || boundaryError(error)) setView(null)
-        reportInvalid(error)
+        if (boundaryError(error)) reportInvalid(error)
         setFailure({ period: requestPeriod, message: readFailure(error, '승인 이력을 불러오지 못했어요.') })
       }).finally(() => {
         if (flight.current === abort) flight.current = null
@@ -307,7 +316,7 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
       } else {
         setMoreIssue('이전 승인 이력을 불러오지 못했어요.')
       }
-      onInvalid(error)
+      if (boundaryError(error)) onInvalid(error)
     } finally {
       if (flight.current === abort) flight.current = null
       if (!abort.signal.aborted) setMoreBusy(false)
@@ -319,36 +328,50 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
   const pendingPeriod = !failureMessage || retrying ? queuedPeriod : undefined
   return <>
     <GrowthAnalysis controls={<GrowthPeriods period={period} pending={pendingPeriod} onChange={changePeriod} />}
-      latest={view?.points[0]} count={view?.points.length} partial={view?.next != null} zone={zone}>
+      points={view?.points} partial={view?.next != null} zone={zone}>
       {view && <GrowthChartSection points={view.points} zone={zone} />}
-      {!view && failureMessage && <ContentError embedded title={failureMessage} action={<RefreshButton loading={retrying} failure={failureMessage} onRefresh={() => recovery.retry(reload)} />} />}
-      {view?.next && <><p className="muted small">일부 승인 이력입니다. 이전 이력을 더 불러올 수 있습니다.</p>
+      {!view && failureMessage && <ReadError action={<RefreshButton appearance="retry" loading={retrying} failure={failureMessage} onRefresh={() => recovery.retry(reload)} />} />}
+      {view?.next && <><p className="muted small">최근 승인 이력이에요. 이전 이력을 더 불러올 수 있어요.</p>
         {moreIssue ? <RefreshButton locked={!!queuedPeriod} loading={moreBusy} onRefresh={() => recovery.retry(() => void more())} />
           : <Button pending={!!queuedPeriod} loading={moreBusy} onClick={() => void more()}>이전 승인 더 보기</Button>}</>}
     </GrowthAnalysis>
     {view && <GrowthHistoryCard points={view.points} name={exercise.name} zone={zone} onOpen={onOpen} partial={view.next !== null} />}
     {view && failureMessage && <RefreshButton loading={retrying} onRefresh={() => recovery.retry(reload)} />}
-    <StatisticsWait pending={!view && !failureMessage} label="승인 이력을 불러오는 중입니다." />
+    <StatisticsWait pending={!view && !failureMessage} label="승인 이력을 불러오고 있어요." />
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
-export function GrowthPanel({ api, scope, refreshKey, onInvalid, onOpen, onBack, backLabel, clock = new Date() }: Omit<Context, 'period' | 'zone' | 'today'> & { onBack?: () => void; backLabel?: string; clock?: Date }) {
-  const preview=useRecordPreview()
-  const [period, setPeriod] = useState<GrowthPeriod>('3'), [query, setQuery] = useState(''), [selected, setSelected] = useState<GrowthExercise | null>(null)
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const controls=<GrowthPeriods period={period} onChange={setPeriod} />
-  const context = { api, scope, period, zone, today: dateInZone(clock, zone), onInvalid, onOpen, refreshKey }
-  const key = [scope.userId, scope.dataGeneration].join(':')
-  return <div className={`stack growth-screen ${styles.screen}`}>
+type GrowthScreen = { onBack?: () => void; backLabel?: string }
+
+export function GrowthPanel({ onOpen, ...props }: Omit<Context, 'period' | 'zone' | 'today'> & GrowthScreen & { clock?: Date }) {
+  const preview = useRecordPreview()
+  return preview ? <PreviewGrowth data={preview} onOpen={onOpen} onBack={props.onBack} backLabel={props.backLabel} /> : <ServerGrowth {...props} onOpen={onOpen} />
+}
+
+/** The list opens with the screen and fills it until an exercise is chosen. Closing it without a choice leaves the empty card. */
+function GrowthFrame({ searchOpen, chosen, search, onBack, backLabel, children }: GrowthScreen & { searchOpen: boolean; chosen: boolean; search: ReactNode; children: ReactNode }) {
+  const choosing = searchOpen && !chosen
+  return <div className={`stack growth-screen ${styles.screen}${choosing ? ' ' + catalog.catalogList : ''}`}>
     <RecordSubpageHeader title="성장 추적" onBack={onBack} backLabel={backLabel} />
-    {preview?<PreviewGrowth data={preview} onOpen={onOpen} />:<>
-      <Card className={styles.searchCard}><h2>분석할 운동</h2><SearchResults key={key} {...context} query={query} onQuery={setQuery} selected={selected?.name} onClear={()=>{setSelected(null);setQuery('')}} onSelect={value=>{setSelected(value);setQuery('')}} /></Card>
-      {selected?<Selected key={JSON.stringify([key, selected.standardExerciseId, zone])} {...context} exercise={selected} onPeriod={setPeriod} />:<GrowthAnalysis controls={controls} zone={zone}><EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title="분석할 운동을 선택해 주세요" /></GrowthAnalysis>}
-    </>}
+    <Card className={choosing ? `${styles.searchCard} ${catalog.catalogCard}` : styles.searchCard}><h2>분석할 운동</h2>{search}</Card>
+    {chosen ? children : !searchOpen && <EmptyState icon={<FeedbackIcon name="search" size={24} />} title="분석할 운동을 선택해 주세요" description="첫 기록과 승인한 중량의 변화를 보여드려요." />}
   </div>
 }
 
-function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:string)=>void }) {
+function ServerGrowth({ api, scope, refreshKey, onInvalid, onOpen, onBack, backLabel, clock = new Date() }: Omit<Context, 'period' | 'zone' | 'today'> & GrowthScreen & { clock?: Date }) {
+  const [period, setPeriod] = useState<GrowthPeriod>('3'), [query, setQuery] = useState(''), [selected, setSelected] = useState<GrowthExercise | null>(null)
+  const [searchOpen, setSearchOpen] = useState(true)
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const context = { api, scope, period, zone, today: dateInZone(clock, zone), onInvalid, onOpen, refreshKey }
+  const key = [scope.userId, scope.dataGeneration].join(':')
+  return <GrowthFrame searchOpen={searchOpen} chosen={!!selected} onBack={onBack} backLabel={backLabel}
+    search={<SearchResults key={key} {...context} searchOpen={searchOpen} setSearchOpen={setSearchOpen} query={query} onQuery={setQuery} selected={selected?.name}
+      onClear={()=>{setSelected(null);setQuery('')}} onSelect={value=>{setSelected(value);setQuery('')}} />}>
+    {selected && <Selected key={JSON.stringify([key, selected.standardExerciseId, zone])} {...context} exercise={selected} onPeriod={setPeriod} />}
+  </GrowthFrame>
+}
+
+function PreviewGrowth({ data, onOpen, ...screen }: GrowthScreen & { data:RecordPreviewData; onOpen:(id:string)=>void }) {
  const [tag,setTag]=useState('ALL')
  const [period,setPeriod]=useState<GrowthPeriod>('3'),[query,setQuery]=useState('')
  const from=(()=>{
@@ -358,7 +381,7 @@ function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:st
   d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()))
   return d.toISOString().slice(0,10)
  })()
- const [selected,setSelected]=useState(()=>data.growthCandidates('3','','ALL')[0]?.id??'')
+ const [selected,setSelected]=useState(''),[searchOpen,setSearchOpen]=useState(true)
  const exercise=data.definitions.find(e=>e.id===selected)
  const rows=data.growth.filter(p=>p.exerciseId===selected&&p.date>=from)
  const points: GrowthPoint[] = rows.toReversed().map(p => ({
@@ -367,18 +390,18 @@ function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:st
    approvedWeightKg: p.kg, previousWeightKg: p.previousKg, occurredAt: p.date + 'T10:00:00Z',
    recordedAt: p.date + 'T10:00:00Z', source: 'WORKOUT', sessionId: p.sessionId,
  }))
- const candidates=data.growthCandidates(period,query,tag as CatalogGroup|'ALL')
- return <>
-  <Card className={styles.searchCard}><h2>분석할 운동</h2><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:tag=>{setTag(tag);setSelected('');setQuery('')}}} query={query} onQuery={setQuery} selected={exercise?.name} label="과거 운동 검색" options={candidates.map(exercise => ({ id: exercise.id, exerciseId: exercise.id, ...recordExerciseOption({
+ const candidates=data.growthCandidates('all',query,tag as CatalogGroup|'ALL')
+ return <GrowthFrame {...screen} searchOpen={searchOpen} chosen={!!exercise}
+  search={<SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:setTag}} defaultOpen onSearchOpenChange={setSearchOpen} query={query} onQuery={setQuery} selected={exercise?.name} label="과거 운동 검색" options={candidates.map(exercise => ({ id: exercise.id, exerciseId: exercise.id, ...recordExerciseOption({
       name: exercise.name, regionCode: exercise.reviewedRegionCode,
       primaryMuscleName: exercise.muscles?.find(muscle => muscle.id === exercise.firstPrimaryMuscleId)?.name,
-    }) }))} onSelect={id=>{setSelected(id);setQuery('')}} onClear={()=>{setQuery('');setSelected('')}} /></Card>
-  <GrowthAnalysis controls={<GrowthPeriods period={period} onChange={setPeriod} />} latest={points[0]} count={points.length} zone="Asia/Seoul">
+    }) }))} onSelect={id=>{setSelected(id);setQuery('')}} onClear={()=>{setQuery('');setSelected('')}} />}>
+  <GrowthAnalysis controls={<GrowthPeriods period={period} onChange={setPeriod} />} points={points} zone="Asia/Seoul">
     <GrowthChartSection key={selected} points={points} zone="Asia/Seoul" />
   </GrowthAnalysis>
-  <GrowthHistoryCard points={points} name={exercise?.name??'운동'} zone="Asia/Seoul" onOpen={onOpen} />
-  <p className="muted small">UI 검토 · 합성 승인 이력 · 실제 API와 영구 저장에 연결하지 않습니다.</p>
- </>
+  <GrowthHistoryCard points={points} name={exercise?.name ?? ''} zone="Asia/Seoul" onOpen={onOpen} />
+  <p className="muted small">UI 검토 · 합성 승인 이력 · 실제 API와 영구 저장에 연결하지 않아요.</p>
+ </GrowthFrame>
 }
 
 function eventTime(occurredAt: string, zone: string, hoursOnly = false) {
@@ -393,7 +416,8 @@ function eventTime(occurredAt: string, zone: string, hoursOnly = false) {
 }
 
 function GrowthWeights({ point }: { point: GrowthPoint }) {
-  return <span className={styles.weights}>{point.loadSemantics === 'ASSISTANCE' && '보조 중량 '}{point.previousWeightKg}kg {iconGlyphs.forward} <b>{point.approvedWeightKg}kg</b></span>
+  if (point.source === 'FIRST_WORKOUT') return <span className={styles.weights}>첫 기록 <b>{point.performedWeightKg}kg</b></span>
+  return <span className={styles.weights}>{point.loadSemantics === 'ASSISTANCE' && '보조 중량 '}{point.previousWeightKg}kg → <b>{point.approvedWeightKg}kg</b></span>
 }
 
 function GrowthEvent({ point, name, zone, onOpen }: { point: GrowthPoint; name: string; zone: string; onOpen: (id: string) => void }) {
@@ -408,6 +432,6 @@ function GrowthEvent({ point, name, zone, onOpen }: { point: GrowthPoint; name: 
       </span>
       <span className={styles.eventValues}><GrowthWeights point={point} /><GrowthDelta point={point} /></span>
     </span>
-    <span className={styles.detail} aria-label={sessionId ? '운동 기록 상세' : '연결 운동 기록 없음'}>{sessionId ? iconGlyphs.next : '–'}</span>
+    <span className={styles.detail} aria-label={sessionId ? '운동 기록 상세' : '연결 운동 기록 없음'}>{sessionId ? <Glyph name="next" /> : '–'}</span>
   </Tag>
 }

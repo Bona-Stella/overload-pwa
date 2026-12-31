@@ -1,6 +1,6 @@
 import { motionPreference, workoutMotionAllowed } from './workoutMotion.ts'
 
-const startScrollDuration = 400
+const startScrollDuration = 250
 
 function scrollAfterStart(page: Element, target: number, signal: AbortSignal) {
   const from = page.scrollTop

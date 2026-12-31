@@ -6,6 +6,7 @@
 
 :8081 {
 	root * /srv/pwa
+	encode zstd gzip
 	header X-Content-Type-Options nosniff
 
 	@internal path /api /api/* /oauth2 /oauth2/* /login/oauth2 /login/oauth2/* /auth/google /auth/google/* /admin /admin/* /_ops /_ops/* /actuator /actuator/* /__review /__review/* /tests /tests/* /.* /*/.*

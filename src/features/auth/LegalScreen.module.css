@@ -5,9 +5,19 @@
 .document :is(h2, h3, p, ul) { margin: 0; }
 .document h2 { font-size: 17px; }
 .document h3 { font-size: 15px; }
-.document ul { padding-inline-start: 1.3rem; }
-.document li, .table { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
-.table { overflow-x: auto; }
-.table table { width: 100%; border-collapse: collapse; text-align: start; }
-.table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
+.document > ul { padding-inline-start: 1.3rem; }
+.document li, .items { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+/* The documents' tables as stacked rows: the first column is the row's name. */
+.items { word-break: keep-all; }
+.items > p, .items small { color: var(--text-muted); font-size: 12px; line-height: 1.6; }
+.items > p { padding-bottom: 6px; }
+.items :is(dl, dd) { margin: 0; }
+.items dl > div { display: grid; gap: 2px; padding-block: 10px; border-top: 1px solid var(--border-subtle); }
+.items dt { font-weight: 600; }
+.notice { display: grid; gap: 16px; min-width: 0; word-break: keep-all; }
+.notice section { display: grid; gap: 4px; min-width: 0; }
+.notice section h2 { margin: 0; font-size: 15px; line-height: var(--type-body-line); }
+.notice p { line-height: var(--type-body-line); }
+.notice .noticeMeta { display: flex; align-items: center; gap: 10px; margin-top: -6px; color: var(--text-muted); font-size: 12px; }
+.noticeLinks { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: -12px; }
 .document a { color: inherit; text-decoration: underline; }

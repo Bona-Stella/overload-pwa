@@ -8,7 +8,7 @@ export function durationSeconds(parts: ReturnType<typeof durationParts>) {
   if (!Object.values(parts).every(part => /^\d+$/.test(part))) throw Error('시간·분·초를 확인해 주세요.')
   const total = Number(parts.hours) * 3600 + Number(parts.minutes) * 60 + Number(parts.seconds)
   if (Number(parts.minutes) > 59 || Number(parts.seconds) > 59 || total > 86400)
-    throw Error('시간은 0~24, 분·초는 0~59 범위이며 전체 시간은 24시간 이하여야 합니다.')
+    throw Error('시간은 0~24, 분·초는 0~59 범위이며 전체 시간은 24시간 이하여야 해요.')
   return String(total)
 }
 

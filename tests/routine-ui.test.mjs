@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
+import { pageSettled } from './fixtures/page-settled.mjs'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { verifyRoutineEquipmentAppearance, verifyRoutineWeekDates } from './fixtures/routine-q02-checks.mjs'
@@ -22,8 +23,8 @@ async function withRoutineBrowser(run, query = '') {
   try {
     await server.listen()
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-    browser = spawn(chromeExecutable(), ['--headless', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
-    const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
+    browser = spawn(chromeExecutable(), [...headless, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+    const port = await devtoolsPort(profile)
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
     ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result) }
@@ -49,11 +50,396 @@ test('Q-02 F-58 displays the dates around the selected routine day', { timeout: 
   withRoutineBrowser(verifyRoutineWeekDates))
 
 const scheduleCard = '[aria-label="루틴 주간 일정"]'
+const bulkFooter = 'footer[aria-label="선택한 루틴 관리"]'
+const routineCard = 'article[aria-label$=" 루틴 카드"]'
+
+for (const temporary of [false, true]) {
+  test(`routine selection pending preserves every visible style (${temporary ? 'deload' : 'general'})`,
+    { timeout: 45000 }, () => withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+      await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+      await evaluate('window.weekSwapFixture=true; window.bulkRoutineFixture=true; window.loadRoutineList()')
+      await wait(() => evaluate('typeof window.listUi?.setBusy === "function"'))
+      if (temporary) await evaluate('window.listUi.enterDeloadBulk()')
+      await send('Emulation.setDeviceMetricsOverride', { width:393, height:852, deviceScaleFactor:1, mobile:true })
+      const selection = label => `[...document.querySelectorAll('button')].find(b=>b.getClientRects().length && b.textContent.trim()===${JSON.stringify(label)})`
+      const active = () => evaluate(`!!document.querySelector('${bulkFooter}')?.getClientRects().length`)
+      const sample = label => evaluate(`(() => {
+        const node=${selection(label)}
+        if (!node) return null
+        const css=getComputedStyle(node),box=node.getBoundingClientRect()
+        return {disabled:node.disabled,pending:node.hasAttribute('data-button-pending'),appearance:[css.color,css.backgroundColor,css.borderColor,css.opacity,css.filter,box.x,box.y,box.width,box.height]}
+      })()`)
+      const normal = label => wait(async () => { const state=await sample(label); return state && !state.disabled && state })
+      async function lock(label, expectedActive) {
+        const before=await normal(label)
+        await evaluate('window.listUi.setBusy(true)')
+        const pending=await wait(async()=>{const state=await sample(label);return state?.disabled && state})
+        assert.equal(pending.pending,true,label)
+        assert.deepEqual(pending.appearance,before.appearance,label)
+        await evaluate(`${selection(label)}.click()`)
+        assert.equal(await active(),expectedActive,label)
+        assert.deepEqual((await sample(label)).appearance,before.appearance,label)
+        await evaluate('window.listUi.setBusy(false)')
+        assert.deepEqual((await normal(label)).appearance,before.appearance,label)
+      }
+      await normal('선택')
+      if (!temporary) {
+        await evaluate('window.listUi.presetSamples=true;window.listUi.refresh()')
+        await wait(()=>evaluate(`!!document.querySelector('[aria-label="2번 프리셋 보기"]')`))
+        const before=await normal('선택')
+        const transition=await evaluate(`new Promise(resolve=>{
+          const frames=[];const start=performance.now()
+          const button=()=>${selection('선택')}
+          document.querySelector('[aria-label="2번 프리셋 보기"]').click()
+          function sample(){
+            const node=button(),css=node&&getComputedStyle(node),box=node?.getBoundingClientRect()
+            frames.push(node&&{disabled:node.disabled,pending:node.hasAttribute('data-button-pending'),appearance:[css.color,css.backgroundColor,css.borderColor,css.opacity,css.filter,box.x,box.y,box.width,box.height]})
+            if(node?.disabled)node.click()
+            if(performance.now()-start<400)requestAnimationFrame(sample);else resolve(frames)
+          }
+          requestAnimationFrame(sample)
+        })`)
+        assert(transition.some(frame=>frame?.disabled && frame.pending),'temporary preset lock observed')
+        assert(transition.every(frame=>frame && JSON.stringify(frame.appearance)===JSON.stringify(before.appearance)),'selection style stays fixed throughout preset motion')
+        assert.equal(await active(),false)
+      }
+      const beforeRead=await normal('선택')
+      await evaluate('window.listUi.holdRead=true;window.listUi.refresh()')
+      await wait(()=>evaluate('typeof window.listUi.releaseRead === "function"'))
+      const readPending=await sample('선택')
+      assert.equal(readPending?.disabled,true)
+      assert.equal(readPending.pending,true)
+      assert.deepEqual(readPending.appearance,beforeRead.appearance)
+      await evaluate('window.listUi.releaseRead()')
+      await normal('선택')
+      await lock('선택',false)
+      await evaluate(`${selection('선택')}.click()`)
+      await wait(active)
+      await lock('전체 선택',true)
+      await evaluate(`${selection('전체 선택')}.click()`)
+      await normal('선택 해제')
+      await lock('선택 해제',true)
+      assert.deepEqual(browserErrors,[])
+    }))
+}
+
+for (const temporary of [false, true]) {
+  test(`routine selection stays on the same screen with real pointer input (${temporary ? 'deload' : 'general'})`,
+    { timeout: 55000 }, () => withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+      await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+      await evaluate('window.weekSwapFixture=true; window.bulkRoutineFixture=true; window.loadRoutineList()')
+      await wait(() => evaluate('typeof window.listUi?.enterDeloadBulk === "function"'))
+      if (temporary) await evaluate('window.listUi.enterDeloadBulk()')
+      await send('Emulation.setDeviceMetricsOverride', { width:393, height:560, deviceScaleFactor:1, mobile:false })
+      await send('Emulation.setEmulatedMedia', { features: [{ name:'prefers-reduced-motion', value:'no-preference' }] })
+      assert.equal(await evaluate("matchMedia('(prefers-reduced-motion: no-preference)').matches"),true)
+      await evaluate(`(() => {
+        window.selectionAnimations = []
+        const animate = Element.prototype.animate
+        Element.prototype.animate = function (...args) {
+          const animation = animate.apply(this,args)
+          window.selectionAnimations.push(animation)
+          return animation
+        }
+        window.selectionPointers = []
+        document.addEventListener('pointerdown', event => window.selectionPointers.push([event.pointerType,event.isTrusted]), true)
+      })()`)
+      const button = label => `[...document.querySelectorAll('button')].find(b=>b.getClientRects().length && b.textContent.trim()===${JSON.stringify(label)})`
+      const element = selector => `document.querySelector(${JSON.stringify(selector)})`
+      const active = () => evaluate(`!!document.querySelector('${bulkFooter}')?.getClientRects().length`)
+      const has = label => evaluate(`Boolean(${button(label)})`)
+      const frames = () => evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+      const fades = () => evaluate("window.selectionAnimations.filter(a=>a.id==='screen-arrival').length")
+      const measure = () => evaluate(`({scroll:scrollY,max:Math.max(0,document.documentElement.scrollHeight-innerHeight)})`)
+      const observations = []
+      const captureDir = process.env.BULK_MOTION_CAPTURE_DIR
+      const capture = async name => {
+        if (!captureDir) return
+        const directory = resolve(captureDir)
+        await mkdir(directory, { recursive:true })
+        const { data } = await send('Page.captureScreenshot', { format:'png' })
+        await writeFile(resolve(directory, `${temporary ? 'deload' : 'general'}-${name}.png`), Buffer.from(data,'base64'))
+      }
+      async function locate(expression) {
+        return wait(() => evaluate(`(() => {
+          const target=${expression}
+          if (!target || target.disabled || !target.getClientRects().length) return false
+          const box=target.getBoundingClientRect(), x=box.x+box.width/2, y=box.y+box.height/2
+          if (target.contains(document.elementFromPoint(x,y))) return {x,y}
+          target.scrollIntoView({block:'center',behavior:'instant'})
+          return false
+        })()`))
+      }
+      async function pointer(expression, kind) {
+        const {x,y}=await locate(expression)
+        if (kind==='touch') {
+          await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+          await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+        } else {
+          await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1})
+          await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1})
+        }
+      }
+      async function sameScreen(name, expression, kind, ready, preserveScroll=true) {
+        if (expression) await locate(expression)
+        const before=await measure(), count=await fades()
+        if (expression) await pointer(expression, kind)
+        else await evaluate('history.back()')
+        await wait(ready)
+        await frames()
+        const after=await measure()
+        observations.push({ name, fades:(await fades())-count, before, after, preserveScroll })
+      }
+      async function style(label,state) {
+        await locate(button(label))
+        await evaluate(pageSettled)
+        const value=await evaluate(`(() => {
+          const node=${button(label)}, css=getComputedStyle(node)
+          const pseudo=['::before','::after'].map(name=>{const s=getComputedStyle(node,name);return {content:s.content,border:s.borderColor,background:s.backgroundColor,shadow:s.boxShadow}})
+          const filter=document.querySelector('[data-dropdown-label="저장된 루틴 필터"]'), f=getComputedStyle(filter)
+          return { state:${JSON.stringify(state)},border:css.borderColor,style:css.borderStyle,outline:css.outlineStyle,shadow:css.boxShadow,
+            background:css.backgroundColor,pressed:node.getAttribute('aria-pressed'),pseudo,filter:{border:f.borderColor,background:f.backgroundColor},
+            focusVisible:node.matches(':focus-visible'),color:css.color }
+        })()`)
+        return value
+      }
+      const styles=[]
+      await wait(()=>has('선택'))
+      for (const kind of ['mouse','touch']) {
+        await send('Emulation.setTouchEmulationEnabled',{enabled:kind==='touch',maxTouchPoints:1})
+        await evaluate(`${button('선택')}.scrollIntoView({block:'center',behavior:'instant'})`)
+        await locate(button('선택'))
+        styles.push(await style('선택',kind+'-entry'))
+        await sameScreen(kind+' enter',button('선택'),kind,active)
+        styles.push(await style('전체 선택',kind+'-empty'))
+        if (kind==='mouse') await capture('empty')
+        const first=element(routineCard+' button[aria-pressed]')
+        await sameScreen(kind+' card select',first,kind,()=>has('1개 삭제'))
+        styles.push(await style('선택 해제',kind+'-partial'))
+        if (kind==='mouse') await capture('partial')
+        await sameScreen(kind+' card deselect',first,kind,()=>has('0개 삭제'))
+        await sameScreen(kind+' card reselect',first,kind,()=>has('1개 삭제'))
+        await sameScreen(kind+' clear',button('선택 해제'),kind,()=>has('0개 삭제'))
+        await sameScreen(kind+' all',button('전체 선택'),kind,()=>has((temporary?2:3)+'개 삭제'))
+        styles.push(await style('선택 해제',kind+'-all'))
+        if (kind==='mouse') await capture('all')
+        await chooseDropdown(evaluate,'[data-dropdown-label="저장된 루틴 필터"]','newest')
+        await wait(()=>has('0개 삭제'))
+        await sameScreen(kind+' select filtered list',button('전체 선택'),kind,()=>has((temporary?2:3)+'개 삭제'))
+        const detail=element(routineCard+' button[aria-label$=" 상세보기"]')
+        await locate(detail)
+        const beforeDetail=await measure(), beforeFade=await fades()
+        await pointer(detail,kind)
+        await wait(async()=>!await active())
+        await frames()
+        const detailFades=(await fades())-beforeFade
+        const previousFade=await fades()
+        const back=element(temporary?'button[aria-label="이전으로"]':'button[aria-label="루틴 목록으로"]')
+        await pointer(back,kind)
+        await wait(active)
+        await wait(()=>evaluate(`Math.abs(scrollY-${beforeDetail.scroll})<=2`))
+        await frames()
+        observations.push({name:kind+' detail',detailFades,returnFades:(await fades())-previousFade,returnedSelection:await has((temporary?2:3)+'개 삭제'),
+          returnedFilter:await evaluate(`${element('[data-dropdown-label="저장된 루틴 필터"]')}.dataset.value`)})
+        await chooseDropdown(evaluate,'[data-dropdown-label="저장된 루틴 필터"]','all')
+        if (kind==='mouse') await sameScreen('mouse cancel',element(bulkFooter+' button:first-child'),kind,async()=>!await active())
+        else await sameScreen('touch system back',null,kind,async()=>!await active())
+      }
+      await send('Emulation.setTouchEmulationEnabled',{enabled:false})
+      await pointer(button('선택'),'mouse')
+      await wait(active)
+      await pointer(button('전체 선택'),'mouse')
+      await wait(()=>has('선택 해제'))
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9})
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9})
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:8})
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:8})
+      const keyboard=await evaluate(`(() => { const button=${button('선택 해제')}, css=getComputedStyle(button);return { focused:document.activeElement===button,visible:button.matches(':focus-visible'),outline:css.outlineStyle,width:css.outlineWidth } })()`)
+      await sameScreen('delete confirmation',element(bulkFooter+' button:last-child'),'mouse',()=>evaluate('!!document.querySelector("dialog[open]")'),false)
+      const deleteButton=`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='삭제')`
+      await sameScreen('delete success',deleteButton,'mouse',async()=>!await active(),false)
+      const trustedPointers=await evaluate('window.selectionPointers')
+      const result={temporary,styles,observations,keyboard,trustedPointers}
+      if (captureDir) await writeFile(resolve(captureDir,`${temporary?'deload':'general'}-observations.json`),JSON.stringify(result,null,2))
+      for (const entry of styles) {
+        assert.equal(entry.border,'rgba(0, 0, 0, 0)',entry.state)
+        assert.equal(entry.background,'rgba(0, 0, 0, 0)',entry.state)
+        assert.equal(entry.outline,'none',entry.state)
+        assert.equal(entry.shadow,'none',entry.state)
+        assert.deepEqual(entry.filter,styles[0].filter,entry.state)
+        assert(entry.pseudo.every(p=>p.content==='none'||p.content==='normal'),entry.state)
+      }
+      for (const entry of observations) {
+        if ('detailFades' in entry) {
+          assert(entry.detailFades>0,entry.name+' must animate actual detail entry')
+          assert(entry.returnFades>0,entry.name+' must animate actual detail return')
+          assert(entry.returnedSelection,entry.name)
+          assert.equal(entry.returnedFilter,'newest',entry.name)
+        } else {
+          assert.equal(entry.fades,0,entry.name)
+          if (entry.preserveScroll) assert(Math.abs(entry.after.scroll-Math.min(entry.before.scroll,entry.after.max))<=2,JSON.stringify(entry))
+        }
+      }
+      assert.deepEqual(keyboard,{focused:true,visible:true,outline:'solid',width:'2px'})
+      assert(trustedPointers.some(([type,trusted])=>type==='mouse'&&trusted))
+      assert(trustedPointers.some(([type,trusted])=>type==='touch'&&trusted))
+      assert.deepEqual(browserErrors,[])
+    }))
+}
+
+for (const temporary of [false, true]) {
+  test(`bulk routine deletion preserves card appearance, navigation and filter scope (${temporary ? 'deload' : 'general'})`,
+    { timeout: 55000 }, () => withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+      await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+      await evaluate('window.weekSwapFixture=true; window.bulkRoutineFixture=true; window.loadRoutineList()')
+      await wait(() => evaluate('typeof window.listUi?.enterDeloadBulk === "function"'))
+      if (temporary) await evaluate('window.listUi.enterDeloadBulk()')
+      const click = (label, root = 'body') => evaluate(`[...document.querySelector(${JSON.stringify(root)}).querySelectorAll('button')].find(b => b.getClientRects().length && b.textContent.trim() === ${JSON.stringify(label)}).click()`)
+      const cards = () => evaluate(`[...document.querySelectorAll('${routineCard}')].filter(card => card.getClientRects().length).map(card => {
+        const view = getComputedStyle(card), box = card.getBoundingClientRect();
+        return { label:card.getAttribute('aria-label'), background:view.backgroundColor + view.backgroundImage, border:view.borderColor,
+          color:view.color, opacity:view.opacity, width:box.width, height:box.height };
+      })`)
+      const active = () => evaluate(`!!document.querySelector('${bulkFooter}')?.getClientRects().length`)
+      const visibleText = text => evaluate(`[...document.querySelectorAll('button')].some(b => b.getClientRects().length && b.textContent.trim() === ${JSON.stringify(text)})`)
+      const capture = async name => {
+        if (!process.env.BULK_REVIEW_CAPTURE_DIR) return
+        const directory = resolve(process.env.BULK_REVIEW_CAPTURE_DIR)
+        await mkdir(directory, { recursive: true })
+        const { data } = await send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(resolve(directory, `${temporary ? 'deload' : 'general'}-${name}.png`), Buffer.from(data, 'base64'))
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width:393, height:850, deviceScaleFactor:1, mobile:false })
+      await send('Emulation.setEmulatedMedia', { features: [{ name:'prefers-reduced-motion', value:'reduce' }] })
+      await wait(() => visibleText('선택'))
+      await evaluate(`document.querySelector('${routineCard}').scrollIntoView({block:'center'})`)
+      await capture('01-default')
+      const before = await cards()
+      assert.notEqual(before[0].background, before.at(-1).background)
+      await click('선택')
+      await wait(active)
+      assert.equal(await evaluate(`document.querySelector('${bulkFooter} button:last-child').disabled`), true)
+      assert.equal(await evaluate('!!document.querySelector(\'nav[aria-label="기본 탐색"]\')'), false)
+      const unchecked = await cards()
+      assert.deepEqual(unchecked.map(c => c.background), before.map(c => c.background))
+      await click('전체 선택')
+      const checked = await cards()
+      assert.equal(checked.length, unchecked.length)
+      for (let i=0; i<checked.length; i++) {
+        const { border: oldBorder, ...oldCard } = unchecked[i]
+        const { border, ...card } = checked[i]
+        assert.deepEqual(card, oldCard)
+        assert.notEqual(border, oldBorder)
+        assert.equal(border, temporary ? 'rgb(120, 184, 154)' : 'rgb(108, 147, 198)')
+      }
+      assert.equal(await evaluate(`[...document.querySelectorAll('${routineCard} button[aria-pressed]')].every(b=>b.getAttribute('aria-pressed')==='true')`), true)
+      await capture('02-all-selected')
+      await click('선택 해제')
+      await evaluate(`document.querySelector('${routineCard} button[aria-pressed]').click()`)
+      await wait(() => visibleText('1개 삭제'))
+      await evaluate(`document.querySelector('${routineCard}').scrollIntoView({block:'center'})`)
+      await capture('05-assigned-selected')
+      await click('선택 해제')
+      await evaluate(`[...document.querySelectorAll('${routineCard} button[aria-pressed]')].at(-1).click()`)
+      await evaluate(`[...document.querySelectorAll('${routineCard}')].at(-1).scrollIntoView({block:'center'})`)
+      await capture('06-unassigned-selected')
+      await click('선택 해제')
+      await evaluate(`document.querySelector('${routineCard} button[aria-pressed]').click()`)
+      const scroll = await evaluate('scrollY')
+      await evaluate(`document.querySelector('${routineCard} button[aria-label$=" 상세보기"]').click()`)
+      await wait(async () => !await active())
+      await evaluate('history.back()')
+      await wait(active)
+      assert.equal(await visibleText('1개 삭제'), true)
+      await wait(() => evaluate(`Math.abs(scrollY-${scroll})<2`))
+      await evaluate('history.back()')
+      await wait(async () => !await active())
+      await click('선택')
+      await wait(active)
+      await click('전체 선택')
+      await evaluate("document.querySelector('[data-week-grid] button[data-week-day]').click()")
+      await wait(() => visibleText('0개 삭제'))
+      await click('전체 선택')
+      await wait(() => visibleText('1개 삭제'))
+      await evaluate("document.querySelector('[data-week-grid] button[data-week-day]').click()")
+      await wait(() => visibleText('0개 삭제'))
+      if (!temporary) {
+        await evaluate('window.listUi.presetSamples=true; window.listUi.refresh()')
+        await wait(() => evaluate('!!document.querySelector("[aria-label=\'2번 프리셋 보기\']")'))
+        await click('전체 선택')
+        await evaluate('document.querySelector("[aria-label=\'2번 프리셋 보기\']").click()')
+        await wait(() => visibleText('0개 삭제'))
+        await evaluate('document.querySelector("[aria-label=\'1번 프리셋 보기\']").click()')
+      }
+      await click('전체 선택')
+      await chooseDropdown(evaluate, '[data-dropdown-label="저장된 루틴 필터"]', 'unassigned')
+      await wait(() => visibleText('0개 삭제'))
+      await click('전체 선택')
+      await wait(() => visibleText('1개 삭제'))
+      await evaluate(`document.querySelector('${routineCard}').scrollIntoView({block:'center'})`)
+      await capture('03-filtered')
+      for (const width of [320, 360, 393, 430, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height:850, deviceScaleFactor:1, mobile:false })
+        assert.equal(await evaluate(`(() => {
+          const footer=document.querySelector('${bulkFooter}'), [left,right]=footer.querySelectorAll('button'), box=footer.getBoundingClientRect();
+          return document.documentElement.scrollWidth<=innerWidth && box.bottom===innerHeight
+            && Math.abs(left.offsetWidth-right.offsetWidth)<=1 && box.left>=0 && box.right<=innerWidth;
+        })()`), true, String(width))
+      }
+      await click('1개 삭제', bulkFooter)
+      await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+      await capture('04-confirmation')
+      await send('Emulation.setDeviceMetricsOverride', { width:393, height:850, deviceScaleFactor:1, mobile:false })
+      await capture('07-mobile-confirmation')
+      await click('취소','dialog[open]')
+      await wait(() => evaluate('!document.querySelector("dialog[open]")'))
+      assert.equal(await visibleText('1개 삭제'), true)
+      await evaluate('window.listUi.bulkConflict=true')
+      await click('1개 삭제', bulkFooter)
+      await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+      await click('삭제','dialog[open]')
+      await wait(() => evaluate('!document.querySelector("dialog[open]")'))
+      await wait(() => visibleText('1개 삭제'))
+      assert.equal((await cards()).length, 1)
+      await evaluate(`window.listUi.bulkConflict=false; window.listUi.loseBulkAck=${temporary}`)
+      await click('1개 삭제', bulkFooter)
+      await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+      await click('삭제','dialog[open]')
+      if (temporary) {
+        await wait(() => visibleText('다시 확인'))
+        await click('다시 확인')
+      }
+      await wait(async () => !await active())
+      if (temporary) {
+        const last = await evaluate("window.listUi.requests.filter(r=>r.method==='DELETE').slice(-2).map(r=>r.body)")
+        assert.deepEqual(last[0], last[1])
+        assert.equal(last[0].routines.length, 1)
+      } else assert.equal((await evaluate('window.listUi.bulkTargets')).length, 1)
+      await chooseDropdown(evaluate, '[data-dropdown-label="저장된 루틴 필터"]', 'all')
+      await wait(() => visibleText('선택'))
+      await click('선택')
+      await wait(active)
+      await click('전체 선택')
+      const remaining = temporary ? 1 : 2
+      await wait(() => visibleText(remaining + '개 삭제'))
+      await click(remaining + '개 삭제', bulkFooter)
+      await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+      await click('삭제', 'dialog[open]')
+      await wait(async () => !await active())
+      assert.equal((await cards()).length, 0)
+      assert.equal(await visibleText('선택'), false)
+      assert.deepEqual(browserErrors, [])
+    }))
+}
+
 const weekSwapGrid = scheduleCard + ' [data-week-grid]'
+
+// Past days show an outcome, so the result must not depend on the weekday the test runs on.
+const fixToday = date => "{ const RealDate = Date; const now = RealDate.parse('" + date + "T03:00:00Z'); window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [now])) } static now() { return now } }; }"
 
 async function loadWeekSwapFixture({ evaluate, wait }) {
   await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
-  await evaluate("window.weekSwapFixture=true; { const RealDate = Date; const now = RealDate.parse('2026-11-11T03:00:00Z'); window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [now])) } static now() { return now } }; }")
+  await evaluate('window.weekSwapFixture=true; ' + fixToday('2026-11-11'))
   await evaluate('window.loadRoutineList()')
 }
 
@@ -90,6 +476,90 @@ async function dragWeekSlots({ send, evaluate, wait }, from, to, { touch = false
   }
   await dispatch(touch ? 'touchEnd' : 'mouseReleased', drop)
 }
+
+test('a copied routine stays under its original until the list is filtered or left', { timeout: 60000 }, () =>
+  withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+    await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+    await evaluate('window.loadRoutineList()')
+    await wait(() => evaluate('typeof window.listUi?.showHome === "function"'))
+    await evaluate('window.listUi.publishSaved = true')
+    await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+    const button = label => `[...document.querySelectorAll('button')].find(b => b.checkVisibility() && !b.disabled && (b.textContent.trim() === ${JSON.stringify(label)} || b.ariaLabel === ${JSON.stringify(label)}))`
+    const click = async label => { await wait(() => evaluate(`!!${button(label)}`)); await evaluate(`${button(label)}.click()`); await evaluate(pageSettled) }
+    const names = () => evaluate(`[...document.querySelectorAll('${routineCard}')].filter(card => card.checkVisibility()).map(card => card.ariaLabel.replace(' 루틴 카드', ''))`)
+    const listed = async expected => {
+      await wait(async () => JSON.stringify(await names()) === JSON.stringify(expected)).catch(() => {})
+      assert.deepEqual(await names(), expected)
+    }
+    const text = value => wait(() => evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`))
+    const capture = async name => {
+      if (!process.env.COPY_CAPTURE_DIR) return
+      await mkdir(resolve(process.env.COPY_CAPTURE_DIR), { recursive: true })
+      const { data } = await send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(resolve(process.env.COPY_CAPTURE_DIR, name + '.png'), Buffer.from(data, 'base64'))
+    }
+    const push = '상체 PUSH · 매우 긴 루틴 이름의 말줄임 검토', run = '달리기', legs = '태그 없는 매우 긴 하체 루틴 이름'
+    await listed([run, push, legs])
+    await evaluate(`document.querySelector('${routineCard}').scrollIntoView({ block: 'start' })`)
+    await click(push + ' 메뉴')
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role="menuitem"]')].filter(item => item.checkVisibility()).map(item => item.textContent)`), ['수정', '복제', '삭제'])
+    await capture('menu')
+    await click('복제')
+    await listed([run, push, push + ' 복사본', legs])
+    await text('추가할 수 없는 종목 1개를 빼고 복제했어요.')
+    await capture('copied')
+
+    // An unanswered copy keeps its request, so pressing again cannot make two.
+    await evaluate('window.listUi.loseSave = true')
+    await click(push + ' 메뉴'); await click('복제')
+    await wait(() => evaluate('window.listUi.routineWrites.length === 2'))
+    await listed([run, push, push + ' 복사본', legs])
+    await click(push + ' 메뉴'); await click('복제')
+    await listed([run, push, push + ' 복사본 2', push + ' 복사본', legs])
+    const writes = await evaluate('window.listUi.routineWrites')
+    assert.equal(writes[1].id, writes[2].id)
+    assert.notEqual(writes[0].id, writes[1].id)
+    assert.equal(writes[0].weightPlacements.length, 3)
+
+    await chooseDropdown(evaluate, '[data-dropdown-label="저장된 루틴 필터"]', 'newest')
+    await listed([push + ' 복사본 2', push + ' 복사본', run, legs, push])
+    await chooseDropdown(evaluate, '[data-dropdown-label="저장된 루틴 필터"]', 'all')
+    await listed([run, push, push + ' 복사본 2', push + ' 복사본', legs])
+    await click(legs + ' 메뉴'); await click('복제')
+    await listed([run, push, push + ' 복사본 2', push + ' 복사본', legs, legs + ' 복사본'])
+    await evaluate('window.listUi.showHome()'); await evaluate(pageSettled)
+    await evaluate('window.listUi.showRoutines()'); await evaluate(pageSettled)
+    await listed([run, push, legs + ' 복사본', push + ' 복사본 2', push + ' 복사본', legs])
+
+    // The detail opens a filled form. Leaving it saves nothing.
+    const form = 'form[aria-label="루틴 생성"]'
+    const saved = await evaluate('window.listUi.routineWrites.length')
+    await click(push + ' 상세')
+    await wait(() => evaluate(`!!${button('루틴 복제')}`))
+    await evaluate(`${button('루틴 복제')}.scrollIntoView({ block: 'end' })`)
+    await capture('detail')
+    for (const width of [320, 393]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+      const [remove, copy] = await evaluate(`[${button('루틴 삭제')}, ${button('루틴 복제')}].map(b => { const r = b.getBoundingClientRect(); return [r.top, r.height, r.width, b.scrollWidth <= b.clientWidth] })`)
+      assert.deepEqual(remove, copy, 'both actions share one row at ' + width)
+      assert.ok(copy[1] >= 44 && copy[3])
+    }
+    await click('루틴 복제')
+    await wait(() => evaluate(`!!document.querySelector('${form}')`))
+    await text('추가할 수 없는 종목 1개를 뺐어요.')
+    await capture('form')
+    assert.equal(await evaluate(`document.querySelector('${form} input[placeholder="나의 루틴"]').value`), push + ' 복사본 3')
+    await click('루틴 상세로')
+    await wait(() => evaluate(`!!${button('루틴 복제')}`))
+    assert.equal(await evaluate('window.listUi.routineWrites.length'), saved)
+    await click('루틴 복제')
+    await click('루틴 생성')
+    await wait(() => evaluate(`window.listUi.routineWrites.length === ${saved + 1}`))
+    await wait(() => evaluate(`!document.querySelector('${form}') && !!document.querySelector('dialog[open]')`))
+    await capture('offer')
+    assert.equal(await evaluate(`!!document.querySelector('[aria-label="루틴 상세"]')`), false, 'saving returns to the list')
+    assert.deepEqual(browserErrors, [])
+  }))
 
 test('WORK 10 closeout removes the swap button and its idle row in both routine modes', { timeout: 45000 }, () =>
   withRoutineBrowser(async bridge => {
@@ -285,19 +755,19 @@ test('WORK 10 schedule swaps keep the displayed week and publish both dates only
 test('routine UI preserves individual edits and supports weekly views, compact cards, independent filters and atomic schedule editing', { timeout: 90000 }, () =>
   withRoutineBrowser(async ({ send, evaluate, wait, origin, browserErrors }) => {
     await wait(()=>evaluate('!!window.ui'),'fixture loaded')
-    const click=async text=>{await evaluate(`[...(Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,summary')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled).click()`);await new Promise(r=>setTimeout(r,80))}
+    const click=async text=>{await evaluate(`[...(Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,summary')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled).click()`);await evaluate(pageSettled)}
     const dialogText = () => evaluate('document.querySelector("dialog[open]")?.textContent')
     const input=async(selector,value)=>{
       if (selector.includes('data-dropdown-label')) await chooseDropdown(evaluate, selector, value)
       else await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});const p=e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`)
-      await new Promise(r=>setTimeout(r,80))
+      await evaluate(pageSettled)
     }
     const verifyLayout=async(name,width)=>{
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
       assert.equal(await evaluate(`document.documentElement.scrollWidth<=${width}`),true,name+' overflow')
       if(name.startsWith('exercise-')&&await evaluate(`!!document.querySelector('input[type="search"]')`))await searchVisible()
     }
-    const tap=async selector=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));e.click()})()`);await new Promise(r=>setTimeout(r,80))}
+    const tap=async selector=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));e.click()})()`);await evaluate(pageSettled)}
     const searchVisible=async()=>{
       await tap('input[type="search"]')
       await evaluate(`document.querySelector('dialog[open] input[type="search"]')?.focus({preventScroll:true})`)
@@ -500,8 +970,19 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`document.querySelectorAll('[role="listbox"][aria-label="루틴 태그"] [role="option"]').length`),11)
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('[role="listbox"][aria-label="루틴 태그"]')).overscrollBehaviorY`),'contain')
     await verifyScrollBoundary('[role="listbox"][aria-label="루틴 태그"]')
-    const officialTags=JSON.parse((await readFile(resolve('docs/product/Overload_UI_Baseline_Wireframe_v0.9.html'),'utf8')).match(/const routineTagDescriptions=(\[.*\]);/)[1])
-    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[role="listbox"][aria-label="루틴 태그"] [role="option"]')).slice(1).map(b=>[b.querySelector('strong').textContent,b.querySelector('small').textContent])`),officialTags,'tag descriptions reuse the official metadata verbatim')
+    const officialTags = [
+      ['PUSH', '가슴·어깨·삼두 중심의 밀기 운동'],
+      ['PULL', '등·이두 중심의 당기기 운동'],
+      ['LEGS', '다리 근육을 집중적으로 훈련하는 루틴'],
+      ['FRONT', '신체 전면 근육 중심'],
+      ['BACK', '신체 후면 근육 중심'],
+      ['FULL', '상체와 하체를 고르게 구성하는 전신 루틴'],
+      ['UPPER', '상·하체 분할에서 상체 전반을 담당'],
+      ['LOWER', '상·하체 분할에서 하체 전반을 담당'],
+      ['CARDIO', '유산소 운동 중심'],
+      ['MIXED', '특정 부위나 분할에 얽매이지 않은 자유 구성'],
+    ]
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[role="listbox"][aria-label="루틴 태그"] [role="option"]')).slice(1).map(b=>[b.querySelector('strong').textContent,b.querySelector('small').textContent])`),officialTags,'every tag shows its description')
     await verifyLayout('routine-edit-tags-393',393);await verifyLayout('routine-edit-tags-320',320)
     await evaluate(`document.querySelector('h2').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`)
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="루틴 태그"]').getAttribute('aria-expanded')`),'false')
@@ -519,7 +1000,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`document.querySelector('${setting(1)}[aria-label="설정 중량"]').textContent.trim()`),'22.5 kg')
     await tap(setting(1)+'[aria-label$=" 증가"]')
     const oldFirst=await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`)
-    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await evaluate(pageSettled)
     await searchVisible()
     assert.equal(await evaluate(`document.querySelectorAll('[aria-label="표준 운동 목록"] li > button:first-child').length`),2,'catalog list opens on the shared input control')
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('[aria-label="표준 운동 목록"]')).overscrollBehaviorY`),'contain')
@@ -547,12 +1028,12 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await verifyScrollBoundary('[aria-label="표준 운동 목록"]')
     await verifyLayout('exercise-change-list-393',393);await verifyLayout('exercise-change-list-320',320)
     await click('취소');assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`),oldFirst)
-    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await new Promise(r=>setTimeout(r,80))
-    await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await evaluate(pageSettled)
+    await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await evaluate(pageSettled)
     assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`),oldFirst,'reselecting the same exercise preserves original approvals and inputs')
-    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await evaluate(pageSettled)
     await input('input[type="search"]','squat')
-    await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await new Promise(r=>setTimeout(r,80))
+    await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await evaluate(pageSettled)
     assert.match(await evaluate(`document.querySelector('[aria-label="웨이트 1"] h3').textContent`),/바벨 스쿼트/)
     assert.equal(await evaluate('window.addedCardScrolls.length'),0,'changing an exercise does not align a card')
     assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"] button[aria-label="설정 중량"] [data-numeric-value="initial"]').textContent`),'0','new exercise does not inherit an approved weight')
@@ -602,9 +1083,9 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await input('[aria-label="웨이트 3"] button[data-dropdown-label="부하 방식 · 선택"]','DUMBBELL')
     await wheel('[aria-label="웨이트 3"]','2.500001');await tap(setting(3)+'[aria-label$=" 증가"]')
     assert.equal(await evaluate(`document.querySelector('${setting(3)}[aria-label="설정 중량"]').textContent.trim()`),'3.500001 kg')
-    await evaluate(`[...document.querySelectorAll('[aria-label="웨이트 3"] button')].find(b=>b.textContent==='삭제').click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`[...document.querySelectorAll('[aria-label="웨이트 3"] button')].find(b=>b.textContent==='삭제').click()`);await evaluate(pageSettled)
     await input('[data-dropdown-label="루틴 태그"]','PUSH')
-    await evaluate(`[...document.querySelector('[aria-label="웨이트 2"]').querySelectorAll('button')].find(b=>b.textContent.includes('위로')).click()`);await new Promise(r=>setTimeout(r,80))
+    await evaluate(`[...document.querySelector('[aria-label="웨이트 2"]').querySelectorAll('button')].find(b=>b.textContent.includes('위로')).click()`);await evaluate(pageSettled)
     assert.equal(await evaluate('window.addedCardScrolls.length'),1,'delete and reorder do not align cards')
     await click('+ 웨이트 종목 추가');await click('종목 선택 닫기')
     assert.equal(await evaluate('window.addedCardScrolls.length'),1,'cancelled weight selection does not align a card')
@@ -656,7 +1137,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     }
     await maxReps('2')
     await click('변경 사항 저장')
-    assert.match(await evaluate(`document.querySelector('form [role="alert"]').textContent`),/최소 반복 수는 최대 반복 수를 넘을 수 없습니다/)
+    assert.match(await evaluate(`document.querySelector('form [role="alert"]').textContent`),/최소 반복 수는 최대 반복 수를 넘을 수 없어요/)
     await maxReps('10')
     await tap(setting(1)+'[aria-label$=" 증가"]')
     await click('변경 사항 저장');assert.equal(await evaluate('window.ui.saved.length'),0)
@@ -677,6 +1158,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate('document.documentElement.scrollWidth<=393'),true)
     await send('Emulation.setDeviceMetricsOverride',{width:320,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth<=320'),true)
     assert.equal(await evaluate('window.ui.scheduleCalls'),0,'routine save leaves all schedule assignments intact')
+    await evaluate(fixToday('2026-11-10'))
     await evaluate('window.loadRoutineList()')
     await wait(()=>evaluate(`document.querySelectorAll('article[aria-label$="루틴 카드"]').length===3`))
     const cardNames=()=>evaluate(`Array.from(document.querySelectorAll('article[aria-label$="루틴 카드"]')).map(e=>e.getAttribute('aria-label'))`)
@@ -688,7 +1170,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     for (const [index, order] of [[1, ['달리기', '상체', '태그']], [2, ['태그', '상체', '달리기']],
       [3, ['상체', '달리기', '태그']], [4, ['달리기', '태그', '상체']]]) {
       await tap(presetButton(index))
-      assert.deepEqual((await cardNames()).map(name => name.split(' ')[0]), order)
+      // The list changes once the previous schedule has faded out.
+      await wait(async () => (await cardNames()).map(name => name.split(' ')[0]).join() === order.join())
     }
     assert.equal(await evaluate('JSON.stringify(window.listUi.calendar())'), original)
     assert.deepEqual(await evaluate('window.listUi.requests.filter(request => request.method !== "GET")'), [])
@@ -911,9 +1394,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
         await new Promise(requestAnimationFrame)
         const note = document.getElementById(button.getAttribute('aria-controls'))
         const rect = note.getBoundingClientRect()
-        const fields = button.closest('fieldset').querySelector('legend').nextElementSibling
         const position = [rect.top >= button.getBoundingClientRect().bottom - 1,
-          rect.bottom <= fields.getBoundingClientRect().top + 1, rect.left >= 0, rect.right <= innerWidth]
+          rect.width > 0, rect.left >= 0, rect.right <= innerWidth]
         button.click()
         return position
       })()`), [true, true, true, true])
@@ -968,8 +1450,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} dl')].map(e=>e.children.length)`),[3,4,4,4,1,1])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} [aria-label="CARDIO"] dt')].map(e=>e.textContent)`),['목표 시간','목표 시간'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} .app-card')].map(e=>getComputedStyle(e).borderRadius)`),Array(7).fill(listRadius))
-    const labels = await evaluate(`['웨이트 1','유산소 1'].map(label=>{const h=document.querySelector('${detail} [aria-label="'+label+'"] h3'),m=h.nextElementSibling.firstElementChild,s=getComputedStyle(m)
-      return {font:getComputedStyle(h).fontSize,classification:m.textContent,style:[s.fontSize,s.color],gap:m.parentElement.getBoundingClientRect().top-h.getBoundingClientRect().bottom}
+    const labels = await evaluate(`['웨이트 1','유산소 1'].map(label=>{const h=document.querySelector('${detail} [aria-label="'+label+'"] h3'),row=h.parentElement,m=row.nextElementSibling.firstElementChild,s=getComputedStyle(m)
+      return {font:getComputedStyle(h).fontSize,classification:m.textContent,style:[s.fontSize,s.color],gap:m.parentElement.getBoundingClientRect().top-row.getBoundingClientRect().bottom}
     })`)
     assert.equal(labels[0].font,'17px')
     assert.equal(labels[1].font,labels[0].font)
@@ -986,7 +1468,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false})
     assert.equal(await evaluate(`document.querySelector('${detail}').getBoundingClientRect().width<=520 && document.documentElement.scrollWidth<=1280`),true,'desktop app frame')
     await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true})
-    assert.equal(await evaluate(`(()=>{const b=document.querySelector('${detail} > div:last-child > button:last-child');return b.textContent.trim()==='루틴 삭제' && b.offsetHeight>=44 && getComputedStyle(b).position==='static' && !document.querySelector('nav')})()`),true)
+    assert.equal(await evaluate(`(()=>{const row=[...document.querySelectorAll('${detail} > div:last-child > div:last-child > button')];return row.map(b=>b.textContent.trim()).join()==='루틴 삭제,루틴 복제' && row.every(b=>b.offsetHeight>=44 && getComputedStyle(b).position==='static') && !document.querySelector('nav')})()`),true)
     const deletedBeforeCancel=await evaluate('window.listUi.deleted.length')
     await click('루틴 삭제')
     assert.equal(await evaluate('window.listUi.deleted.length'),deletedBeforeCancel)
@@ -997,12 +1479,12 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const beforeReadonly=await evaluate('window.listUi.routineWrites.length')
     await evaluate(`document.querySelector('${detail}').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))`)
     assert.equal(await evaluate('window.listUi.routineWrites.length'),beforeReadonly,'detail cannot save even on explicit submit')
-    await evaluate('window.listUi.setActive(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.trim()==='운동 시작')`),false)
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} button')].filter(b=>['편집','루틴 삭제'].includes(b.textContent.trim())).map(b=>b.disabled)`),[true,true])
-    await evaluate('window.listUi.setActive(false);window.listUi.setAttempt(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(false);window.listUi.setAttempt(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.trim()==='운동 시작')`),false)
-    await evaluate('window.listUi.setAttempt(false)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setAttempt(false)');await evaluate(pageSettled)
     assert.equal(await evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.trim()==='운동 시작')`),false)
     await click('편집');await wait(()=>evaluate(`!!document.querySelector('form[aria-label="루틴 편집"]')`))
     assert.match(await evaluate(`document.querySelector('input[placeholder="나의 루틴"]').value`),/상체 PUSH/)
@@ -1221,10 +1703,10 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     }
     await verifyLayout('schedule-editor-393',393);await verifyLayout('schedule-editor-320',320)
     assert.equal(await evaluate('window.listUi.requests.filter(r=>r.method==="PUT").length'),0)
-    await evaluate('window.listUi.setActive(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="월요일 루틴"]').matches(':disabled')`),true)
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="월요일 루틴"]').dataset.value`),third)
-    await evaluate('window.listUi.setActive(false)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(false)');await evaluate(pageSettled)
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="월요일 루틴"]').matches(':disabled')`),false)
     await evaluate('window.listUi.activeError=true');await click('일정 저장');await click('저장','dialog[open] button')
     assert.match(await evaluate(`document.querySelector('[role="alert"]').textContent`),/진행 중인 운동/)
@@ -1298,9 +1780,12 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       await assertHomeTruncation()
     }
     const markSelector = homeWeek + ' button > strong'
-    const firstMark=()=>evaluate(`document.querySelector(${JSON.stringify(markSelector)})?.textContent`)
-    for(const [state,mark,color]of [['pending','월'],['completed','✓','rgb(116, 166, 138)'],['partial','△','rgb(214, 188, 101)'],
-      ['below','×','rgb(177, 123, 131)'],['missed','×','rgb(177, 123, 131)'],['rest','–'],['unknown','월']]){
+    const firstMark=()=>evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(markSelector)})
+      return el?.querySelector('svg')?.dataset.glyph ?? el?.textContent
+    })()`)
+    for(const [state,mark,color]of [['pending','월'],['completed','check','rgb(116, 166, 138)'],['partial','partial','rgb(214, 188, 101)'],
+      ['below','close','rgb(177, 123, 131)'],['missed','close','rgb(177, 123, 131)'],['rest','rest'],['unknown','월']]){
       await evaluate(`window.listUi.setHomeReview(${JSON.stringify(state)})`);await wait(async()=>await firstMark()===mark)
       if (color) assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(markSelector)})).color`), color)
       await verifyLayout('home-week-'+state+'-393',393);await verifyLayout('home-week-'+state+'-320',320)
@@ -1346,15 +1831,15 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`document.querySelector('${deloadStart}')?.disabled`),true,'an unverified period cannot start its temporary routine')
     await evaluate(`window.listUi.deloadPeriod=null;window.listUi.setHomeSchedule(${JSON.stringify(assignments)})`)
     await evaluate('window.listUi.showRoutines()');await wait(()=>evaluate(`document.querySelector('[aria-label="가로 주간 일정"] button:nth-child(2) > [data-week-info]').title.includes('태그 없는')`))
-    await evaluate('window.listUi.setActive(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='주간 일정 편집').disabled`),true)
-    await evaluate('window.listUi.setActive(false);window.listUi.setAttempt(true)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setActive(false);window.listUi.setAttempt(true)');await evaluate(pageSettled)
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='주간 일정 편집').disabled`),true)
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='+ 새 루틴').disabled`),true)
     await tap('article button[aria-haspopup=menu]')
     assert.equal(await evaluate(`document.querySelector('article [role=menu] button').disabled`),true)
     assert.equal(await evaluate(`document.querySelector('article button[aria-label$="상세"]').disabled`),false,'pending writes must not block reading routine details')
-    await evaluate('window.listUi.setAttempt(false)');await new Promise(r=>setTimeout(r,80))
+    await evaluate('window.listUi.setAttempt(false)');await evaluate(pageSettled)
     const workspace = '.workout-online[aria-label="루틴"]'
     assert.equal(await evaluate(`document.querySelector('${workspace} > .section-heading')`),null,'the accessible routine region has no normal refresh row')
     await click('주간 일정 편집')

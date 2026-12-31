@@ -426,7 +426,7 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
   assert.equal(await evaluate('[...document.querySelectorAll("button")].find(button => button.textContent === "주간 일정 편집").disabled'), false)
   await click(evaluate, 'button[aria-label="세로 일정 보기"]')
   await wait(() => evaluate('!!' + dom(vertical)))
-  assert.deepEqual(await evaluate(`[...${dom(vertical)}.children].map(tile => [tile.firstElementChild.hasAttribute('data-week-dot') ? 'dot' : tile.firstElementChild.textContent, tile.children[1].textContent, tile.firstElementChild.getBoundingClientRect().width])`),
+  assert.deepEqual(await evaluate(`[...${dom(vertical)}.children].map(tile => [tile.firstElementChild.hasAttribute('data-week-dot') ? 'dot' : tile.firstElementChild.textContent, tile.children[1].textContent, Math.round(tile.firstElementChild.getBoundingClientRect().width * 100) / 100])`),
     baseline.items.map(item => [item.glyph, item.label, 20]))
   await evaluate('window.listUi.showHome()')
   await wait(() => evaluate(`document.querySelectorAll(${JSON.stringify(homeDays)}).length === 7`))

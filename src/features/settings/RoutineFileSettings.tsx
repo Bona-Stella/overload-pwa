@@ -14,11 +14,13 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import commonUi from '../../components/ui.module.css'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { DoneMessage, EmptyState, ReadError } from '../../components/common-ui/ContentFeedback.tsx'
+import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { newId } from '../../id.ts'
+import { usePublicDemo } from '../auth/context.ts'
 import { boundaryError } from '../home/load.ts'
 import { activeCardio } from '../home/model.ts'
 import type { CombinationMemoSession } from '../workout-online/combination-memo-session.ts'
@@ -29,7 +31,7 @@ import { readRoutineFile, routineImportBody } from '../workout-online/routine-fi
 import type { RoutineFileDraft, RoutineFileExport, RoutineFileImport } from '../workout-online/routine-file.ts'
 import type { Routine, RoutineList, RoutineSummary } from '../workout-online/types.ts'
 import type { RestExitGuard } from './RestSettings.tsx'
-import { SwitchMark } from './RestAlertSettings.tsx'
+import { Switch } from '../../components/common-ui/Switch.tsx'
 import styles from './RoutineFileSettings.module.css'
 
 export type RoutineFileMode = 'routine-import' | 'routine-export'
@@ -44,15 +46,15 @@ type Screen = {
   onExitGuard?: (guard: RestExitGuard | null) => void
 }
 
-function useFileAction(active: boolean, onExitGuard?: Screen['onExitGuard']) {
+function useFileAction(active: boolean, onExitGuard?: Screen['onExitGuard'], confirmed?: { current: boolean }) {
   const request = useRef<AbortController | null>(null)
   const [pending, setPending] = useState(false)
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
     if (!active || !onExitGuard) return
-    onExitGuard(() => !request.current)
+    onExitGuard(() => !request.current || !!confirmed?.current)
     return () => onExitGuard(null)
-  }, [active, onExitGuard])
+  }, [active, onExitGuard, confirmed])
   return {
     pending,
     start() {
@@ -70,15 +72,16 @@ function useFileAction(active: boolean, onExitGuard?: Screen['onExitGuard']) {
   }
 }
 
-function FileScreen({ active, title, pending, onBack, children, fixedFooter = false }: {
+function FileScreen({ active, title, pending, onBack, children, fixedFooter = false, backLabel = '설정으로' }: {
   active: boolean; title: string; pending: boolean; onBack: () => void; children: ReactNode; fixedFooter?: boolean
+  backLabel?: string
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     if (active) heading.current?.focus({ preventScroll: true })
   }, [active])
   return <section className={`${styles.page} ${fixedFooter ? commonUi.withFixedFooter : ''}`} hidden={!active} aria-label={title}>
-    <RecordSubpageHeader title={title} backLabel="설정으로" onBack={onBack} backDisabled={pending} headingRef={heading} />
+    <RecordSubpageHeader title={title} backLabel={backLabel} onBack={onBack} backDisabled={pending} headingRef={heading} />
     {children}
   </section>
 }
@@ -154,6 +157,7 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
   exportFile: (ids: string[], include: boolean, signal: AbortSignal) => Promise<RoutineFileExport>
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const demo = usePublicDemo()
   const [include, setInclude] = useState(false)
   const [issue, setIssue] = useState<string>()
   const [exported, setExported] = useState<{ filename: string; url: string; shareFile: File | null; downloadRequested: boolean }>()
@@ -254,19 +258,20 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
     } finally { action.finish(signal) }
   }
 
+  if (routines?.length === 0) return <FileScreen active={screen.active} title="루틴 내보내기" pending={screen.busy} onBack={screen.onBack}>
+    <EmptyState icon={<FeedbackIcon name="routine" />} title="내보낼 루틴이 없어요" description="루틴 탭에서 먼저 만들어 주세요." />
+  </FileScreen>
+
   return <>
     <FileScreen active={listVisible} title="루틴 내보내기" pending={action.pending || sharing || screen.busy} onBack={screen.onBack} fixedFooter>
-      <Card>
+      {!demo && <Card>
         <div className={styles.memoHeading}>
           <h2 id="routine-export-memos" className={styles.iconTitle}><Icon icon={equipmentMemoEdit} />기구 세팅 메모 포함</h2>
-          <Button shape="control" variant="quiet" className={styles.memoToggle} role="switch" aria-checked={include}
-            aria-labelledby="routine-export-memos" aria-describedby="routine-export-memo-hint"
-            disabled={!screen.ready} pending={locked} onClick={() => setInclude(value => !value)}>
-            <SwitchMark on={include} />
-          </Button>
+          <Switch className={styles.memoToggle} checked={include} aria-labelledby="routine-export-memos" aria-describedby="routine-export-memo-hint"
+            disabled={!screen.ready} pending={locked} onClick={() => setInclude(value => !value)} />
         </div>
         <p id="routine-export-memo-hint" className={styles.hint}>파일에 메모 내용이 담겨요.<br />메모는 같은 계정에서만 가져올 수 있어요.</p>
-      </Card>
+      </Card>}
       <div className={styles.exportList}>
         <div className={styles.selectionHeading}>
           <h2 id="routine-export-selection">루틴 선택</h2>
@@ -277,9 +282,8 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
             }}>{allSelected ? '전체 해제' : '전체 선택'}</Button>
         </div>
         {!routines ? screen.loadIssue
-          ? <ContentError embedded title="루틴 목록을 불러오지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />
+          ? <ReadError action={<RefreshButton appearance="retry" onRefresh={screen.retryLoad} />} />
           : <LoadingSkeleton layout="list" label="루틴 목록을 불러오는 중" />
-          : routines.length === 0 ? <p className={styles.hint}>내보낼 루틴이 없어요.</p>
           : <ul className={`${styles.list} ${styles.exportRows}`} aria-labelledby="routine-export-selection">
             {routines.map(routine => <li key={routine.id} className={styles.routineRow}>
               <CircleCheck label={`${routine.name} 선택`} className={styles.routineChoice} checked={selected.has(routine.id)}
@@ -336,11 +340,13 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
   </>
 }
 
-export function RoutineImportSettings({ generation, importFile, refreshRoutines, onGenerationChange, ...screen }: Screen & {
+export function RoutineImportSettings({ generation, importFile, refreshRoutines, onGenerationChange, onImported, fromHome = false, ...screen }: Screen & {
   generation?: string
+  fromHome?: boolean
   importFile: (body: string, count: number, signal: AbortSignal) => Promise<RoutineFileImport>
   refreshRoutines: (signal: AbortSignal) => Promise<void>
   onGenerationChange: () => void
+  onImported?: (result: RoutineFileImport) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<RoutineFileDraft>()
@@ -350,10 +356,13 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
   const [result, setResult] = useState<RoutineFileImport>()
   const [listIssue, setListIssue] = useState(false)
   const [actionType, setActionType] = useState<'select' | 'import' | 'refresh'>('select')
-  const action = useFileAction(screen.active, screen.onExitGuard)
+  const imported = useRef(false)
+  const [closing, setClosing] = useState(false)
+  const action = useFileAction(screen.active, screen.onExitGuard, imported)
   const locked = action.pending || screen.busy
 
   const clear = () => {
+    imported.current = false
     requestId.current = undefined
     setDraft(undefined)
     setResult(undefined)
@@ -361,11 +370,18 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
     setListIssue(false)
     setIssue(undefined)
   }
+  if (closing && !screen.active && !action.pending) {
+    setClosing(false)
+    setDraft(undefined)
+    setResult(undefined)
+    setListIssue(false)
+  }
 
   const select = async (file: File) => {
     if (!generation || !screen.ready || screen.busy || !screen.current()) return
     const signal = action.start()
     if (!signal) return
+    imported.current = false
     setActionType('select')
     setIssue(undefined)
     try {
@@ -400,6 +416,8 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
       const body = routineImportBody(generation, requestId.current, draft.raw)
       const confirmed = await importFile(body, draft.routines.length, signal)
       if (signal.aborted || !screen.current()) return
+      imported.current = true
+      onImported?.(confirmed)
       setResult(confirmed)
       await refresh(signal)
     } catch (error) {
@@ -412,27 +430,29 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
   }
 
   const finish = () => {
-    if (action.pending) return
-    if (result) clear()
+    if (!result && locked) return
+    if (result) { requestId.current = undefined; setClosing(true) }
     screen.onBack()
   }
 
-  return <FileScreen active={screen.active} title="루틴 가져오기" pending={locked} onBack={finish} fixedFooter={!result}>
+  return <FileScreen active={screen.active} title="루틴 가져오기" backLabel={fromHome ? '홈으로' : undefined}
+    pending={!result && locked} onBack={finish} fixedFooter={!result}>
     {result ? <>
       <Card>
-        <h2 role="status">루틴 {result.routineIds.length}개를 가져왔어요.</h2>
-        {result.memoStatus === 'VERIFIED' && <p>메모 {result.restoredMemoCount}개 복원 · 기존 메모 {result.preservedMemoCount}개 유지</p>}
-        {result.memoStatus === 'SKIPPED_UNVERIFIED' && <p>이 계정에서 메모를 복원할 수 없어 루틴만 가져왔어요.</p>}
+        <DoneMessage title={`루틴 ${result.routineIds.length}개를 가져왔어요`}>
+          {result.memoStatus === 'VERIFIED' && <p>메모 {result.restoredMemoCount}개 복원 · 기존 메모 {result.preservedMemoCount}개 유지</p>}
+          {result.memoStatus === 'SKIPPED_UNVERIFIED' && <p>이 계정에서 메모를 복원할 수 없어 루틴만 가져왔어요.</p>}
+        </DoneMessage>
       </Card>
-      {listIssue && <ContentError title="루틴 목록을 갱신하지 못했어요." action={<Button loading={action.pending && actionType === 'refresh'}
-        pending={locked && !(action.pending && actionType === 'refresh')} keepLabelDuringLoading
-        onClick={async () => {
+      {listIssue && <Card><h2>루틴 목록</h2><ReadError action={<RefreshButton appearance="retry" loading={action.pending && actionType === 'refresh'}
+        locked={locked && !(action.pending && actionType === 'refresh')}
+        onRefresh={() => void (async () => {
           const signal = action.start()
           if (!signal) return
           setActionType('refresh')
           try { await refresh(signal) } finally { action.finish(signal) }
-        }}>목록 다시 불러오기</Button>} />}
-      <Button variant="primary" pending={locked} onClick={finish}>확인</Button>
+        })()} />} /></Card>}
+      <Button variant="primary" onClick={finish}>확인</Button>
     </> : <>
       <input type="file" accept=".json,application/json" aria-label="Overload 루틴 파일" ref={input} hidden
         onChange={event => {
@@ -477,7 +497,8 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
         </Card>
         <p className={styles.hint}>기존 루틴은 변경되지 않아요. 모든 루틴이 새로 추가돼요.</p>
       </>}
-      {screen.loadIssue && !screen.ready && <ContentError title="계정의 운동 정보를 확인하지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />}
+      {screen.loadIssue && !screen.ready && <Card><h2>계정의 운동 정보</h2>
+        <ReadError action={<RefreshButton appearance="retry" onRefresh={screen.retryLoad} />} /></Card>}
       {issue && actionType !== 'select' && <StatusNotice error>{issue}</StatusNotice>}
       <footer className={commonUi.fixedFooter} aria-label="가져오기 실행">
         <Button variant="primary" disabled={!draft || !screen.ready || collision} pending={locked && !(action.pending && actionType === 'import')}

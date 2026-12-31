@@ -6,17 +6,21 @@ import { LocalStoreError } from '../../../src/features/workout-online/storage.ts
 import type { ClosedDisplay } from '../../../src/features/workout-online/closed-controller.ts'
 import type { ClosedWrite } from '../../../src/features/workout-online/closed-model.ts'
 import type { ChangeEvents, RecordEdit, Scope, Session } from '../../../src/features/workout-online/types.ts'
+import { projectCardioCorrection } from '../../../src/features/workout-online/cardio-measurement.ts'
 import { exercises, manufacturers, reviewSample } from './routine-samples.ts'
+import { replacedDefinitions, replacedRecord } from './replaced-record.ts'
 import { processWeightReview } from './process-weight-review.ts'
+import { framed } from './preview-mode.ts'
 import { reviewRead } from './review-read.ts'
 
-export type RecordExample = 'history-error' | 'correction' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
+export type RecordExample = 'history-error' | 'correction' | 'replaced' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 export function Front18Record({ example, session, onBack }: { example?: RecordExample; session?: Session; onBack: () => void }) {
   const [fixture] = useState(() => {
-    const original = structuredClone(session ?? reviewSample('normal').sessions[1])
+    const sample = session ?? reviewSample('normal').sessions[1]
+    const original = example === 'replaced' ? replacedRecord(sample) : structuredClone(sample)
     if (example === 'correction') {
       const cardio = original.snapshot.state.cardioResults.find(record => record.status === 'COMPLETED')
       if (cardio?.status === 'COMPLETED') {
@@ -51,7 +55,7 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
           throw new TypeError('Preview history unavailable')
         })
         const result = () => ({ ...response(), ...(summaryFailed ? { version: String(BigInt(remote.version) + 1n) } : {}), events: structuredClone(events) })
-        return example === 'summary-failed' ? reviewRead(signal, result, { slow: true }) : Promise.resolve(result())
+        return example === 'summary-failed' ? reviewRead(signal, result, { slow: !framed }) : Promise.resolve(result())
       },
       ...review,
       records: async (_scope: Scope, _id: string, body: RecordEdit) => {
@@ -77,15 +81,14 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
         }).map(cardio => {
           const correction = body.cardioCorrections.find(value => value.id === cardio.id)
           if (!correction || !cardio.result) return cardio
-          const changed = { ...cardio, result: { ...cardio.result, activeMs: correction.activeMs, corrected: correction.corrected,
-            distanceKm: correction.distanceKm, averageBpm: correction.averageBpm, measurement: correction.measurement ?? cardio.result.measurement } }
+          const changed = { ...cardio, result: projectCardioCorrection(cardio.result, correction) }
           recordEvent('CARDIO', cardio, changed)
           return changed
         })
         return commit()
       },
       deleteSession: async () => {
-        if (example === 'delete-busy') await sleep(4000)
+        if (example === 'delete-busy') await sleep(framed ? 2 ** 31 - 1 : 4000)
         if (example === 'delete-conflict') { commit(); throw { status: 409 } }
         if (example === 'delete' && loseFirstResponse()) return unavailable()
         remote = { ...remote, deletedAt: new Date().toISOString() }
@@ -96,7 +99,7 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
       acquire: async () => ({ held: () => true, release: () => {} }),
       store: {
         deviceId: async () => remote.editorDeviceId,
-        saveSession: async () => {}, closedWrite: async () => pending && structuredClone(pending),
+        saveSession: async () => true, closedWrite: async () => pending && structuredClone(pending),
         saveClosedWrite: async (value: ClosedWrite) => {
           if (localFailed) { localFailed = false; throw new LocalStoreError() }
           pending = structuredClone(value)
@@ -107,6 +110,6 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
   })
   return <ClosedWorkout api={fixture.api} persistence={fixture.persistence} scope={fixture.initial} recordId={fixture.initial.id}
     session={fixture.initial} cache={fixture.cache} authorized={() => true} accountReady summary={!!session || example === 'summary-failed'}
-    definitions={exercises} manufacturers={manufacturers} onServer={() => {}} onRoutineApproved={() => {}}
-    onBack={onBack} backLabel={session ? '운동 검수로 돌아가기' : '검수 분류로 돌아가기'} />
+    definitions={[...exercises, ...replacedDefinitions]} manufacturers={manufacturers} onServer={() => {}} onRoutineApproved={() => {}}
+    onBack={onBack} backLabel={framed ? '기록으로' : session ? '운동 검수로 돌아가기' : '검수 분류로 돌아가기'} />
 }

@@ -1,3 +1,4 @@
+import { growthWeight } from './growth.ts'
 import type { GrowthPoint } from './growth.ts'
 
 export function growthChartData(points: GrowthPoint[], zone: string) {
@@ -8,7 +9,8 @@ export function growthChartData(points: GrowthPoint[], zone: string) {
     series: point.placementId,
     timestamp: Date.parse(point.occurredAt),
     label: date.format(new Date(point.occurredAt)),
-    value: point.approvedWeightKg,
+    value: growthWeight(point),
+    start: point.source === 'FIRST_WORKOUT',
   }))
 }
 

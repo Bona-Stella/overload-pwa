@@ -75,10 +75,10 @@
 .checklist [data-check-state='unmet'] svg { color:var(--status-danger-icon); }
 .checklist [data-check-state='unmet'] p { color:var(--status-danger-text); }
 .startPlan { display:grid; gap:var(--card-gap-dense); text-align:center; }
-.heading, .listCard { display:flex; justify-content:space-between; align-items:center; gap:var(--card-gap); }
+.heading { display:flex; justify-content:space-between; align-items:center; gap:var(--card-gap); }
 .heading { justify-content:flex-start; }
 .analysisHeading { display:flex; align-items:center; gap:var(--card-gap-dense); }
-.analysisHeading .analysisToggle { margin-inline-start:auto; min-width:56px; min-height:44px; border:0; padding:2px; }
+.analysisHeading .analysisToggle { margin-inline-start:auto; }
 .entryAnalysis .analysisToggle { margin-block:calc(-1 * var(--card-gap-dense)); }
 .recommended { color:var(--status-warning); }
 .reasons { margin:0; padding-inline-start:1.4rem; }
@@ -100,16 +100,6 @@
 .planCollapse[aria-expanded='true'] svg { transform:rotate(180deg); }
 .planUnavailable { padding:0 var(--card-padding) var(--card-gap-dense); }
 .planMethodBody { display:grid; gap:var(--card-gap); padding:var(--card-padding); border-block-start:1px solid var(--border-subtle); word-break:keep-all; }
-.methodCard { display:grid; min-width:0; gap:var(--card-gap-dense); }
-.methodCard[data-selected] { border-color:var(--accent); }
-.methodCard .methodButton {
-  width:100%; min-width:0; min-height:44px; padding:0;
-  color:var(--text-primary); text-align:start;
-}
-.methodCard .methodButton { display:flex; align-items:center; justify-content:space-between; font-weight:700; }
-.methodButton[aria-expanded='true'] svg { transform:rotate(180deg); }
-.splitChoices { display:grid; gap:var(--card-gap-dense); }
-.splitChoices button { width:100%; }
 .page select { max-width:100%; min-height:44px; padding-inline:8px; }
 .lifecycleHeading { display:flex; align-items:center; justify-content:space-between; gap:var(--card-gap-dense); }
 .lifecycleTitle { display:flex; align-items:center; gap:var(--card-gap-dense); }

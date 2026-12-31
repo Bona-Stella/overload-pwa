@@ -1,5 +1,19 @@
 .main:global(.stack), .main :global(.record-statistics-body) { gap: var(--card-gap-section); }
-.main .weeklySummary { gap: 0; padding: 16px 14px 14px; }
+.main .weeklySummary {
+  gap: 0;
+  padding: 16px 14px 14px;
+  /* Reserve the shared metric row's responsive line height even when the guide replaces it. */
+  min-block-size: calc(258px + clamp(0px, 6.4vw - 22.4px, 6.4px));
+  grid-template-rows: auto 1fr;
+}
+.main .weeklySummary[data-compact] { min-block-size: 0; row-gap: 10px; }
+.main .weeklySummary > .firstWorkout { padding: 0; }
+.summaryPending { display: grid; align-content: center; }
+.achievementSlot { display: flow-root; min-block-size: 102px; }
+.planNotice { display: grid; min-block-size: 102px; align-content: center; justify-items: center; gap: 4px; text-align: center; padding-block: 8px; }
+.planNotice svg { width: 22px; height: 22px; color: var(--accent); }
+.planNotice strong { font-size: 15px; }
+.planNotice p { font-size: 13px; color: var(--text-muted); }
 .summaryHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .summaryHeading h2 { color: var(--accent); }
 .summaryHeading > span { flex: none; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
@@ -30,7 +44,7 @@
   min-width: 0; width: 100%; padding: var(--card-padding); text-align: left;
   background: var(--surface-card); color: var(--text-primary); border-radius: var(--radius-card-compact);
 }
-.recentCard .recentCardHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto 8px; align-items: center; gap: 6px; font-size: 11px; }
+.recentCard .recentCardHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto 1em; align-items: center; gap: 6px; font-size: 11px; }
 .recordDateGroup { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; min-width: 0; }
 .recentCard .recentCardHeading time { grid-column: auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: inherit; font-variant-numeric: tabular-nums; }
 .recentCardHeading .recentStatus { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; margin: 0; font-size: 11px; line-height: 1.5; white-space: nowrap; }

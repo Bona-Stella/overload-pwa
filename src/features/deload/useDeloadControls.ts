@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useScreenHistory, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { useAccountTier } from '../auth/context.ts'
+import { deviceTimeZone } from '../statistics/weekly-schedule.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
 import { newId } from '../../id.ts'
 import { boundaryError } from '../home/load.ts'
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import type { Scope } from '../workout-online/types.ts'
-import type { Session } from '../workout-online/types.ts'
+import type { RoutineDeleteTarget, Session } from '../workout-online/types.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { DeloadApi } from './api.ts'
 import type { Change, Choice, EligibilityView, DeloadRoutineInput, DeloadAssignment, HomeAnalysis, Period, PlanContent, Preview, StartInput } from './api.ts'
@@ -33,13 +34,14 @@ export function usePeriodDay(period?: Period | null) {
 
 const messages: Record<string, string> = {
   DELOAD_PREVIEW_STALE: '계획을 만드는 조건이 변경됐어요. 새 미리보기를 확인해 주세요.',
-  DELOAD_SOURCE_CHANGED: '원본 프리셋이 변경됐어요. 새 미리보기를 확인해 주세요.',
-  DELOAD_SOURCE_PRESET_NOT_FOUND: '선택한 원본 프리셋을 사용할 수 없어요.',
+  DELOAD_SOURCE_CHANGED: '선택한 일정이 바뀌었어요. 새 미리보기를 확인해 주세요.',
+  DELOAD_SOURCE_PRESET_NOT_FOUND: '선택한 일정을 사용할 수 없어요.',
   DELOAD_ACTIVE_PERIOD: '이미 디로딩 기간이 적용되어 있어요.',
   DELOAD_NOT_ELIGIBLE: '시작 자격이 변경됐어요. 최신 자격을 확인해 주세요.',
   DELOAD_VERSION_CONFLICT: '분석 설정이 변경됐어요. 최신 설정을 확인해 주세요.',
   DELOAD_POLICY_VERSION_CONFLICT: '다른 기기에서 설정이 변경됐어요. 최신 저장값을 확인해 주세요.',
   DELOAD_PERIOD_VERSION_CONFLICT: '기간이 변경됐어요. 최신 계획을 확인한 뒤 다시 선택해 주세요.',
+  DELOAD_ROUTINE_VERSION_CONFLICT: '루틴이 변경됐어요. 최신 루틴을 확인한 뒤 다시 선택해 주세요.',
   DELOAD_PLAN_FROZEN: '이미 운동을 시작한 날짜의 루틴은 변경할 수 없어요.',
   DELOAD_PLAN_DELETED: '이미 삭제된 날짜별 운동 계획이에요.',
   DELOAD_DATE_CONFLICT: '선택할 수 없는 날짜예요.',
@@ -53,7 +55,7 @@ const messages: Record<string, string> = {
   DELOAD_PLAN_REQUIRES_POLICY: '선택한 방식으로 편성할 수 없어요. 다른 분할 또는 방식을 선택해 주세요.',
   DELOAD_EXERCISE_UNAVAILABLE: '선택한 종목 또는 장비를 이 계획에 저장할 수 없어요.',
   AWAITING_TIME_ZONE: '시간대가 확정된 뒤 계획을 확인할 수 있어요.',
-  KNOWN_UNSAVED: '이 기기의 미전송 운동과 저장 결과를 먼저 확인해 주세요.',
+  KNOWN_UNSAVED: '이 기기에 아직 저장하지 않은 운동을 먼저 확인해 주세요.',
   ACTIVE_SESSION_EXISTS: '진행 중인 운동을 먼저 종료하거나 무수행 회차를 정리해 주세요.',
   DELOAD_ACTIVITY_RECORDED: '실제 운동을 한 기간은 취소할 수 없어요. 디로딩 완료를 선택해 주세요.',
   DELOAD_AUTO_COMPLETION_DUE: '자동 완료 시점에 도달했어요. 서버의 종료 상태를 다시 확인해 주세요.',
@@ -171,8 +173,11 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     }
   }
   function setting(value: HomeAnalysis, enabled: boolean) {
-    return run('setting', (scope, signal) => api.setting(scope, value, enabled,
-      value.timeZone ?? training.schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, signal),
+    return run('setting', (scope, signal) => {
+      const zone = value.timeZone ?? training.schedule?.timeZone ?? deviceTimeZone()
+      if (!zone) throw { code: 'AWAITING_TIME_ZONE' }
+      return api.setting(scope, value, enabled, zone, signal)
+    },
       result => training.publishAnalysis(result), () => training.refresh())
   }
   async function savePolicy(version: string, values: DeloadPolicyValues) {
@@ -190,14 +195,6 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       training.publishAnalysis(result)
     })
     return policy
-  }
-  function setTimeZone(value: HomeAnalysis | undefined) {
-    return run('time-zone', async (scope, signal) => {
-      const analysis = value ?? await api.analysis(scope, signal)
-      if (analysis.timeZone) return analysis
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-      return api.setting(scope, analysis, analysis.enabled, timeZone, signal)
-    }, result => training.publishAnalysis(result), () => training.refresh())
   }
   function start(preview: Preview) {
     const options = { ...preview.choice, dataGeneration: preview.dataGeneration, presetId: preview.source.presetId, previewToken: preview.previewToken }
@@ -269,7 +266,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     clearIssue: () => setIssue(null),
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
     preparingStartHome, finishStartHome,
-    setting, savePolicy, reviewPolicy, setTimeZone, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
+    setting, savePolicy, reviewPolicy, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
     returnToGeneral: (period: Period) => run('return', async (scope, signal) => {
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
       return api.returnToGeneral(scope, period.id, signal)
@@ -300,6 +297,8 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       }),
     remove: (period: Period, routine: string) => planChange('remove:' + routine, period, {},
       (scope, change, signal) => api.remove(scope, period.id, routine, change, signal), { routineOnly: true }),
+    bulkDelete: (period: Period, routines: RoutineDeleteTarget[]) => planChange('bulk-delete', period, { routines },
+      (scope, change, signal) => api.bulkDelete(scope, period.id, { ...change, routines }, signal)),
     change: (period: Period, choice: Choice, previewToken: string) => planChange('method', period, { choice, previewToken },
       (scope, change, signal) => api.change(scope, period.id, { ...change, ...choice, previewToken }, signal)),
   }

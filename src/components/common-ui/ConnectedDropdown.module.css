@@ -66,6 +66,7 @@
 .root[data-dropdown='scope'] .indicator { width: 12px; height: 12px; }
 
 .root[data-dropdown='action'] { flex: none; }
+.root[data-dropdown='action'] .surface > span { display: grid; place-items: center; }
 .root[data-dropdown='action'] > .trigger {
   width: 44px;
   min-height: 44px;
@@ -146,6 +147,21 @@
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
 }
+.footerAction {
+  flex: none;
+  border-block-start: 1px solid var(--border-subtle);
+}
+.footerAction > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.footerAction svg { flex: none; }
 
 .scroll > button.item {
   display: grid;

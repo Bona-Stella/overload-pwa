@@ -1,6 +1,18 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
 const STARTUP_SPLASH_MINIMUM_MS = 2000;
+
+function subscribe(listener: () => void) {
+  const splash = document.getElementById("startup-splash");
+  splash?.addEventListener("startup-finished", listener);
+  return () => splash?.removeEventListener("startup-finished", listener);
+}
+
+const pending = () => !!document.getElementById("startup-splash");
+
+export function useStartupPending() {
+  return useSyncExternalStore(subscribe, pending, () => false);
+}
 
 export function useStartupReveal(ready: boolean, reloadReady = ready) {
   useLayoutEffect(() => {
@@ -9,19 +21,19 @@ export function useStartupReveal(ready: boolean, reloadReady = ready) {
     const splash = document.getElementById("startup-splash");
     if (!splash || splash.hasAttribute("data-leaving")) return;
 
-    if (settingsReload) {
+    const finish = () => {
       splash.remove();
       document.documentElement.removeAttribute("data-settings-reload");
       document.getElementById("root")?.removeAttribute("inert");
+      splash.dispatchEvent(new Event("startup-finished"));
+    };
+    if (settingsReload) {
+      finish();
       return;
     }
     const reveal = () => {
       if (!splash.isConnected || splash.hasAttribute("data-leaving")) return;
       splash.setAttribute("data-leaving", "");
-      const finish = () => {
-        splash.remove();
-        document.getElementById("root")?.removeAttribute("inert");
-      };
       const fade = splash.getAnimations?.()[0];
       if (fade) void fade.finished.then(finish, finish);
       else finish();

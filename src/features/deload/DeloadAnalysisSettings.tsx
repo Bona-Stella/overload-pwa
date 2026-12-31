@@ -12,10 +12,13 @@ import { chevronRight } from '../../components/icons/common.tsx'
 import { periodCalendar } from '../../components/icons/period.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
+import { usePublicDemo } from '../auth/context.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import type { RestExitGuard } from '../settings/RestSettings.tsx'
 import { cardioMotionValue } from '../workout-online/cardio-measurement.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
-import { SwitchMark } from '../settings/RestAlertSettings.tsx'
+import { Switch } from '../../components/common-ui/Switch.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { ReturnToGeneral } from './DeloadDetail.tsx'
 import { defaultDeloadPolicy, deloadPolicyFields, sameDeloadPolicy, validDeloadPolicyValue } from './policy.ts'
 import type { DeloadPolicy, DeloadPolicyField, DeloadPolicyValues } from './policy.ts'
@@ -47,6 +50,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
   const rangeId = useId()
   const feedback = useSuccessToast('deload-policy')
   const [confirm, confirmation] = useConfirmation()
+  const demo = usePublicDemo()
   const editing = !!draft
   const dirty = !!draft && !sameDeloadPolicy(draft.values, draft.base)
   const checkLatest = needsReview || !!draft && !!saved && draft.base.version !== saved.version
@@ -167,7 +171,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
         <small>{description}</small>
       </div>
       {fields && <Button compact className={commonUi.cardAction + ' ' + settings.reset}
-        aria-label={title + ' 초기화'} disabled={!values || fields.every(field => values[field] === defaultDeloadPolicy[field])}
+        aria-label={title + ' 초기화'} disabled={demo || !values || fields.every(field => values[field] === defaultDeloadPolicy[field])}
         pending={!!controls.busy} onClick={() => reset(fields)}>초기화</Button>}
     </div>
   }
@@ -184,7 +188,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
     const panelId = rangeId + '-' + field
     return <div className={settings.row + ' ' + settings.fieldRow}>
       <Button variant="quiet" className={settings.field} aria-label={label} aria-expanded={open}
-        aria-description={descriptionText} aria-controls={current === undefined ? undefined : panelId} disabled={current === undefined}
+        aria-description={descriptionText} aria-controls={current === undefined ? undefined : panelId} disabled={demo || current === undefined}
         pending={!!controls.busy} onClick={() => openField(field)}>
         <span className={settings.line}>
           <span>{label}</span>
@@ -207,29 +211,29 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
   return <section ref={page} className={[styles.page, settings.settingsPage, editing && commonUi.withFixedFooter].filter(Boolean).join(' ')}
     data-editing={editing || undefined} aria-label="디로딩 설정">
     <RecordSubpageHeader title="디로딩 설정" headingRef={heading} onBack={() => onBack(canLeave)}
-      backLabel="설정으로" backDisabled={!!controls.busy} action={saved && <Button compact className={commonUi.cardAction} pending={!!controls.busy}
+      backLabel="설정으로" backDisabled={!!controls.busy} action={saved && <Button compact className={commonUi.cardAction} disabled={demo} pending={!!controls.busy}
         onClick={() => void toggleEdit()}>{draft ? '취소' : '편집'}</Button>} />
+    <DemoReadOnlyNotice>데모에서는 설정을 확인할 수만 있어요.</DemoReadOnlyNotice>
     {issue?.action === 'setting' && <StatusNotice error>{issue.text}</StatusNotice>}
     <form className="stack" onSubmit={event => { event.preventDefault(); void submit() }} aria-busy={saving}>
       <Card className={settings.card}>
         {cardHeading('디로딩 분석', '추천 분석 및 권장 주수 설정', <DeloadMoon />, '분석을 다시 켜면 누적은 0주부터 시작해요. 분석이 꺼져 있어도 디로딩을 직접 시작할 수 있어요.', ['targetWeeks'])}
         <div className={settings.row}>
           <div className={settings.line}><span>추천 분석</span>
-            {analysis && <Button variant="quiet" className={settings.switch} role="switch" aria-label="디로딩 분석"
-              aria-checked={analysis.enabled} pending={!!controls.busy}
-              onClick={() => void controls.setting(analysis, !analysis.enabled)}><SwitchMark on={analysis.enabled} /></Button>}
+            {analysis && <Switch className={settings.switch} aria-label="디로딩 분석" checked={analysis.enabled} disabled={demo} pending={!!controls.busy}
+              onClick={() => void controls.setting(analysis, !analysis.enabled)} />}
           </div>
           <div className={settings.analysisMessages}>
             <SettingsReveal open={analysis?.enabled !== false}><p className={settings.description}>운동 기록을 분석하여 디로딩을 추천해요.</p></SettingsReveal>
             <SettingsReveal open={analysis?.enabled === false}><p className={settings.description}>분석을 다시 켜면 0주부터 시작해요.</p></SettingsReveal>
           </div>
-          {!analysis && <Button loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</Button>}
+          {!analysis && <NoticeButton icon loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</NoticeButton>}
         </div>
         {fieldRow('targetWeeks', '권장 주수를 변경해도 기존 누적값은 유지돼요.')}
       </Card>
       <Card className={settings.card}>
         {cardHeading('웨이트 운동', '중량·세트·반복 적용 기준', <Icon icon={recordIcons.weight} />, <>
-          <span>원판·스택은 5kg, 덤벨은 2kg, 장비 미지정과 맨몸 추가 부하는 1kg 단위로 내립니다. 결과가 0kg이면 기존 중량을 사용하고, 어시스트는 보조 중량을 유지해요.</span>
+          <span>원판·스택은 5kg, 덤벨은 2kg, 장비를 정하지 않은 운동과 맨몸 운동의 추가 중량은 1kg 단위로 내려요. 결과가 0kg이면 기존 중량을 사용하고, 어시스트는 보조 중량을 유지해요.</span>
           <span>세트는 절반으로 줄여 최소 1세트를 유지하고, 홀수 세트는 전체 반복이 약 절반이 되도록 보정해요.</span>
         </>, ['weightPercent'])}
         {fieldRow('weightPercent', weight !== undefined ? <>예시 50kg → <strong>{weight}kg</strong> · 원판·스택 기준</> : undefined)}

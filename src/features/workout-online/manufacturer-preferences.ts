@@ -10,3 +10,4 @@ export type ManufacturerPreferences = Scope & {
 }
 
 export const ManufacturerPreferencesContext = createContext<ManufacturerPreferences | undefined>(undefined)
+export const OpenManufacturerSettingsContext = createContext<((trigger: HTMLButtonElement, close: () => void) => void) | undefined>(undefined)

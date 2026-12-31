@@ -1,7 +1,7 @@
-import { iconGlyphs } from './icons/glyphs.ts'
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
+import { Glyph } from './icons/Glyph.tsx'
+import { useCallback, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
 import { useDialogHistory } from '../app/navigation.ts'
-import type { ReactNode, RefObject } from 'react'
+import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react'
 import type { RepeatPointerGuard } from './repeatPointerGuard.ts'
 import { FeedbackIcon } from './common-ui/FeedbackIcon.tsx'
 import styles from './Dialog.module.css'
@@ -9,17 +9,22 @@ import styles from './Dialog.module.css'
 export type DialogTone = 'info' | 'success' | 'warning' | 'error' | 'critical' | 'destructive' | 'recheck' | 'processing'
 const toneIcons = { info: 'info', success: 'check', warning: 'warning', error: 'error', critical: 'critical', destructive: 'destructive', recheck: 'syncing', processing: 'syncing' } as const
 
+export function DialogClose(props: Omit<ComponentPropsWithRef<'button'>, 'type' | 'className' | 'children'>) {
+  return <button aria-label="닫기" {...props} type="button" className={`icon-button ${styles.close}`} data-dialog-close><Glyph name="close" /></button>
+}
+
 function isBackdrop(dialog: HTMLDialogElement, event: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>) {
   const { left, top, right, bottom } = dialog.getBoundingClientRect()
   return event.target === dialog && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)
 }
 
-export function Dialog({ title, tone, surface, onClose, children, initialFocus, restoreFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed, headerLabel, headerAction, renderHeading, busy }: {
+export function Dialog({ title, tone, surface, onClose, children, initialFocus, restoreFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed, headerLabel, renderHeading, busy }: {
   title: string; onClose: () => void; children: ReactNode; initialFocus?: RefObject<HTMLElement | null>
   className?: string; descriptionId?: string; closePointerGuard?: RepeatPointerGuard; dismissBlocked?: boolean; dismissOnBackdrop?: boolean
   duringTraversal?: boolean; onOpened?: () => void; onDismissed?: () => void
   tone?: DialogTone; surface?: 'wheel' | 'fullscreen' | 'calendar'
-  headerLabel?: ReactNode; headerAction?: ReactNode
+  /** Takes the place of the tone icon above the title. */
+  headerLabel?: ReactNode
   renderHeading?: (titleId: string) => ReactNode
   restoreFocus?: RefObject<HTMLElement | null>; busy?: boolean
 }) {
@@ -32,7 +37,7 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
   const requestClose = useCallback(() => { if (canClose()) dismissal.current.onClose() }, [canClose])
   const prepareOpenedDialog = useEffectEvent(() => onOpened?.())
   useDialogHistory(titleId, requestClose, canClose, duringTraversal, onDismissed)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current
     const previous = restoreFocus?.current ?? document.activeElement
     dialog?.showModal()
@@ -49,13 +54,11 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
     } : undefined}
     aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={busy || undefined}>
     {renderHeading ? renderHeading(titleId) : <div className={tone ? `section-heading ${styles.messageHeading}` : 'section-heading'}>
-      {tone && <span className={styles.symbol}><FeedbackIcon name={toneIcons[tone]} size={24} spinning={tone === 'processing'} /></span>}
-      {headerLabel}
+      {headerLabel ?? (tone && <span className={styles.symbol}><FeedbackIcon name={toneIcons[tone]} size={24} spinning={tone === 'processing'} /></span>)}
       <h2 id={titleId} ref={titleRef} tabIndex={-1} data-dialog-heading>{title}</h2>
-      {headerAction}
-      <button type="button" className="icon-button" data-close-text aria-label="닫기" disabled={dismissBlocked} data-button-pending={dismissBlocked || undefined}
+      <DialogClose disabled={dismissBlocked} data-button-pending={dismissBlocked || undefined}
         onPointerDown={closePointerGuard?.pointerDown} onPointerCancel={closePointerGuard?.pointerCancel}
-        onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }}>{iconGlyphs.close}</button></div>}
+        onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }} /></div>}
     {children}
   </dialog>
 }

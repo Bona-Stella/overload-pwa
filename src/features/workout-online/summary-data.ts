@@ -6,22 +6,43 @@ import { resultView } from '../workout-local/flow-data.ts'
 
 export {setVolume} from './record-summary.ts'
 import {setVolume,recordSummary} from './record-summary.ts'
-import {achievementReasons} from '../statistics/display-achievement.ts'
+import {achievementReasons,creditedReplacement} from '../statistics/display-achievement.ts'
 import {recordRange} from '../../components/record-time.ts'
+
+export const weightGoal = ({ minReps, maxReps, setCount }: { minReps: number; maxReps: number; setCount: number }) =>
+  `${minReps}–${maxReps}회 × ${setCount}세트`
+
+/** Exercises follow the order in which they were first performed. The rest keep the plan order below them. */
+const byFirstPerformed = <T extends { id: string }>(items: T[], records: { id: string; at: string }[]) => {
+  const first = new Map<string, number>()
+  for (const { id, at } of records) first.set(id, Math.min(first.get(id) ?? Infinity, Date.parse(at)))
+  const performed = items.filter(item => first.has(item.id)).sort((a, b) => first.get(a.id)! - first.get(b.id)!)
+  return [...performed, ...items.filter(item => !first.has(item.id))]
+}
 
 export function summaryData(server: Session, definitions: StandardExercise[] = []) {
   const snapshot = server.snapshot.state, initial = server.initialPlan
   const recordFacts = recordSummary(server)
+  const reasons = achievementReasons(server)
+  const replacements = new Map(snapshot.appliedPlan.weightExercises.flatMap(({ sessionExerciseId: id }) => {
+    const slot = snapshot.sessionExercises.find(e => e.id === id)?.replacesInitialExerciseId
+    return slot ? [[slot, id] as const] : []
+  }))
   const ids = [...new Set([...initial.weightExercises.map(e=>e.sessionExerciseId), ...snapshot.appliedPlan.weightExercises.map(e => e.sessionExerciseId), ...snapshot.performedSets.map(s => s.sessionExerciseId)])]
+    .filter(id => !replacements.has(id) || snapshot.performedSets.some(s => s.sessionExerciseId === id))
   const weights: WeightSummary[] = ids.map(id => {
     const planned = initial.weightExercises.find(e => e.sessionExerciseId === id)
     const applied = snapshot.appliedPlan.weightExercises.find(e => e.sessionExerciseId === id)
-    const target = planned ?? applied
     const registry = snapshot.sessionExercises.find(e => e.id === id)
+    const original = initial.weightExercises.find(e => e.sessionExerciseId === registry?.replacesInitialExerciseId)
+    const target = planned ?? original ?? applied
     const actual = snapshot.performedSets.filter(s => s.sessionExerciseId === id)
+    const excluded = !applied && !actual.length
+    if (excluded) reasons[id] = ['오늘 제외']
+    else if (original && !reasons[id] && !actual.length && reasons[original.sessionExerciseId]) reasons[id] = reasons[original.sessionExerciseId]
     const loadSemantics = server.loadSemanticsByExercise?.[id]
-    return { id, loadSemantics, loadType: applied?.loadType ?? planned?.loadType ?? null, name: planned?.exerciseName ?? definitions.find(e => e.id === registry?.standardExerciseId)?.name ?? '세션에서 추가한 운동',
-      referenceKg: planned?.approvedWeightKg ?? null, planned: target?.setCount, goal: target ? `${target.minReps}–${target.maxReps}회 × ${target.setCount}세트` : undefined,
+    return { id, excluded, replacement: original && { from: original.exerciseName, credited: creditedReplacement(server, id) }, loadSemantics, loadType: applied?.loadType ?? planned?.loadType ?? null, name: planned?.exerciseName ?? definitions.find(e => e.id === registry?.standardExerciseId)?.name ?? '운동 중 추가한 종목',
+      referenceKg: planned?.approvedWeightKg ?? null, planned: target?.setCount, goal: target && weightGoal(target),
       results: actual.sort((a, b) => a.ordinal - b.ordinal)
         .map(s => ({ id: s.ordinal, recordId: s.id, result: resultView(s), volume: setVolume(s, loadSemantics) })) }
   })
@@ -31,11 +52,15 @@ export function summaryData(server: Session, definitions: StandardExercise[] = [
     const appliedPlan = snapshot.appliedPlan.cardioActivities.find(e => e.sessionActivityId === id)?.plan
     const plan = original?.plan ?? appliedPlan
     const record = snapshot.cardioResults.find(e => e.sessionActivityId === id)
-    return [{ id, plan, appliedPlan, recordId: record?.id, added: !original, phase: record?.status === 'COMPLETED' ? 'completed' : record?.status === 'SKIPPED' ? 'skipped' : 'ready',
+    const excluded = !appliedPlan && !record
+    if (excluded) reasons[id] = ['오늘 제외']
+    return [{ id, plan, appliedPlan, excluded, recordId: record?.id, added: !original, phase: record?.status === 'COMPLETED' ? 'completed' : record?.status === 'SKIPPED' ? 'skipped' : 'ready',
       draft: { distance: '', speed: '', bpm: '', correctedSeconds: null }, result: record?.result ?? undefined }]
   })
-  return { recordFacts,achievementReasons:achievementReasons(server),recordRange:recordRange(server.startedAt,server.endedAt,server.startedTimeZone,server.workoutDate), historicalWeights: historicalReviews(server), reviewExcluded: changedOriginalCombination(initial, snapshot), routine: initial.routineName, recordTime:formatRecordTime(server.startedAt,server.startedTimeZone,server.workoutDate), date: server.workoutDate, deload: initial.routineId === null,
-    plannedSets: recordFacts.plannedSets, weights, cardio,
+  return { recordFacts,achievementReasons:reasons,recordRange:recordRange(server.startedAt,server.endedAt,server.startedTimeZone,server.workoutDate), historicalWeights: historicalReviews(server), reviewExcluded: changedOriginalCombination(initial, snapshot), routine: initial.routineName, recordTime:formatRecordTime(server.startedAt,server.startedTimeZone,server.workoutDate), date: server.workoutDate, deload: initial.routineId === null,
+    plannedSets: recordFacts.plannedSets,
+    weights: byFirstPerformed(weights, snapshot.performedSets.map(set => ({ id: set.sessionExerciseId, at: set.completedAt }))),
+    cardio: byFirstPerformed(cardio, snapshot.cardioResults.flatMap(item => item.status === 'COMPLETED' ? [{ id: item.sessionActivityId, at: item.occurredAt }] : [])),
     whole: recordFacts.status.kind === 'complete' }
 }
 

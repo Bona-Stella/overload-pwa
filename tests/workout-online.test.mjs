@@ -1,8 +1,10 @@
 import { rememberWorkoutGeneration } from '../src/features/workout-online/workout-generation.ts'
-import { cacheWorkoutSettings, cachedWorkoutSettings } from '../src/features/workout-online/workout-settings.ts'
+import { activeRestPolicy, cacheWorkoutSettings, cachedWorkoutSettings, matchesWorkoutSettings } from '../src/features/workout-online/workout-settings.ts'
+import { restSeconds } from '../src/features/workout-local/model.ts'
+import { restExample } from '../src/features/settings/rest-labels.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AuthApi } from '../src/features/auth/api.ts'
+import { AuthApi, AuthError } from '../src/features/auth/api.ts'
 import { AuthController } from '../src/features/auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from '../src/features/workout-online/api.ts'
 import { WorkoutOnlineController, startBody } from '../src/features/workout-online/controller.ts'
@@ -26,6 +28,7 @@ test('bootstrap starts shared catalog reads before the account scope resolves', 
     '/api/v1/manufacturers': { manufacturers: [] },
     '/api/v1/workout-settings': bootstrap.settings,
     '/api/v1/workout-settings/manufacturers': { ...scope, version: '0', useAll: true, selectedIds: [], lockedIds: [], routineCounts: {} },
+    '/api/v1/workout-sessions/active': { ...scope, session: null },
   }
   const api = new WorkoutApi({ async workoutRequest(owner, path) {
     assert.equal(owner, USER)
@@ -37,9 +40,9 @@ test('bootstrap starts shared catalog reads before the account scope resolves', 
   const pending = api.bootstrap(USER, new AbortController().signal)
   assert.deepEqual(paths, ['/api/v1/routines', '/api/v1/standard-exercises/search-data', '/api/v1/manufacturers'])
   routines.resolve({ ...scope, routines: bootstrap.routines })
-  assert.deepEqual(await pending, { scope, routines: bootstrap.routines, exercises: [], manufacturers: [],
-    settings: bootstrap.settings, manufacturerPreferences: replies['/api/v1/workout-settings/manufacturers'] })
-  assert.deepEqual(paths.slice(3), ['/api/v1/workout-settings', '/api/v1/workout-settings/manufacturers'])
+  assert.deepEqual(await pending, { active: null, data: { scope, routines: bootstrap.routines, exercises: [], manufacturers: [],
+    settings: bootstrap.settings, manufacturerPreferences: replies['/api/v1/workout-settings/manufacturers'] } })
+  assert.deepEqual(paths.slice(3), ['/api/v1/workout-settings', '/api/v1/workout-settings/manufacturers', '/api/v1/workout-sessions/active'])
 })
 
 test('session validation requires the server-confirmed deload origin and matching sealed plan', () => {
@@ -85,6 +88,9 @@ function setup(options={}) {
   const change=patch=>{authState={...authState,...patch};for(const fn of listeners)fn()}
   const api={bootstrap:async userId=>({...structuredClone(bootstrap),scope:{...scope,userId}}),active:async()=>({...scope,session:null}),routine:async()=>structuredClone(routine),detail:async()=>session(),
     start:async(_scope,body)=>{starts.push(structuredClone(body));return session({id:body.id,startedAt:body.startedAt,workoutDate:body.workoutDate,startedTimeZone:body.startedTimeZone,editorDeviceId:body.editorDeviceId})},...options}
+  const loadData=api.bootstrap
+  // The first load answers with the active workout as well.
+  api.bootstrap=async(userId,signal)=>{const data=await loadData(userId,signal);return{data,active:(await api.active(data.scope,signal)).session}}
   const store={deviceId:async()=>DEVICE,attempt:async()=>attempt,copies:async()=>structuredClone(copies),prepareStart:async(s,body)=>{
     if(failPrepare)throw new LocalStoreError();attempt??={...s,request:structuredClone(body),requestJson:JSON.stringify(body)};return structuredClone(attempt)},
     rejectStart: async (owner, bytes) => {
@@ -197,7 +203,7 @@ test('overview refresh deduplicates routine reads, reuses the catalog and verifi
   s.api.routines = async () => { throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409) }
   s.api.bootstrap = async () => {
     assert.equal(s.controller.getSnapshot().data, null)
-    return { ...structuredClone(bootstrap), scope: nextScope }
+    return { active: null, data: { ...structuredClone(bootstrap), scope: nextScope } }
   }
   s.api.active = async () => ({ ...nextScope, session: null })
   await s.controller.refresh(false, 'overview')
@@ -220,6 +226,23 @@ test('opening a different closed record does not invalidate summary data; observ
     assert.equal(s.controller.getSnapshot().recordsRevision, before + 1)
   } finally { s.disconnect() }
 })
+test('saving the open workout is told apart from a change to past records', async () => {
+  const s = setup({detail: async (_scope, id) => session({id, status:'FINISHED'})})
+  const settled = () => { const state = s.controller.getSnapshot(); return state.recordsRevision - state.progressSaves }
+  try {
+    await settle()
+    const before = s.controller.getSnapshot(), records = settled()
+    s.controller.observeWorkoutSave(before.scope)
+    assert.equal(s.controller.getSnapshot().recordsRevision, before.recordsRevision + 1)
+    assert.equal(settled(), records)
+    s.controller.observeWorkoutSave({ ...before.scope, dataGeneration: '9' })
+    assert.equal(s.controller.getSnapshot().recordsRevision, before.recordsRevision + 1)
+    await s.controller.showDetail(start.id)
+    s.controller.observeSession({ ...s.controller.getSnapshot().detail, version: '1' })
+    assert.equal(settled(), records + 1)
+  } finally { s.disconnect() }
+})
+
 test('confirmed record deletion invalidates visible rows once and is scoped to the account and generation', async t => {
   const s = setup()
   t.after(s.disconnect)
@@ -234,7 +257,7 @@ test('confirmed record deletion invalidates visible rows once and is scoped to t
   assert.equal(s.controller.getSnapshot().recordsRevision, revision + 1)
 
   const nextScope = { ...scope, dataGeneration: (BigInt(scope.dataGeneration) + 1n).toString() }
-  s.api.bootstrap = async () => ({ ...structuredClone(bootstrap), scope: nextScope })
+  s.api.bootstrap = async () => ({ active: null, data: { ...structuredClone(bootstrap), scope: nextScope } })
   s.api.active = async () => ({ ...nextScope, session: null })
   await s.controller.refresh()
   s.controller.observeClosedRecord(deleted, true)
@@ -404,6 +427,29 @@ test('authenticated write guard blocks changed cookie account before dispatch',a
   await assert.rejects(()=>auth.workoutRequest(USER,'/api/v1/routines','POST',{},new AbortController().signal),{code:'SESSION_CHANGED'})
   assert.equal(writes,0);assert.equal(auth.getSnapshot().status,'unavailable')
 })
+test('write preparation overlaps the first owner check with the token and still ends with an owner check', async () => {
+  const run = async (sessions, token = async () => 'token') => {
+    const calls = [], waiting = []
+    let started = false
+    const api = {
+      session: () => { if (!started) return Promise.resolve({ userId: USER }); calls.push('session'); return new Promise(resolve => waiting.push(resolve)) },
+      refreshCsrf: async () => { if (!started) return; calls.push('csrf'); return token() },
+      workoutRequest: async (...args) => { calls.push('write'); assert.equal(args[4], 'token'); return { status: 200, data: {} } },
+    }
+    const auth = new AuthController(api, () => 0, () => {}); await auth.start(); started = true
+    const result = auth.workoutRequest(USER, '/api/v1/routines', 'POST', {}, new AbortController().signal).then(() => 'sent', error => error.code)
+    const settle = () => new Promise(resolve => setImmediate(resolve))
+    await settle(); assert.deepEqual(calls, ['session', 'csrf'], 'the token request does not wait for the first check')
+    for (const session of sessions) { waiting.shift()(session); await settle() }
+    return { calls, code: await result }
+  }
+  assert.deepEqual(await run([{ userId: USER }, { userId: USER }]), { calls: ['session', 'csrf', 'session', 'write'], code: 'sent' })
+  assert.deepEqual(await run([{ userId: USER }, { userId: OTHER }]), { calls: ['session', 'csrf', 'session'], code: 'SESSION_CHANGED' })
+  assert.deepEqual(await run([{ userId: OTHER }]), { calls: ['session', 'csrf'], code: 'SESSION_CHANGED' })
+  const failed = async () => { throw new AuthError('NETWORK') }
+  assert.deepEqual(await run([null], failed), { calls: ['session', 'csrf'], code: 'AUTHENTICATION_REQUIRED' }, 'the owner check explains the failure')
+  assert.deepEqual(await run([{ userId: USER }], failed), { calls: ['session', 'csrf'], code: 'NETWORK' })
+})
 test('API rejects wrong outer/nested owner, generation, IDs, nullable omissions and lossy counters',async()=>{
   let data=session();const api=new WorkoutApi({workoutRequest:async()=>({status:200,data})}),signal=new AbortController().signal
   assert.equal((await api.detail(scope,start.id,signal)).version,'0')
@@ -413,9 +459,9 @@ test('API rejects wrong outer/nested owner, generation, IDs, nullable omissions 
   data={...scope,session:session({userId:OTHER})};await assert.rejects(()=>api.active(scope,signal),{code:'OWNER_MISMATCH'})
 })
 test('workout settings use a scope and version with strict nested response validation', async () => {
-  const changes = { rest: [{ minReps: 1, maxReps: 7, seconds: 0 }, { minReps: 8, maxReps: null, seconds: 3600 }], alerts: { volume: 0, visual: 'OFF' } }
+  const changes = { rest: [{ minReps: 1, maxReps: 7, seconds: 0 }, { minReps: 8, maxReps: null, seconds: 3600 }], restMode: 'UNIFORM', uniformRestSeconds: 0, alerts: { volume: 0, visual: 'OFF' } }
   const requests = []
-  let response = { ...bootstrap.settings, version: '1', rest: structuredClone(changes.rest),
+  let response = { ...bootstrap.settings, version: '1', rest: structuredClone(changes.rest), restMode: 'UNIFORM', uniformRestSeconds: 0,
     alerts: { ...bootstrap.settings.alerts, ...changes.alerts } }
   const api = new WorkoutApi({ workoutRequest: async (user, path, method, body) => {
     requests.push([user, path, method, body]); return { status: 200, data: response }
@@ -438,10 +484,23 @@ test('workout settings use a scope and version with strict nested response valid
     response = { ...valid, alerts }
     await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'RESPONSE_INVALID' })
   }
+  for (const mode of [{ restMode: 'OFF' }, { restMode: undefined }, { uniformRestSeconds: 3601 }, { uniformRestSeconds: 1.5 }, { uniformRestSeconds: undefined }]) {
+    response = { ...valid, ...mode }
+    await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'RESPONSE_INVALID' })
+  }
   response = { ...valid, userId: OTHER }
   await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'OWNER_MISMATCH' })
   response = { ...valid, dataGeneration: '0' }
   await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'DATA_GENERATION_MISMATCH' })
+})
+test('the timer uses the rest time of the mode in use and keeps the other one', () => {
+  const both = { ...bootstrap.settings, uniformRestSeconds: 45 }
+  const seconds = (settings, reps) => restSeconds(activeRestPolicy(settings), reps)
+  assert.deepEqual([1, 8, 40].map(reps => seconds(both, reps)), [210, 180, 90])
+  assert.deepEqual([1, 8, 40].map(reps => seconds({ ...both, restMode: 'UNIFORM' }, reps)), [45, 45, 45])
+  assert.equal(seconds({ ...both, restMode: 'UNIFORM', uniformRestSeconds: 0 }, 8), 0)
+  assert.equal(matchesWorkoutSettings(both, { restMode: 'UNIFORM' }), false)
+  assert.equal(matchesWorkoutSettings(both, { uniformRestSeconds: 45, restMode: 'INTERVALS' }), true)
 })
 test('offline settings restore only the latest validated response in the same account and generation', t => {
   const data = new Map()
@@ -684,7 +743,7 @@ test('authenticated takeover writes once and only reconciles timed-out responses
 
 test('an unconfirmed authenticated takeover retries the identical fixed body without advancing the server epoch twice', async t => {
   const { transport, controller, fixed } = await setupHandoff(t, { post: ['timeout'], detail: ['timeout'] })
-  assert.match(await controller.takeover(), /기기 변경 결과를 확인하지 못했습니다/)
+  assert.match(await controller.takeover(), /기기 변경 결과를 확인하지 못했어요/)
   assert.equal(controller.getSnapshot().detail.editorDeviceId, OTHER)
   assert.equal(transport.current().editorDeviceId, DEVICE)
   assert.equal(await controller.takeover(), undefined)
@@ -742,7 +801,7 @@ test('takeover result confirmation respects account, generation, session, and ne
       assert.notEqual(result.detail?.editorDeviceId, DEVICE)
       if (change === 'generation' || change === 'account') assert.equal(result.scope, null)
       if (change === 'late-writer') assert.equal(result.detail.writerEpoch, '2')
-      if (change === 'session' || change === 'late-writer') assert.match(issue, /결과를 확인하지 못했습니다/)
+      if (change === 'session' || change === 'late-writer') assert.match(issue, /결과를 확인하지 못했어요/)
     }
   })
 })
@@ -797,7 +856,7 @@ test('takeover retries the same epoch when both the response and confirmation ar
     const request = { dataGeneration: owner.dataGeneration, editorDeviceId, expectedWriterEpoch }
     return { request, requestJson: JSON.stringify(request) }
   }
-  assert.equal(await s.controller.takeover(), '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.')
+  assert.equal(await s.controller.takeover(), '기기 변경 결과를 확인하지 못했어요. 다시 시도해 주세요.')
   assert.equal(s.controller.getSnapshot().detail.editorDeviceId, OTHER)
   assert.equal(s.controller.getSnapshot().issue, null)
   assert.equal(await s.controller.takeover(), undefined)
@@ -828,7 +887,7 @@ test('takeover race loads the competing writer and waits for another explicit ch
   assert.equal(sends, 1)
   assert.deepEqual(rejected, { expectedEpoch: '0', actualEpoch: '1' })
   assert.equal(s.controller.getSnapshot().detail.editorDeviceId, otherWriter)
-  assert.match(issue, /편집 기기가 바뀌었습니다/)
+  assert.match(issue, /편집 기기가 바뀌었어요/)
   assert.equal(s.controller.getSnapshot().issue, null)
 })
 test('START is dispatched only after durable attempt, and duplicate clicks do not start twice',async()=>{
@@ -873,25 +932,72 @@ test('lost START ACK and reload reuse the exact stored UUID, time, date, zone an
   s.disconnect();const fresh=new WorkoutOnlineController(s.api,s.store),stop=fresh.connect({getSnapshot:()=>({status:'authenticated',userId:USER,pending:null}),subscribe:()=>()=>{}})
   await settle();await fresh.start();assert.equal(s.starts.length,2);assert.deepEqual(s.starts[0],s.starts[1]);assert.equal(JSON.stringify(s.starts[1]),original.requestJson);assert.equal(s.getAttempt(),null);stop()
 })
-test('a later START rejection keeps an earlier unresolved attempt and its original request ID', async t => {
-  const s = setup(), requestId = crypto.randomUUID()
+test('a START refused after a lost response is dropped, so the next start is a new request', async t => {
+  const s = setup(), save = s.api.start
   t.after(s.disconnect)
   await settle()
   await s.controller.select(ROUTINE)
   const writes = []
   s.api.start = async (_scope, body) => {
-    writes.push(JSON.stringify(body))
-    if (writes.length === 1) throw { status: 502, stage: 'body', requestId }
-    throw new WorkoutApiError('CLOCK_CONTEXT_INVALID', 422)
+    writes.push(body.id)
+    if (writes.length === 1) throw { status: 502, stage: 'body' }
+    throw new WorkoutApiError('ROUTINE_VERSION_CONFLICT', 409)
   }
   await s.controller.start()
-  const original = s.getAttempt()
-  assert.equal(s.controller.getSnapshot().issueDetails.requestId, requestId)
+  assert.ok(s.getAttempt())
   await s.controller.start()
-  assert.deepEqual(writes, [original.requestJson, original.requestJson])
-  assert.deepEqual(s.getAttempt(), original)
-  assert.equal(s.controller.getSnapshot().startUnconfirmed, true)
-  assert.equal(s.controller.getSnapshot().issueDetails.requestId, requestId)
+  assert.equal(writes[0], writes[1])
+  assert.equal(s.getAttempt(), null)
+  assert.equal(s.controller.getSnapshot().attempt, null)
+  assert.equal(s.controller.getSnapshot().startUnconfirmed, false)
+  s.api.start = save
+  await s.controller.start()
+  assert.notEqual(s.starts[0].id, writes[0])
+})
+for (const status of [401, 429, 503]) test(`a START answered with ${status} keeps the attempt`, async t => {
+  const s = setup()
+  t.after(s.disconnect)
+  await settle()
+  await s.controller.select(ROUTINE)
+  s.api.start = async () => { throw new WorkoutApiError('TEMPORARY', status) }
+  await s.controller.start()
+  assert.ok(s.getAttempt())
+})
+test('cancelling an unanswered START asks the server first and keeps a workout that did start', async t => {
+  const s = setup(), save = s.api.start
+  t.after(s.disconnect)
+  await settle()
+  await s.controller.select(ROUTINE)
+  s.api.start = async () => { throw Error('lost') }
+  await s.controller.start()
+  s.api.detail = async () => { throw Error('offline') }
+  assert.equal(await s.controller.cancelStart(), undefined)
+  assert.ok(s.getAttempt())
+  s.api.detail = async () => { throw new WorkoutApiError('SESSION_NOT_FOUND', 404) }
+  assert.equal(await s.controller.cancelStart(), 'cancelled')
+  assert.equal(s.getAttempt(), null)
+  assert.equal(s.controller.getSnapshot().busy, false)
+  let started
+  s.api.start = async (...args) => { started = await save(...args); throw Error('lost after commit') }
+  await s.controller.start()
+  s.api.detail = async () => started
+  assert.equal(await s.controller.cancelStart(), 'started')
+  assert.equal(s.controller.getSnapshot().active.id, started.id)
+  assert.equal(s.getAttempt(), null)
+})
+test('a START left unanswered for over two hours is not sent again', async t => {
+  const s = setup()
+  t.after(s.disconnect)
+  await settle()
+  await s.controller.select(ROUTINE)
+  s.api.start = async () => { throw Error('lost') }
+  await s.controller.start()
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * 60 * 60 * 1000 + 1000 })
+  s.api.detail = async () => { throw new WorkoutApiError('SESSION_NOT_FOUND', 404) }
+  s.api.start = async () => { assert.fail('an expired START was sent again') }
+  await s.controller.start()
+  assert.equal(s.getAttempt(), null)
+  assert.match(s.controller.getSnapshot().issue, /오래되어 취소했어요/)
 })
 test('a lost START response with a verified ACTIVE session opens the local copy without a second POST',async()=>{
   const s=setup();await settle();await s.controller.select(ROUTINE)
@@ -926,7 +1032,7 @@ test('an admitted expired workout remains local, then reauthentication rechecks 
   const s=setup();await settle();await s.controller.select(ROUTINE);await s.controller.start();const old=s.controller.getSnapshot().detail
   s.change({status:'unavailable',localWorkoutUserId:USER});assert.equal(s.controller.getSnapshot().detail.id,old.id)
   const nextGeneration='9007199254740994'
-  s.store.copies=async()=>[];s.api.bootstrap=async()=>({...structuredClone(bootstrap),scope:{userId:USER,dataGeneration:nextGeneration}})
+  s.store.copies=async()=>[];s.api.bootstrap=async()=>({active:null,data:{...structuredClone(bootstrap),scope:{userId:USER,dataGeneration:nextGeneration}}})
   s.change({status:'authenticated',userId:USER,pending:'restore',localWorkoutUserId:null});assert.equal(s.controller.getSnapshot().scope.dataGeneration,scope.dataGeneration)
   s.change({pending:null});await settle();assert.equal(s.controller.getSnapshot().scope.dataGeneration,nextGeneration);assert.equal(s.controller.getSnapshot().detail,null)
   assert.equal(s.getCopies()[0].dataGeneration,scope.dataGeneration);s.disconnect()
@@ -957,6 +1063,24 @@ test('a routine POST response loss is reconciled by the same UUID GET without cr
   const body={id:ROUTINE,dataGeneration:scope.dataGeneration,name:routine.name,weightPlacements:routine.weightPlacements.map(({id,standardExerciseId,manufacturerId,loadType,setCount,minReps,maxReps,initialWeightKg})=>({id,standardExerciseId,manufacturerId,loadType,setCount,minReps,maxReps,initialWeightKg})),cardioPlacements:[]}
   assert.equal(await s.controller.saveRoutine(body),false);assert.equal(await s.controller.saveRoutine(body),true)
   assert.equal(posts,1);assert.equal(s.controller.getSnapshot().selected.id,ROUTINE);s.disconnect()
+})
+test('confirmed Home creation survives a failed routine-list read and recovers without another POST', async () => {
+  const s = setup(); await settle()
+  let posts = 0
+  s.api.routine = async () => { throw { status: 404 } }
+  s.api.createRoutine = async () => { posts++; return routine }
+  s.api.routines = async () => { throw { status: 503 } }
+  const body = { id: ROUTINE, dataGeneration: scope.dataGeneration, name: routine.name, weightPlacements: [], cardioPlacements: [] }
+  assert.equal(await s.controller.saveRoutine(body, undefined, false, true), true)
+  const failed = s.controller.getSnapshot()
+  assert.equal(failed.readIssue, true)
+  assert.equal(failed.busy, false)
+  assert.equal(failed.routineSaveRejected, false)
+  s.api.routines = async () => ({ ...scope, routines: bootstrap.routines })
+  await s.controller.refresh(false, 'overview')
+  assert.equal(s.controller.getSnapshot().issue, null)
+  assert.equal(posts, 1)
+  s.disconnect()
 })
 test('a stale routine PUT is not silently rebased and sends only the submitted expected version',async()=>{
   const s=setup();await settle();const bodies=[]
@@ -991,6 +1115,43 @@ test('routine deletion version conflict preserves selection without automatic re
   assert.equal(calls,1);assert.equal(s.controller.getSnapshot().selected.version,routine.version)
   assert.equal(s.controller.getSnapshot().issueCode, 'ROUTINE_VERSION_CONFLICT')
   assert.match(s.controller.getSnapshot().issue, /루틴이 변경됐어요/);s.disconnect()
+})
+
+test('bulk routine deletion retries the same targets after a lost response and blocks duplicate submissions', async () => {
+  const release = gate()
+  const writes = []
+  const summary = bootstrap.routines[0]
+  const targets = [{ id: summary.id, expectedVersion: summary.version }]
+  const s = setup({ deleteRoutines: async (_scope, body) => {
+    writes.push(structuredClone(body))
+    if (writes.length === 1) { await release.promise; throw new WorkoutApiError('NETWORK') }
+  } })
+  await settle()
+  const owner = s.controller.getSnapshot().scope
+  const pending = s.controller.deleteRoutines(owner, targets)
+  assert.equal(await s.controller.deleteRoutines(owner, targets), false)
+  assert.equal(s.controller.getSnapshot().data.routines.length, bootstrap.routines.length)
+  release.resolve()
+  assert.equal(await pending, true)
+  assert.deepEqual(writes, [targets, targets])
+  assert.equal(s.controller.getSnapshot().data.routines.some(r => r.id === summary.id), false)
+  s.disconnect()
+})
+
+test('bulk routine deletion keeps the list intact when a target version conflicts', async () => {
+  let writes = 0
+  const s = setup({ deleteRoutines: async () => {
+    writes++
+    throw new WorkoutApiError('ROUTINE_VERSION_CONFLICT', 409)
+  } })
+  await settle()
+  const before = s.controller.getSnapshot()
+  const targets = before.data.routines.map(r => ({ id: r.id, expectedVersion: r.version }))
+  assert.equal(await s.controller.deleteRoutines(before.scope, targets), false)
+  assert.equal(writes, 1)
+  assert.deepEqual(s.controller.getSnapshot().data.routines, before.data.routines)
+  assert.equal(s.controller.getSnapshot().issueCode, 'ROUTINE_VERSION_CONFLICT')
+  s.disconnect()
 })
 
 test('provisional assessment validates owner, generation, session, kind and matching saved version',async()=>{
@@ -1087,4 +1248,23 @@ test('a settings response from the previous generation cannot return to the curr
   assert.equal(cachedWorkoutSettings(previous), null)
   cacheWorkoutSettings({ ...bootstrap.settings, ...next })
   assert.equal(cachedWorkoutSettings(next).dataGeneration, '1')
+})
+
+test('the rest example shows a target that starts in an earlier band and gets the time it describes', () => {
+  const bands = (...rows) => rows.map(([minReps, maxReps, seconds]) => ({ minReps, maxReps, seconds }))
+  for (const [rest, expected] of [
+    [bands([1, 10, 180], [11, 12, 150], [13, 15, 120], [16, null, 90]), [8, 12, '2분 30초 쉬어요.']],
+    [bands([1, 5, 60], [6, 60, 45], [61, null, 30]), [5, 10, '45초 쉬어요.']],
+    [bands([1, 1, 60], [2, 2, 120], [3, null, 30]), [1, 2, '2분 쉬어요.']],
+    [bands([1, 10, 180], [11, null, 0]), [10, 15, '자동 휴식이 없어요.']],
+    [bands([1, 2147483645, 60], [2147483646, null, 30]), [2147483643, 2147483647, '30초 쉬어요.']],
+    [bands([1, null, 90]), null],
+  ]) {
+    const example = restExample(rest)
+    if (!expected) { assert.equal(example, null); continue }
+    assert.deepEqual(Object.values(example), expected)
+    const used = rest.find(band => example.upper >= band.minReps && (band.maxReps === null || example.upper <= band.maxReps))
+    assert.equal(used, rest[1])
+    assert.ok(example.lower <= rest[0].maxReps)
+  }
 })

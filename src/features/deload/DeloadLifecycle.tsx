@@ -6,6 +6,7 @@ import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { InlineNotice } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { ProgressSegments } from '../../components/common-ui/ProgressSegments.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
@@ -22,24 +23,22 @@ import { datesBetween, shortDate } from './presentation.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
 import styles from './Deload.module.css'
 
-const completionText = '디로딩 운동 기록은 그대로 보존됩니다. 오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀합니다.'
+const completionText = '디로딩 운동 기록은 그대로 보존돼요. 오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀해요.'
 
 export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
   const action = controls.changeUncertain
   if (action !== 'complete' && action !== 'cancel') return null
-  return <StatusNotice>디로딩 기간 종료 결과를 확인하지 못했어요.
-    <Button loading={controls.busy === action} onClick={() => void controls.retryChange()}>기간 종료 결과 확인</Button>
+  return <StatusNotice><span>디로딩 종료를 확인하지 못했어요</span>
+    <NoticeButton icon loading={controls.busy === action} onClick={() => void controls.retryChange()}>다시 확인</NoticeButton>
   </StatusNotice>
 }
 
 export function DeloadStartRetry({ controls, onConfirmed }: { controls: DeloadControls; onConfirmed?: () => void }) {
   if (!controls.startUncertain) return null
-  return <StatusNotice>
-    <strong>디로딩 시작을 확인하지 못했어요.</strong><br />
-    <span>잠시 후 다시 확인해 주세요.</span>
-    <Button loading={controls.busy === 'start'} onClick={async () => {
+  return <StatusNotice><span>디로딩 시작을 확인하지 못했어요</span>
+    <NoticeButton icon loading={controls.busy === 'start'} onClick={async () => {
       if (await controls.retryStart()) onConfirmed?.()
-    }}>다시 확인</Button>
+    }}>다시 확인</NoticeButton>
   </StatusNotice>
 }
 
@@ -58,8 +57,8 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
     if (blocked || busy || action === 'cancel' && period.hasActivity) return
     const complete = action === 'complete'
     void confirm({ title: complete ? '디로딩을 완료하시겠어요?' : '디로딩을 취소하시겠어요?',
-      description: complete ? <><p>디로딩 운동 기록은 그대로 보존됩니다.</p><p>오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀합니다.</p></>
-        : <><p>일반 운동 모드로 돌아갑니다.</p><p>기존 누적 훈련 주수는 유지됩니다.</p></>,
+      description: complete ? <><p>디로딩 운동 기록은 그대로 보존돼요.</p><p>오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀해요.</p></>
+        : <><p>일반 운동 모드로 돌아가요.</p><p>기존 누적 훈련 주수는 유지돼요.</p></>,
       cancelLabel: '돌아가기', confirmLabel: complete ? '완료' : '디로딩 취소', destructive: !complete,
       onConfirm: async () => { await controls.end(period, action) },
     })
@@ -71,7 +70,7 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
     : day === 7 ? '오늘은 권장 기간의 마지막 날이에요.'
     : day === 8 ? '권장 기간이 지났어요. 디로딩을 계속할 수 있어요.'
     : day === 9 ? <>최대 기간까지 <strong>1일</strong> 남았어요.</>
-    : '오늘은 최대 기간의 마지막 날이에요. 오늘 종료 후 자동 완료됩니다.'
+    : '오늘은 최대 기간의 마지막 날이에요. 오늘 종료 후 자동 완료돼요.'
   return <><Card aria-label="디로딩 진행 현황">
     <div className={styles.lifecycleHeading}>
       <h2 className={styles.lifecycleTitle}>{completed ? <FeedbackIcon name="check" size={16} /> : <DeloadMoon />}
@@ -105,7 +104,7 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
     <h2>디로딩 관리</h2>
     {completed ? <>
       <div className={styles.lifecycleInfo}><FeedbackIcon name="info" size={16} />
-        <p className={styles.returnMessage}>오늘까지 휴식을 권장하며,<br />내일부터 일반 운동 모드로 자동 복귀합니다.</p></div>
+        <p className={styles.returnMessage}>오늘까지 휴식을 권장하며,<br />내일부터 일반 운동 모드로 자동 복귀해요.</p></div>
       {returnAction}
     </> : <>
       <SettingsRow icon="refresh" title="운동 방식 다시 선택" wrapDescription
@@ -151,6 +150,6 @@ export function DeloadReminder({ period, controls, onInvalid }: { period: Period
   }, [api, userId, dataGeneration, id, requestId, onInvalid])
   return <ActionDialog kind="confirm" open={open} title="권장 디로딩 기간이 지났어요"
     description={<p>{completionText}</p>} confirmLabel="완료하기" cancelLabel="계속하기"
-    pending={controls.busy === 'complete'} onDismiss={() => setOpen(false)}
+    pending={controls.busy === 'complete'} pendingLabel="처리 중…" onDismiss={() => setOpen(false)}
     onConfirm={() => { void controls.end(period, 'complete').then(() => setOpen(false)) }} />
 }

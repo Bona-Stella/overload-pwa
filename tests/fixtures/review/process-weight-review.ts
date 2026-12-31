@@ -12,14 +12,14 @@ export function processWeightReview(session: Session, withRecommendation: boolea
   const assessedAt = session.closedAt!
   const candidate = withRecommendation && reference != null && sets.length === plan.setCount && sets.every(set => set.reps >= plan.maxReps)
     ? { sessionExerciseId: plan.sessionExerciseId, sourcePlacementId: plan.sourcePlacementId, standardExerciseId: plan.standardExerciseId,
-      name: plan.exerciseName, loadType: plan.loadType, recommendedWeightKg: suggestedApproval(reference, 'increase', plan.loadType),
+      name: plan.exerciseName, loadType: plan.loadType, approvalEventId: null, recommendedWeightKg: suggestedApproval(reference, 'increase', plan.loadType),
       guidance: { sessionExerciseId: plan.sessionExerciseId, advice: 'INCREASE' as const, reasonCodes: [], referenceWeightKg: reference,
         plannedSetCount: plan.setCount, completedSetCount: sets.length, minReps: plan.minReps, maxReps: plan.maxReps, incomplete: false,
         sets: sets.map(set => ({ performedSetId: set.id, ordinal: set.ordinal, reps: set.reps, contributes: true })) } }
     : null
   let view: SavedReview = { userId: session.userId, dataGeneration: session.dataGeneration, sessionId: session.id, version: session.version,
     routineVersion: '1', frozen: candidate ? { schemaVersion: 1, sessionVersion: session.version, assessedAt, exercises: [candidate] } : null,
-    current: candidate ? [{ sessionExerciseId: candidate.sessionExerciseId, available: true, approvedWeightKg: candidate.guidance.referenceWeightKg }] : [],
+    current: candidate ? [{ sessionExerciseId: candidate.sessionExerciseId, available: true, approvedWeightKg: candidate.guidance.referenceWeightKg, approvalEventId: null }] : [],
     approvals: [] }
 
   return {
@@ -29,8 +29,9 @@ export function processWeightReview(session: Session, withRecommendation: boolea
         throw new Error('검토용 승인 대상을 확인해 주세요.')
       }
       const { id, sessionExerciseId, previousWeightKg, nextWeightKg } = request.approvals[0]
-      view = { ...view, current: [{ sessionExerciseId, available: true, approvedWeightKg: nextWeightKg }],
-        approvals: [{ id, eventId: newId(), sessionExerciseId, sourcePlacementId: candidate.sourcePlacementId, previousWeightKg, nextWeightKg,
+      const eventId = newId()
+      view = { ...view, current: [{ sessionExerciseId, available: true, approvedWeightKg: nextWeightKg, approvalEventId: eventId }],
+        approvals: [{ id, eventId, sessionExerciseId, sourcePlacementId: candidate.sourcePlacementId, previousWeightKg, nextWeightKg,
           occurredAt: assessedAt, recordedAt: assessedAt, source: 'WORKOUT_REVIEW' }] }
       return view
     },

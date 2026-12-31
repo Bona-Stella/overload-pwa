@@ -2,6 +2,7 @@ import { addDays, dayOfWeek, weekdays, weekDates } from '../../../src/features/h
 import type { ActivityPreview, RecordPreviewData } from '../../../src/features/statistics/RecordDisplayContext.ts'
 import type { PlannedDay } from '../../../src/features/statistics/api.ts'
 import type { Routine } from '../../../src/features/workout-online/types.ts'
+import { routinePlan } from './routine-samples.ts'
 
 export function activitySample(fixture: RecordPreviewData, routines: Routine[]): ActivityPreview | undefined {
   const base = fixture.sessions.find(session => session.initialPlan.weightExercises.length >= 2)
@@ -10,7 +11,8 @@ export function activitySample(fixture: RecordPreviewData, routines: Routine[]):
 
   const start = addDays(weekDates(fixture.today)[0], -7)
   const dates = weekDates(start)
-  const weightExercises = base.initialPlan.weightExercises.slice(0, 2)
+  const initialPlan = routinePlan(base)
+  const weightExercises = initialPlan.weightExercises.slice(0, 2)
   const plan = { ...routine, cardioPlacements: [], weightPlacements: weightExercises.map(exercise => ({
     id: exercise.sourcePlacementId, standardExerciseId: exercise.standardExerciseId, exerciseName: exercise.exerciseName,
     manufacturerId: exercise.manufacturerId, loadType: exercise.loadType, setCount: exercise.setCount,
@@ -26,7 +28,7 @@ export function activitySample(fixture: RecordPreviewData, routines: Routine[]):
     const performedSets = base.snapshot.state.performedSets.filter(set => exerciseIds.slice(0, completed).includes(set.sessionExerciseId))
       .map(set => ({ ...set, completedAt: endedAt }))
     return { ...base, id, workoutDate, startedAt, endedAt, closedAt: endedAt,
-      initialPlan: { ...base.initialPlan, weightExercises, cardioActivities: [] },
+      initialPlan: { ...initialPlan, weightExercises, cardioActivities: [] },
       snapshot: { ...base.snapshot, state: { ...base.snapshot.state,
         appliedPlan: { ...base.snapshot.state.appliedPlan, weightExercises, cardioActivities: [] },
         sessionExercises: base.snapshot.state.sessionExercises.filter(exercise => exerciseIds.includes(exercise.id)),
@@ -38,11 +40,11 @@ export function activitySample(fixture: RecordPreviewData, routines: Routine[]):
     date: dates[index], status: 'PLANNED', scheduleVersion: '1', plan, reviewStatus, reviewRevision: '1',
     achievement: { plannedExercises: weightExercises.length, completedExercises: completed, selectedSessionId,
       displayStatus: (['FULL', 'PARTIAL', 'MISSED', 'REST', 'PENDING', 'UNVERIFIABLE'] as const)[index],
-      officialFraction: selectedSessionId ? { numerator: String(completed), denominator: String(weightExercises.length) } : null },
+      performedRoutine: null, officialFraction: selectedSessionId ? { numerator: String(completed), denominator: String(weightExercises.length) } : null },
   })
   const rest = (date: string): PlannedDay => ({ date, status: 'REST', scheduleVersion: '1', plan: null,
     reviewStatus: null, reviewRevision: null,
-    achievement: { plannedExercises: 0, completedExercises: 0, selectedSessionId: null, displayStatus: 'REST', officialFraction: null } })
+    achievement: { plannedExercises: 0, completedExercises: 0, selectedSessionId: null, displayStatus: 'REST', performedRoutine: null, officialFraction: null } })
   const plannedDays = [
     planned(0, 2, 'PERFORMED', evidence[0].id), planned(1, 1, 'PERFORMED', evidence[1].id), planned(2, 0, 'MISSED', null), rest(dates[3]),
     planned(4, 0, 'PENDING', null), planned(5, 1, 'PERFORMED', '20000000-0000-4000-8000-000000008002'), rest(dates[6]),

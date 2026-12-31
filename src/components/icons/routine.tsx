@@ -1,5 +1,4 @@
 import type { IconDefinition } from './definition.ts'
-import { feedbackIcons } from './feedback.tsx'
 
 export const equipmentMemoEdit = { path: "M13 20H5V4h14v7M8 8h8m-8 4h4m2 7 5-5 2 2-5 5h-2z", width: 14, strokeWidth: 1.7, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
 
@@ -12,8 +11,6 @@ export const weekRows = { path: () => <><rect x="3" y="4" width="18" height="4" 
 export const scheduleView = { path: () => <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/></>, width: 15, strokeWidth: 1.8, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
 
 export const scheduleSwitch = { path: "M7 7h14m0 0-4-4m4 4-4 4M17 17H3m0 0 4-4m-4 4 4 4", width: 15, strokeWidth: 1.8, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
-
-export const scheduleRotate = { ...feedbackIcons.syncing, width: 15 } satisfies IconDefinition
 
 export const restCoffee = { path: "M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zm13 1h1.5a2.5 2.5 0 0 1 0 5H17M7 3v3m4-3v3m4-3v3", width: 12, strokeWidth: 1.7, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
 

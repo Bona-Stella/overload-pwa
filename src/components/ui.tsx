@@ -1,11 +1,11 @@
-import { iconGlyphs } from './icons/glyphs.ts'
+import { Glyph } from './icons/Glyph.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { useDelayedPending } from './useDelayedPending.ts'
 import styles from './ui.module.css'
 
 export function Button({ variant = 'secondary', shape = 'pill', compact = false, className = '', type = 'button', children, loading = false, loadingLabel, keepLabelDuringLoading = false, pending = false, disabled, ...props }: ComponentPropsWithRef<'button'> & {
-  variant?: 'primary' | 'secondary' | 'quiet' | 'danger' | 'neutral' | 'warning' | 'destructive' | 'recovery'
+  variant?: 'primary' | 'secondary' | 'quiet' | 'danger' | 'neutral' | 'warning' | 'destructive'
   shape?: 'pill' | 'control'
   compact?: boolean
   /** This button initiated a task and may show delayed progress. */
@@ -19,11 +19,11 @@ export function Button({ variant = 'secondary', shape = 'pill', compact = false,
   const showLoadingLabel = showSpinner && !!loadingLabel
   const control = shape === 'control' || props.role === 'switch' || props['aria-pressed'] !== undefined
   const appearance = variant === 'secondary' || variant === 'neutral' ? 'outline'
-    : variant === 'warning' || variant === 'destructive' || variant === 'recovery' ? `${variant}-action` : variant
+    : variant === 'warning' || variant === 'destructive' ? `${variant}-action` : variant
   return <button {...props} disabled={disabled || loading || pending} aria-busy={loading || props['aria-busy']}
     data-action-shape={control ? 'control' : 'pill'} data-modal-neutral={variant === 'neutral' || undefined}
     data-button-size={compact ? 'compact' : undefined}
-    data-button-pending={!disabled && (loading || pending) || undefined} data-close-text={typeof children==='string'&&children.includes('닫기')||undefined}
+    data-button-pending={!disabled && (loading || pending) || undefined}
     type={type} className={`${styles.button} ${showSpinner && !showLoadingLabel ? keepLabelDuringLoading ? styles.labelledProgress : styles.loadingButton : ''} ${appearance} ${className}`}>
     {showLoadingLabel ? <span className={styles.loadingContent}>
       <span className={styles.buttonSpinner} data-button-spinner aria-hidden="true" />{loadingLabel}
@@ -35,12 +35,6 @@ export function Button({ variant = 'secondary', shape = 'pill', compact = false,
 }
 export function Card({ hero = false, className = '', ...props }: ComponentPropsWithRef<'section'> & { hero?: boolean }) {
   return <section {...props} className={`app-card ${styles.cardSurface} ${styles.card} ${hero ? styles.hero : ''} ${className}`} />
-}
-export function SectionHeading({ title, eyebrow, children }: { title: string; eyebrow?: string; children?: ReactNode }) {
-  return <header className={styles.heading}><div>{eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}<h1>{title}</h1></div>{children}</header>
-}
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className={styles.field}><span>{label}</span>{children}</label>
 }
 export function StatusNotice({ children, error = false, block = false }: { children: ReactNode; error?: boolean; block?: boolean }) {
   const Surface = block ? 'div' : 'p'
@@ -61,7 +55,7 @@ export function Help({ label, children, alignToContainer = false, inline = false
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
   }, [open])
   return <span className={styles.help} data-align-to-container={alignToContainer || undefined} data-inline-help={inline || undefined} ref={root}>
-    <button type="button" className={styles.helpTrigger} aria-label={label} aria-expanded={open} aria-controls={id} ref={trigger} onClick={() => setOpen(value => !value)}><span aria-hidden="true">{iconGlyphs.help}</span></button>
+    <button type="button" className={styles.helpTrigger} aria-label={label} aria-expanded={open} aria-controls={id} ref={trigger} onClick={() => setOpen(value => !value)}><span aria-hidden="true"><Glyph name="help" /></span></button>
     {open && <span id={id} className={styles.popover} role="note">{children}</span>}
   </span>
 }

@@ -5,9 +5,11 @@ import { Button, StatusNotice } from '../../components/ui.tsx'
 import commonUi from '../../components/ui.module.css'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
+import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import { HomeView } from '../home/HomePanel.tsx'
 import type { ActiveWorkoutProgress } from '../home/active-workout.ts'
-import { addDays, dateInZone, dayOfWeek, weekdays } from '../home/model.ts'
+import { addDays, dateInZone, dayOfWeek, dayStatus, showsDayResult, weekdays } from '../home/model.ts'
 import { ScheduleEditor } from '../statistics/WeeklySchedulePanel.tsx'
 import { PresetMembership } from '../workout-online/PresetControls.tsx'
 import { RoutineDetail } from '../workout-online/RoutineDetail.tsx'
@@ -23,28 +25,30 @@ import { boundaryError } from '../home/load.ts'
 import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import type { DeloadRoutineSource } from './DeloadRoutineBrowse.tsx'
 import { DeloadRoutineImport } from './DeloadRoutineImport.tsx'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import styles from './Deload.module.css'
 import type { ReactNode } from 'react'
 
 type PaneProps = {
-  period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; serverActive: Session | null;
-  records: DeloadRecordsState; writable: boolean; controls: DeloadControls; inheritedLock: boolean
+  period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; notice?: ReactNode; serverActive: Session | null;
+  records: DeloadRecordsState; writable: boolean; writePending?: boolean; controls: DeloadControls; inheritedLock: boolean
   exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; controller: WorkoutOnlineController;
   generalSource: DeloadRoutineSource; generalSchedule?: LiveSchedule; recordsRevision: number
-  onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; action?: 'start' | 'retry' | 'resume' | null
+  onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; onCancelStart?: () => void; cancellingStart?: boolean; action?: 'start' | 'retry' | 'resume' | null
   startIssue?: string | null; recentRecords?: ClosedSummary[]; onOpen: (id: string) => void; onHistory: () => void
-  progress?: ActiveWorkoutProgress; sharedWorkoutBusy: boolean; onResume: () => void; onRefresh: () => void
+  progress?: ActiveWorkoutProgress; onResume: () => void; onRefresh: () => void
   route: DeloadPlanRoute; setRoute: (route: DeloadPlanRoute, replace?: boolean) => void; navigationKey: string
   swapVisible?: boolean
+  bulkMode?: { active: boolean; enter: () => void; exit: () => void }
   publishPeriod: (period: Period, refreshRelated?: boolean) => void; refreshPeriod: () => void
 }
 export type DeloadPlanRoute = { page: 'detail'; routine: string } | { page: 'edit'; routine: string; version: string }
   | { page: 'schedule'; version: string; firstDate: string } | { page: 'create'; version: string }
   | { page: 'import'; version: string; routineId?: string } | null
 
-export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, inheritedLock,
-  controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, recordsRevision, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
-  onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible }: PaneProps) {
+export function DeloadPeriodPane({ period, today, tab, header, notice, serverActive, records, writable, writePending = false, inheritedLock,
+  controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, recordsRevision, onRoutines, onStart, onRetryStart, onCancelStart, cancellingStart, action, startIssue, recentRecords,
+  onOpen, onHistory, progress, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible, bulkMode }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
   const [savedForm, setSavedForm] = useState<{ route: DeloadPlanRoute; version: string }>()
   const [openingImport, setOpeningImport] = useState(false)
@@ -57,8 +61,10 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   }, [route])
   const performed = new Set(period.performedDates)
   const active = period.status === 'ACTIVE'
-  const periodWritable = active && writable && today >= period.startDate && today <= period.maximumEndDate && records.sessionsVerified
+  const periodEligible = active && today >= period.startDate && today <= period.maximumEndDate && records.sessionsVerified
     && !controls.changeUncertain
+  const periodWritable = periodEligible && writable
+  const periodControlsAvailable = periodEligible && (writable || writePending)
   const busy = !!controls.busy || inheritedLock || openingImport
   const plans = period.plans.filter(plan => plan.deletedAt === null)
   const byDate = new Map(plans.map(plan => [plan.plannedDate, plan]))
@@ -74,20 +80,23 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   useLayoutEffect(() => {
     liveSwap.current = periodWritable && !inheritedLock ? swapRevision : null
   }, [inheritedLock, periodWritable, swapRevision])
-  const extension = today > period.recommendedEndDate
   const week = new Set(visibleDates)
   const assignments = plans.flatMap(plan => week.has(plan.plannedDate) && plan.routineId
     ? [{ dayOfWeek: dayOfWeek(plan.plannedDate), routineId: plan.routineId }] : [])
   const target = route && 'routine' in route ? routineList.get(route.routine) : undefined
+  const rememberList = useDetailReturn(route?.page === 'detail' ? route.routine : undefined, navigationKey, { restoreScroll: bulkMode?.active })
   const formSaved = savedForm?.route === route && savedForm.version === period.version
   const stale = !!route && 'version' in route && route.version !== period.version && !formSaved
-  const issue = controls.issue && !['start', 'setting', 'time-zone'].includes(controls.issue.action) ? controls.issue.text : null
+  const issue = controls.issue && !['start', 'setting'].includes(controls.issue.action) ? controls.issue.text : null
   const periodName = shortDate(period.startDate) + ' ~ ' + shortDate(period.maximumEndDate)
   const periodPreset = [{ id: period.id, name: periodName, version: period.version, included: false,
     assignments: plans.flatMap(plan => plan.routineId ? [{ dayOfWeek: dayOfWeek(plan.plannedDate), routineId: plan.routineId }] : []) }]
   const root = () => setRoute(null, true)
   const back = () => navigateBack(root)
-  const open = (routine: string) => setRoute({ page: 'detail', routine })
+  const open = (routine: string, trigger?: HTMLButtonElement) => {
+    rememberList(trigger)
+    setRoute({ page: 'detail', routine })
+  }
   const edit = (routine: string) => setRoute({ page: 'edit', routine, version: period.version })
   const openSchedule = () => setRoute({ page: 'schedule', version: period.version, firstDate: visibleDates[0] })
   const openImport = () => {
@@ -117,17 +126,20 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     const routine = routineList.get(id)
     if (!routine || !periodWritable || busy) return
     void confirmation({ title: '루틴을 삭제할까요?', confirmLabel: '삭제', destructive: true,
-      description: <p>{routine.content.label}의 아직 시작하지 않은 일정은 휴식으로 바뀝니다.</p>,
+      description: <p>{routine.content.label}의 아직 시작하지 않은 일정은 휴식으로 바뀌어요.</p>,
       onConfirm: async () => { if (await controls.remove(period, id)) root() } })
   }
   const message = <>
+    {tab === 'routines' && !route && <DemoReadOnlyNotice>데모에서는 루틴을 변경할 수 없어요.</DemoReadOnlyNotice>}
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     {stale && controls.issue?.code !== 'DELOAD_PERIOD_VERSION_CONFLICT' && <StatusNotice error>기간이 변경됐어요. 이전 화면으로 돌아가 최신 계획을 다시 열어 주세요.</StatusNotice>}
-    {controls.changeUncertain && !['complete', 'cancel'].includes(controls.changeUncertain) && <StatusNotice>임시 계획 저장 결과를 확인하지 못했어요.
-      <Button loading={controls.busy === controls.changeUncertain} onClick={() => void controls.retryChange()}>저장 결과 확인</Button>
+    {controls.changeUncertain && !['complete', 'cancel'].includes(controls.changeUncertain) && <StatusNotice><span>계획 저장을 확인하지 못했어요</span>
+      <NoticeButton icon loading={controls.busy === controls.changeUncertain} onClick={async () => {
+        if (await controls.retryChange() && controls.changeUncertain === 'bulk-delete' && bulkMode?.active) bulkMode.exit()
+      }}>다시 확인</NoticeButton>
     </StatusNotice>}
-    {active && records.sessionFailed && <StatusNotice>루틴의 수행 상태를 확인하지 못했어요.
-      <Button onClick={records.retrySessions}>다시 확인</Button></StatusNotice>}
+    {active && records.sessionFailed && <StatusNotice><span>수행 상태를 확인하지 못했어요</span>
+      <NoticeButton icon onClick={records.retrySessions}>다시 확인</NoticeButton></StatusNotice>}
   </>
 
   if (route?.page === 'schedule') {
@@ -191,22 +203,26 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
           : target ? controls.edit(period, target.id, content, onSaved) : controls.createRoutine(period, content, onSaved)} />
     </section>
   }
-  if (route?.page === 'detail' && target) return <section className={styles.page}>
+  const detail = route?.page === 'detail' && target && <section className={styles.page}>
     {message}<RoutineDetail routine={temporaryRoutine(period, target)} exercises={exercises} activities={activities} manufacturers={manufacturers}
-      onBack={back} backLabel="이전으로" onEdit={periodWritable ? () => edit(target.id) : undefined}
+      onBack={back} backLabel="이전으로" onEdit={periodWritable && !bulkMode?.active ? () => edit(target.id) : undefined}
       managementBlocked={!periodWritable} managementPending={busy} memoActive={false}
-      retention={periodWritable ? retention(target.id) : undefined}
-      onDelete={periodWritable ? () => deleteRoutine(target.id) : undefined}
+      retention={periodWritable && !bulkMode?.active ? retention(target.id) : undefined}
+      onDelete={periodWritable && !bulkMode?.active ? () => deleteRoutine(target.id) : undefined}
       temporary presets={periodPreset} />
-    {dialog}
   </section>
 
-  if (tab === 'routines') return <section className={styles.page} aria-label="디로딩 루틴">
+  if (tab === 'routines' || detail) return <>
+    {tab === 'routines' && <section className={styles.page} aria-label="디로딩 루틴" hidden={!!detail}>
     {message}
     {importReadIssue && <StatusNotice error>{importReadIssue}</StatusNotice>}
     <RoutineCards temporary summaries={summaries} week={{ assignments, version: period.version }}
-      datedSchedule={{ dates: visibleDates, byDate }} date={today} busy={busy}
-      swap={swapIdentity && swapRevision ? {
+      datedSchedule={{ dates: visibleDates, byDate }} date={today} busy={busy || writePending}
+      bulkDelete={bulkMode ? {
+        ...bulkMode, available: periodControlsAvailable, pending: writePending, revision: period.version + ':' + visibleDates[0],
+        submit: targets => controls.bulkDelete(period, targets),
+      } : undefined}
+      swap={!bulkMode?.active && swapIdentity && swapRevision ? {
         identity: swapIdentity, revision: swapRevision, enabled: periodWritable && !busy,
         submit: (from, to) => {
           if (!visibleDates.includes(from) || !visibleDates.includes(to) || liveSwap.current !== swapRevision) return Promise.resolve(false)
@@ -217,15 +233,17 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
             && deloadScheduleDates(period, dateInZone(new Date(), period.timeZone))[0] === visibleDates[0])
         },
       } : undefined}
-      managementPending={busy} presetAssignments={id => <PresetMembership presets={periodPreset} routineId={id} hideUnassigned temporary />}
-      onSelect={open} onNew={periodWritable ? () => setRoute({ page: 'create', version: period.version }) : undefined}
-      schedule={periodWritable && <div className={commonUi.actionPair}>
-        <Button className={commonUi.cardAction} disabled={!!serverActive} pending={busy} onClick={openSchedule}>주간 일정 편집</Button>
-        <Button className={commonUi.cardAction} pending={busy} onClick={openImport}>일반 루틴 불러오기</Button>
+      managementPending={busy || writePending} presetAssignments={id => <PresetMembership presets={periodPreset} routineId={id} hideUnassigned temporary />}
+      onSelect={open} onNew={periodControlsAvailable && !bulkMode?.active ? () => setRoute({ page: 'create', version: period.version }) : undefined}
+      schedule={periodControlsAvailable && !bulkMode?.active && <div className={commonUi.actionPair}>
+        <Button className={commonUi.cardAction} disabled={!!serverActive} pending={busy || writePending} onClick={openSchedule}>주간 일정 편집</Button>
+        <Button className={commonUi.cardAction} pending={busy || writePending} onClick={openImport}>일반 루틴 불러오기</Button>
       </div>}
-      onEdit={edit} onDelete={deleteRoutine} retention={retention} canManage={() => periodWritable} />
+      onEdit={edit} onDelete={deleteRoutine} retention={retention} canManage={() => periodControlsAvailable} />
+    </section>}
+    {detail}
     {dialog}
-  </section>
+  </>
 
   const todaySnapshot = todayPlan && temporaryRoutine(period, {
     id: todayPlan.routineId ?? todayPlan.id, version: todayPlan.version,
@@ -240,13 +258,14 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   const todayLocked = lockedDate(today)
   const todayStarted = !!todayPlan && !!records.sessions?.some(session => session.deloadPlanId === todayPlan.id)
   return <HomeView today={today} header={header}
-    headerActions={<>{message}{!serverActive && today >= addDays(period.recommendedEndDate, 2) &&
+    headerActions={<>{notice}{message}{!serverActive && today >= addDays(period.recommendedEndDate, 2) &&
       <StatusNotice>권장 7일이 지났어요. 최대 기간이 끝나면 자동으로 완료돼요.</StatusNotice>}</>}
     active={serverActive} progress={progress}
-    sharedWorkoutBusy={sharedWorkoutBusy} onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
+    onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
     onNavigate={onRoutines} onOpenRoutine={open}
-    onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()}
+    onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()} onCancelStart={onCancelStart} cancellingStart={cancellingStart}
     recentRows={recentRecords} recentFailed={records.sessionFailed}
+    overview={records.homeWeek} weekFailed={records.homeWeekFailed}
     issue={startIssue ?? null} action={action} attempt={!!onRetryStart} busy={busy}
     localReady={!!onStart || !!onRetryStart} canStart={periodWritable && !todayLocked && !!onStart}
     data={{ summaries: homeSummaries, routines: homeRoutines, schedule: { assignments: homeAssignments, version: period.version } }}
@@ -264,11 +283,12 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
       calendar: date => {
         const plan = byDate.get(date)
         const routineId = plan?.routineId && routineList.has(plan.routineId) ? plan.routineId : undefined
-        const mark = weekdays[dayOfWeek(date) - 1]
-        if (performed.has(date)) return { routineId, name: plan?.current.label, state: { mark: '✓', label: '운동 완료', kind: 'complete' } }
-        if (!plan) return { state: date < today ? { mark: extension ? mark : '–', label: '경과', kind: 'past' }
-          : { mark: extension ? mark : '–', label: '휴식', kind: 'rest' } }
-        return { routineId, name: plan.current.label, state: { mark, label: date < today ? '경과' : '예정', kind: 'planned' } }
+        const assessed = records.homeWeek?.plannedDays.find(day => day.date === date)
+        const historical = date < today ? assessed?.achievement.performedRoutine ?? assessed?.plan : null
+        const state = showsDayResult(assessed, date, today) ? dayStatus(assessed, date, today)
+          : plan ? { mark: '', label: '예정', kind: 'planned' } : { mark: '–', label: '휴식', kind: 'rest' }
+        return { routineId: historical && historical.id !== plan?.id ? undefined : routineId,
+          name: historical?.name ?? plan?.current.label, tag: historical ? historical.tag : plan?.current.tag, state }
       },
     }} />
 }

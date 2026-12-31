@@ -36,7 +36,7 @@ export class OfflineAccess implements AuthBoundary {
     // The synchronous fence closes the logout/crash and stale in-flight grant windows.
     let fenced = false
     try { this.write({ nonce: this.random(), userId: null, dataGeneration: null, allowed: false }); fenced = true } catch { /* try the independent IDB barrier */ }
-    try { await this.store.clearOfflinePermit() } catch { if (!fenced) throw new Error('로컬 접근 차단을 저장하지 못했습니다. 저장소 설정을 확인해 주세요.') }
+    try { await this.store.clearOfflinePermit() } catch { if (!fenced) throw new Error('이 기기에 저장된 운동을 잠그지 못했어요. 브라우저의 저장 공간 설정을 확인해 주세요.') }
   }
   async denyOwner(userId: string) {
     const current = this.fence()

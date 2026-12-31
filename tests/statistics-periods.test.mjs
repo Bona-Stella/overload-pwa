@@ -31,11 +31,16 @@ const { GrowthPanel } = await import(growthUrl)
 const { RecordSubpageHeader } = await import('../src/components/RecordSubpageHeader.tsx')
 const now = new Date(2026, 10, 3, 12)
 const flush = () => new Promise(resolve => setImmediate(resolve))
+// The growth screen is loaded as its own file, which can take more than one turn.
+async function openGrowth(f) {
+  f.open('growth')
+  for (let turn = 0; turn < 200 && !nodes(f.render()).some(node => node.type === GrowthPanel); turn++) await flush()
+}
 const weights = count => ({ plannedSets: '0', completedSets: String(count), reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' })
 function overview(owner, period, count) {
   return { statistics: { ...owner, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
     summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:'0',cardio: [],
-  }, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
+  }, hasCompletedWorkout: count > 0, completedSessions: count > 0 ? 1 : 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
 }
 function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
@@ -78,18 +83,14 @@ function setup(t, owner = scope, freezeTime = true) {
       assert.ok(button, `missing button ${label}`); (button.props.onRefresh ?? button.props.onClick)(); tree = panel.render()
     },
     back(title) {
+      // The growth screen draws its own header from the props it receives.
       const growth = nodes(tree).find(node => node.type === GrowthPanel)
-      const growthView = growth && mountPanel(GrowthPanel, growth.props)
-      try {
-        const header = nodes(growthView ? growthView.render() : tree).find(node => node.type === RecordSubpageHeader)
-        assert.equal(header?.props.title, title)
-        assert.match(renderToStaticMarkup(createElement(RecordSubpageHeader, header.props)), /<button[^>]+aria-label="기록으로"/)
-        assert.equal(typeof header.props.onBack, 'function', 'accessible back button')
-        header.props.onBack()
-        tree = panel.render()
-      } finally {
-        growthView?.unmount()
-      }
+      const { title: shown = title, backLabel, onBack } = (growth ?? nodes(tree).find(node => node.type === RecordSubpageHeader))?.props ?? {}
+      assert.equal(shown, title)
+      assert.match(renderToStaticMarkup(createElement(RecordSubpageHeader, { title, backLabel, onBack })), /<button[^>]+aria-label="기록으로"/)
+      assert.equal(typeof onBack, 'function', 'accessible back button')
+      onBack()
+      tree = panel.render()
     },
     open(screen) { assert.ok(view()); view().props.onScreen(screen); tree = panel.render() },
     period(value) {
@@ -230,6 +231,20 @@ test('failed and canceled mode switches cannot replace the committed period', as
   assert.equal(f.view().props.data.summary.completedSets, '0')
 })
 
+test('the first saved workout replaces the current week guide through the existing Overview refresh', async t => {
+  const f = setup(t)
+  await f.respond(0)
+  assert.equal(f.view().props.planning.hasCompletedWorkout, false)
+  const before = f.requests.length
+  f.update({ dataRevision: 'first-finished', refreshKey: 'first-finished' })
+  assert.equal(f.view().props.planning.hasCompletedWorkout, false)
+  assert.equal(f.requests.length, before + 1)
+  await f.respond(3)
+  assert.equal(f.view().props.planning.hasCompletedWorkout, true)
+  assert.equal(f.view().props.data.summary.completedSets, '3')
+  assert.equal(f.requests.length, before + 1)
+})
+
 test('record changes revalidate the current week and revalidate cached months when next selected', async t => {
   const f = setup(t)
   f.open('activity'); await f.respond(7)
@@ -315,10 +330,9 @@ test('revisiting a period renders its own ready snapshot through refresh and a t
 })
 test('a forbidden revalidation discards previously displayed statistics',async t=>{
   const f=setup(t);await f.respond(3)
-  f.open('growth');await flush();f.render();f.back('성장 추적')
-  f.requests.at(-1).reject({ status:403 });await flush();f.render()
+  f.update({ refreshKey:'again' });f.render();f.requests.at(-1).reject({ status:403 });await flush();f.render()
   assert.equal(f.view().props.data,null)
-  assert(nodes(f.render()).some(n=>n.type?.name==='ContentError'&&n.props.title==='운동 통계를 불러오지 못했어요.'))
+  assert(nodes(f.render()).some(n=>n.type?.name==='ReadError'))
 })
 test('failed requests offer a retry and retain the selected activity period',async t=>{
   const f=setup(t);await f.respond(1);f.open('activity');await f.respond(2)
@@ -335,8 +349,7 @@ test('a DELOAD Overview failure still allows independent growth and history navi
   await flush()
   f.render()
   assert.ok(f.view().props.summaryIssue)
-  f.open('growth')
-  await flush(); f.render()
+  await openGrowth(f)
   assert.ok(nodes(f.render()).some(node => node.type === GrowthPanel))
   f.back('성장 추적')
   f.requests.at(-1).reject(Error('Overview still unavailable'))
@@ -391,9 +404,10 @@ test('the visible record screen advances its upper date on the account calendar 
 
 test('growth and plan screens stop overview reads',async t=>{
   const f=setup(t);await f.respond(1);const count=f.requests.length
-  f.open('growth');await flush();f.render();assert.equal(f.requests.length,count);assert.equal(f.requests.at(-1).signal.aborted,true)
-  f.back('성장 추적');requested(f,'week',0,count);await f.respond(2);assert.equal(f.view().props.screen,'summary')
-  f.open('plan');assert.equal(f.requests.length,count+1)
+  await openGrowth(f);assert.equal(f.requests.length,count);assert.equal(f.requests.at(-1).signal.aborted,true)
+  f.back('성장 추적');await flush();f.render();assert.equal(f.requests.length,count,'returning reuses the confirmed week')
+  assert.equal(f.view().props.screen,'summary');assert.equal(f.view().props.data.summary.completedSets,'1')
+  f.open('plan');assert.equal(f.requests.length,count)
   assert.equal(f.requests.at(-1).signal.aborted,true)
   assert(nodes(f.render()).some(n=>n.type===RecordSubpageHeader&&n.props.title==='주간 근육 계획'))
 })

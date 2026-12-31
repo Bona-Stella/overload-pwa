@@ -31,5 +31,5 @@ export function deloadSession(overrides = {}) {
   return value
 }
 export const bootstrap={scope,manufacturers:[],exercises:[{id:EXERCISE,name:'벤치프레스',aliases:['Bench Press'],frontBackSplit:null,pplSplit:null,reviewedRegionCode:null,firstPrimaryMuscleId:null,muscles:[]}],settings:{...scope,version:'0',rest:[{minReps:1,maxReps:5,seconds:210},{minReps:6,maxReps:10,seconds:180},{minReps:11,maxReps:15,seconds:120},{minReps:16,maxReps:null,seconds:90}],
-  alerts:{visual:'FLASH',top:true,bottom:true,thresholdSeconds:5,endSound:true,middleSound:false,middleAtSeconds:30,volume:70}},routines:[{id:ROUTINE,name:routine.name,version:routine.version,
+  restMode:'INTERVALS',uniformRestSeconds:120,alerts:{visual:'FLASH',top:true,bottom:true,thresholdSeconds:5,endSound:true,middleSound:false,middleAtSeconds:30,volume:70}},routines:[{id:ROUTINE,name:routine.name,version:routine.version,
   firstCardioExerciseName:null,scheduleSummary:{weightExerciseCount:1,cardioExerciseCount:0,plannedWeightSets:'3',representativeExerciseNames:[routine.weightPlacements[0].exerciseName]}}]}

@@ -23,7 +23,8 @@ const rejectedSnapshot = phase === 'finish-rejected'
 const footerFinish = phase.startsWith('footer-')
 const footerCompletion = phase.startsWith('complete-')
 const recoveringFinish = footerFinish || footerCompletion || revokedFinish || rejectedSnapshot || phase === 'finish-lock' || phase === 'closed-finish'
-if (phase === 'complete-weight') initial.initialPlan.weightExercises[0].setCount = 1
+if (phase === 'complete-weight' || phase === 'complete-guide') initial.initialPlan.weightExercises[0].setCount = 1
+if (phase === 'complete-guide') initial.initialPlan.weightExercises[0].approvedWeightKg = '60'
 let workoutConnection, editorConnection
 const storage = revokedFinish ? {
   open(name, version) {
@@ -61,10 +62,12 @@ if (!sessionStorage.getItem(phase)) {
         completeWarmup(w, at - 1)
         updateTargets(w, w.currentExerciseId, 1, 6, 10)
       }
-      if (phase === 'complete-weight') {
+      if (phase === 'complete-weight' || phase === 'complete-guide') {
         startExercise(w, w.currentExerciseId, at)
-        editDraft(w, w.currentExerciseId, 1, { weight: '20', reps: '8' })
-      } else complete(w, at)
+        const weight = phase === 'complete-guide' ? initial.initialPlan.weightExercises[0].approvedWeightKg : '20'
+        editDraft(w, w.currentExerciseId, 1, { weight, reps: '8' })
+      } else if (phase !== 'complete-auto') complete(w, at)
+      if (phase === 'complete-auto') addCardio(w, { kind: 'TREADMILL', name: '실내 러닝', targetSeconds: 600, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null })
       if (phase === 'footer-cardio' || phase === 'complete-cardio') {
         addCardio(w, { kind: 'TREADMILL', name: '실내 러닝', targetSeconds: 600, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null })
         timerAction(w, w.currentExerciseId, 'start', at + 1000)
@@ -122,8 +125,13 @@ const api = {
   detail: async () => remote,
   changes: async () => ({ ...reply(), events: [] }),
   benchmarks: async () => ({ ...reply(), writerEpoch: remote.writerEpoch, items: [] }),
-  progressAssessment: async () => ({ ...reply(), status: 'ACTIVE', writerEpoch: remote.writerEpoch, localRevision: remote.localRevision,
-    kind: 'PROVISIONAL', reasonCodes: [], evaluation: null }),
+  progressAssessment: async () => {
+    fixture.assessmentReads = (fixture.assessmentReads ?? 0) + 1
+    const { sessionExerciseId, approvedWeightKg } = initial.initialPlan.weightExercises[0]
+    return { ...reply(), status: 'ACTIVE', writerEpoch: remote.writerEpoch, localRevision: remote.localRevision,
+      kind: 'PROVISIONAL', reasonCodes: [], evaluation: phase === 'complete-guide'
+        ? { exercises: [{ sessionExerciseId, eligible: true, advice: 'INCREASE', comparisonContext: { approvedWeightKg } }] } : null }
+  },
   snapshot: async (_scope, _id, request) => {
     if (fixture.holdSnapshot) await new Promise((resolve, reject) => {
       fixture.releaseSnapshot = resolve

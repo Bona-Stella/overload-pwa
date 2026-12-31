@@ -1,0 +1,16 @@
+.item {
+  min-width: 0;
+  scroll-margin-block: calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-bottom) + 6px);
+}
+.item + .item > button { border-top: 1px solid var(--border-subtle); }
+.item > button[data-wrap-description] { padding-block: 9px; }
+.item > button[data-wrap-description] :is(strong, small) {
+  white-space: normal;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
+}
+.item > :global(.notice) { margin: 0 0 10px; padding: 10px 12px; word-break: keep-all; }
+.failure { padding-bottom: 12px; }

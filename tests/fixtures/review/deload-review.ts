@@ -7,6 +7,7 @@ import { datesBetween, deloadScheduleDates } from '../../../src/features/deload/
 import { newId } from '../../../src/id.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
 import type { Routine } from '../../../src/features/workout-online/types.ts'
+import { reviewResponse } from './review-read.ts'
 import { reviewSample, scope } from './routine-samples.ts'
 
 export const reviewDays = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
@@ -26,6 +27,7 @@ export const deloadCases = {
   'time-zone-failure': '시간대 미확정 · 저장 실패',
   uncertain: '시작 결과 미확인',
   'uncertain-failure': '시작 결과 미확인 · 재확인 실패',
+  'workout-unknown': '운동 시작 결과 미확인',
   acknowledged: '기간 경과 안내 확인 완료',
   completed: '완료 당일',
   'returned-today': '완료 당일 · 일반 모드 복귀 후',
@@ -127,16 +129,15 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
   const transport: WorkoutTransport = {
     async workoutRequest(_user, path, requestMethod, body) {
       const request = body as Choice & { requestId?: string; sourceRoutineIds?: string[]; assignments?: DeloadAssignment[]; retained?: boolean }
-      const respond = (data: unknown) => ({ status: 200, data, contentType: 'application/json', requestId: null })
-      if (path === root + '/current') return respond({ ...scope, period })
-      if (path === '/api/v1/deload-analysis') return respond(analysis)
+      if (path === root + '/current') return reviewResponse({ ...scope, period })
+      if (path === '/api/v1/deload-analysis') return reviewResponse(analysis)
       if (path === '/api/v1/deload-analysis/settings') {
         if (mode === 'time-zone-failure') throw { code: 'NETWORK' }
         const value = body as { timeZone: string; enabled: boolean }
         analysis = { ...analysis, ...value, version: String(Number(analysis.version) + 1),
           calculationStatus: value.enabled ? 'INITIAL' : 'DISABLED' }
         if (unzoned) eligibility = { ...eligibility, eligibility: { ...eligibility.eligibility, eligible: true, timeZone: value.timeZone, reasons: [] } }
-        return respond(analysis)
+        return reviewResponse(analysis)
       }
       if (path === '/api/v1/deload-analysis/policy' && requestMethod === 'PUT') {
         const value = body as DeloadPolicyValues & { expectedVersion: string }
@@ -156,28 +157,28 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
             policy: { targetWeeks, weightPercent, cardioTimePercent, cardioSpeedPercent, version: String(Number(policy.version) + 1) } }
         }
         if (fault === 'unconfirmed') throw { code: 'NETWORK' }
-        return respond(analysis)
+        return reviewResponse(analysis)
       }
-      if (path === root + '/eligibility') return respond(eligibility)
-      if (path.startsWith(root + '/options') || path === periodPath + '/method/options') return respond(options(path.startsWith(root + '/options')))
+      if (path === root + '/eligibility') return reviewResponse(eligibility)
+      if (path.startsWith(root + '/options') || path === periodPath + '/method/options') return reviewResponse(options(path.startsWith(root + '/options')))
       if (path === root + '/preview' || path === periodPath + '/method/preview') {
         const preview: PlanPreview = { ...scope, source: { ...source, today }, choice: request, previewToken: 'a'.repeat(64),
           generated: { plans: request.dates.map(date => ({ date, label: routine.name, weights: [], cardio: [] })), issues: [] } }
-        return respond({ ...preview, eligibility: eligibility.eligibility, periodId, periodVersion: period.version })
+        return reviewResponse({ ...preview, eligibility: eligibility.eligibility, periodId, periodVersion: period.version })
       }
       if (path === periodPath + '/completion-notice') {
         noticeRequest ??= request.requestId
-        return respond({ ...scope, periodId, show: mode !== 'acknowledged' && noticeRequest === request.requestId })
+        return reviewResponse({ ...scope, periodId, show: mode !== 'acknowledged' && noticeRequest === request.requestId })
       }
-      if (path === periodPath + '/complete' || path === periodPath + '/cancel') return respond(advance({
+      if (path === periodPath + '/complete' || path === periodPath + '/cancel') return reviewResponse(advance({
         status: path.endsWith('/complete') ? 'COMPLETED' : 'CANCELLED', closedDate: today, endReason: 'MANUAL_COMPLETION',
       }))
       if (path === periodPath + '/return-to-general') {
         eligibility = completedTodayEligibility
-        return respond(advance({ returnedToGeneral: true }))
+        return reviewResponse(advance({ returnedToGeneral: true }))
       }
-      if (path === periodPath + '/method') return respond(advance(arrange(request)))
-      if (path === root && requestMethod === 'POST') return respond(advance({
+      if (path === periodPath + '/method') return reviewResponse(advance(arrange(request)))
+      if (path === root && requestMethod === 'POST') return reviewResponse(advance({
         ...arrange(request, true), status: 'ACTIVE', closedDate: null, endReason: null, returnedToGeneral: false,
       }))
       if (path === periodPath + '/routines') {
@@ -191,26 +192,26 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
           return [{ ...newRoutine(content.label, false), content }]
         }) : [{ ...newRoutine(input.name ?? routine.name, !input.automatic), content: { label: input.name ?? routine.name, tag: input.tag,
           weights: input.weightPlacements ?? [], cardio: input.cardioPlacements ?? [] } }]
-        return respond(advance({ routines: [...period.routines, ...created] }))
+        return reviewResponse(advance({ routines: [...period.routines, ...created] }))
       }
       if (path === periodPath + '/schedule' && request.assignments) {
         const editable = deloadScheduleDates(period, today).filter(date => date >= today && !period.performedDates.includes(date))
         if (request.assignments.some(value => !editable.includes(value.date))) {
-          return { ...respond({ code: 'DELOAD_DATE_CONFLICT' }), status: 409 }
+          return { ...reviewResponse({ code: 'DELOAD_DATE_CONFLICT' }), status: 409 }
         }
         const dates = new Set(request.assignments.map(value => value.date))
         const updated = request.assignments.flatMap(assignment => {
           const value = period.routines.find(entry => entry.id === assignment.routineId)
           return value ? [makePlan(assignment.date, value)] : []
         })
-        return respond(advance({ plans: [...period.plans.filter(plan => !dates.has(plan.plannedDate)), ...updated] }))
+        return reviewResponse(advance({ plans: [...period.plans.filter(plan => !dates.has(plan.plannedDate)), ...updated] }))
       }
       const previous = period.routines.find(value => path === periodPath + '/routines/' + value.id
         || path === periodPath + '/routines/' + value.id + '/retention')
-      if (previous && path.endsWith('/retention')) return respond(advance({
+      if (previous && path.endsWith('/retention')) return reviewResponse(advance({
         routines: period.routines.map(value => value.id === previous.id ? { ...value, retained: !!request.retained } : value),
       }))
-      if (previous && requestMethod === 'DELETE') return respond(advance({
+      if (previous && requestMethod === 'DELETE') return reviewResponse(advance({
         routines: period.routines.filter(value => value.id !== previous.id),
         plans: period.plans.filter(plan => plan.routineId !== previous.id || plan.plannedDate < today || period.performedDates.includes(plan.plannedDate))
           .map(plan => plan.routineId === previous.id ? { ...plan, routineId: null } : plan),
@@ -218,7 +219,7 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
       if (previous && requestMethod === 'PUT') {
         const input = body as { name: string; tag?: Routine['tag']; weightPlacements: SavedPlan['current']['weights']; cardioPlacements: SavedPlan['current']['cardio'] }
         const content = { label: input.name, tag: input.tag, weights: input.weightPlacements, cardio: input.cardioPlacements }
-        return respond(advance({
+        return reviewResponse(advance({
           routines: period.routines.map(value => value.id === previous.id ? { ...value, content } : value),
           plans: period.plans.map(plan => plan.routineId === previous.id && plan.plannedDate >= today && !period.performedDates.includes(plan.plannedDate)
             ? { ...plan, current: content } : plan),
@@ -231,5 +232,9 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
   return { today, transport, eligibility: initialEligibility, initialAnalysis, initialPeriod, confirmedStart: initial, uncertain,
     setPolicyFault: (value: PolicyReviewFault) => { policyFault = value },
     workout, active: mode === 'exercising' ? workout : null,
+    // The home calendar shows today's result once the finished workout has been assessed.
+    performedDays: performed ? [{ date: today, plan: routine, status: 'PLANNED' as const, scheduleVersion: '1',
+      reviewStatus: 'PERFORMED' as const, reviewRevision: '1', achievement: { plannedExercises: null, completedExercises: null,
+        selectedSessionId: workout.id, displayStatus: 'FULL' as const, performedRoutine: null, officialFraction: { numerator: '1', denominator: '1' } } }] : [],
     sessions: performed || mode === 'empty' ? [{ ...workout, status: 'FINISHED' as const }] : [] }
 }

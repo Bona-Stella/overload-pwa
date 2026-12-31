@@ -10,7 +10,7 @@ import { manufacturers, reviewToday } from './routine-samples.ts'
 import { makeCardio, sessionAdvice, setVolume, weightDone } from './workout-model.ts'
 import type { ReviewRecord } from './workout-model.ts'
 
-export function WorkoutRecordReview({ record, onBack, backLabel, detail = false, onPreviewApprove, takeInitialScroll }: {onPreviewApprove?:(choices:{id:string;nextKg:string}[])=>Promise<boolean>; record: ReviewRecord; onBack: () => void; backLabel?: string; detail?: boolean; takeInitialScroll?: () => boolean }) {
+export function WorkoutRecordReview({ record, onBack, backLabel, detail = false, onPreviewApprove }: {onPreviewApprove?:(choices:{id:string;nextKg:string}[])=>Promise<boolean>; record: ReviewRecord; onBack: () => void; backLabel?: string; detail?: boolean }) {
   const [deferredFor, setDeferredFor] = useState<string>()
   const saved=reviewRecordSession(record)
   const { session, endedAt } = record
@@ -46,7 +46,7 @@ export function WorkoutRecordReview({ record, onBack, backLabel, detail = false,
       ? <WeightApprovalHistory><WeightReview weights={record.judgments ?? reviewedWeights} readOnly preview /></WeightApprovalHistory>
       : <WeightReview key={JSON.stringify(reviewedWeights)} weights={reviewedWeights} preview onApprove={onPreviewApprove} onDefer={() => setDeferredFor(session.id)} />
     : undefined
-  return <WorkoutSummary recordFacts={recordSummary(saved)} achievementReasons={achievementReasons(saved)} recordRange={recordRange(saved.startedAt,saved.endedAt,saved.startedTimeZone,saved.workoutDate)} onPreviewApprove={onPreviewApprove} detail={detail} takeInitialScroll={takeInitialScroll} historicalWeights={record.judgments??[]} previewApproval recordTime={recordTime(new Date(session.startedAt).toISOString(),'Asia/Seoul',record.workoutDate??reviewToday)} routine={initialPlan.routineName} date={record.workoutDate??reviewToday} elapsed={endedAt - session.startedAt} deload={session.deload}
+  return <WorkoutSummary recordFacts={recordSummary(saved)} achievementReasons={achievementReasons(saved)} recordRange={recordRange(saved.startedAt,saved.endedAt,saved.startedTimeZone,saved.workoutDate)} onPreviewApprove={onPreviewApprove} detail={detail} historicalWeights={record.judgments??[]} previewApproval recordTime={recordTime(new Date(session.startedAt).toISOString(),'Asia/Seoul',record.workoutDate??reviewToday)} routine={initialPlan.routineName} date={record.workoutDate??reviewToday} elapsed={endedAt - session.startedAt} deload={session.deload}
     reviewExcluded={reviewExcluded} reviewContent={reviewContent} manufacturers={manufacturers} plannedSets={plannedSets} whole={whole} onBack={onBack} backLabel={backLabel}
     weights={[...summaryWeights, ...removed.map(p => ({ id: p.sessionExerciseId, name: p.exerciseName, planned: p.setCount, goal: goal(p),
       results: [], referenceKg: p.approvedWeightKg }))]}

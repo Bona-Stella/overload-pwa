@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { withdrawnWorkoutAccount } from '../features/workout-online/workout-generation.ts'
 import { uuid } from '../features/workout-online/validation.ts'
 
@@ -17,7 +17,8 @@ let requestedFromApp = false
 let backRequested = false
 let closeOnly = false
 const deferredNavigation: (() => void)[] = []
-const afterDialogClose = (action: () => void) => { if (closeOnly) deferredNavigation.push(action); else action() }
+/** A closing dialog leaves the screen history first. */
+export const afterDialogClose = (action: () => void) => { if (closeOnly) deferredNavigation.push(action); else action() }
 const layers: { id: string; close: () => void; canClose: () => boolean }[] = []
 let traversalDialog: { close: () => void } | null = null
 function stripRetiredAccount(entry: Entry): Entry {
@@ -33,7 +34,9 @@ function stripRetiredAccount(entry: Entry): Entry {
 const read = (): Entry => stripRetiredAccount(window.history.state?.overloadNavigation ?? { index: 0, values: {} })
 const publish = () => listeners.forEach(listener => listener())
 export const screenPathname = () => current ? currentPath : window.location.pathname
-const generalChild = /^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|routine-export-preview:|account-devices:|support-licenses$|review-settings$|review-record$)/
+const generalChild = /^(exercise-detail:|manufacturer-settings:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|routine-export-preview:|account-devices:|support-licenses$|workout-return$|review-settings$|review-record$)/
+// Routine selection has its own Back entry, but the visible list is still the same screen.
+const isRoutineSelection = (key: string) => key.startsWith('routine-selection:')
 
 function screenValue(key: string, value: unknown) {
   if (key.startsWith('app:')) {
@@ -61,6 +64,17 @@ function keepsWorkoutScroll(entry: Entry) {
   return Object.entries(entry.values).some(([key, value]) => isWorkoutView(key) && !!value || isFinishSummary(key, value))
 }
 
+function traversesWorkoutExerciseDetail(target: Entry | null) {
+  if (!target || !current || window.location.pathname !== currentPath || !keepsWorkoutScroll(current)) return false
+  const before = current.values, after = target.values
+  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter(key => JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null))
+  const [key] = changed
+  return changed.length === 1 && key.startsWith('exercise-detail:')
+    && ((before[key] ?? after[key]) as { source?: string })?.source === 'workout'
+    && (!before[key] || !after[key])
+}
+
 function activate(next: Entry, animate = true) {
   const path = window.location.pathname
   const previousEntry = current!
@@ -68,7 +82,11 @@ function activate(next: Entry, animate = true) {
   const keys = [...new Set([...Object.keys(previous), ...Object.keys(next.values)])]
   const changed = path !== currentPath || keys.some(key =>
     (generalChild.test(key) || isWorkoutView(key) || key.startsWith('deload-plan:') || key.startsWith('deload-detail:') || key.startsWith('app:') || tabKeys.has(key)) &&
-    JSON.stringify(screenValue(key, previous[key])) !== JSON.stringify(screenValue(key, next.values[key])))
+    JSON.stringify(screenValue(key, previous[key])) !== JSON.stringify(screenValue(key, next.values[key]))) || (() => {
+      const before = previous['auth-entry'] as { visit?: string; revision?: number; screen?: string } | undefined
+      const after = next.values['auth-entry'] as typeof before
+      return !!before && !!after && before.visit === after.visit && before.revision === after.revision && before.screen !== after.screen
+    })()
   const changedNotice = keys.some(key => key.startsWith('app:') &&
     (previous[key] as { noticeId?: string } | null)?.noticeId !== (next.values[key] as { noticeId?: string } | null)?.noticeId)
   const keepsScroll = keepsWorkoutScroll(next)
@@ -130,10 +148,16 @@ export function observeNavigation(listener: () => void) {
   return () => { listeners.delete(listener) }
 }
 
+/** A tab was chosen before the previous destination opened. The earlier choice must not replace it. */
+export function supersedePendingDestination() {
+  initialize()
+  publish()
+}
+
 /** The visual effect observes publication in the same React batch as the screen state. */
 export function usePageMotion() {
   const [motion, setMotion] = useState(pageMotion)
-  useEffect(() => observeNavigation(() => setMotion(pageMotion)), [])
+  useLayoutEffect(() => observeNavigation(() => setMotion(pageMotion)), [])
   return motion
 }
 
@@ -152,7 +176,7 @@ export function navigateTabRoot(key: string, value: unknown, children: Record<st
     if (checking || rollback) return
     const values = { ...current!.values }
     for (const name of Object.keys(values)) {
-      if (generalChild.test(name) || isWorkoutView(name) || name === '__dialog') delete values[name]
+      if (generalChild.test(name) || isRoutineSelection(name) || isWorkoutView(name) || name === '__dialog') delete values[name]
     }
     Object.assign(values, children)
     values[key] = value
@@ -171,6 +195,8 @@ async function settleTraversal() {
     // The latest destination wins while a draft is being checked.
     do {
       target = requested
+      // The same workout editor and its drafts stay mounted under its read-only detail.
+      if (traversesWorkoutExerciseDetail(target)) break
       for (const [guard, key] of [...guards]) {
         if (accepted.has(guard) || !guards.has(guard)) continue
         if (key && JSON.stringify(current!.values[key]) === JSON.stringify(target?.values[key])) continue
@@ -196,13 +222,60 @@ async function settleTraversal() {
   } finally { checking = false }
 }
 
+// A transient surface owns one Back entry. Its child dialogs dismiss in memory.
+// Returning to the very same host entry needs no account rehydration or tab publication.
+export const TransientSurface = createContext(false)
+let surface: { index: number; id: string; back?: () => boolean } | undefined
+
+export function useTransientSurface(id: string, back: () => boolean, fail: () => void) {
+  useEffect(() => {
+    let disposed = false
+    initialize()
+    queueMicrotask(() => {
+      if (disposed) return
+      if (surface?.back) return fail()
+      try {
+        if (!surface) window.history.pushState({ ...window.history.state, transientSurface: id }, '')
+        surface = { index: current!.index, id, back }
+      } catch { fail() }
+    })
+    return () => {
+      disposed = true
+      if (surface?.id !== id) return
+      if (window.history.state?.transientSurface === id) {
+        surface.back = undefined
+        window.history.back()
+      } else surface = undefined
+    }
+  }, [id, back, fail])
+}
+
 function initialize() {
   if (current || typeof window === 'undefined') return
   current = read()
   currentPath = window.location.pathname
   window.history.replaceState({ ...window.history.state, overloadNavigation: current }, '')
   setScrollRestoration(current)
+  // A reload or Forward can land on an entry whose in-memory surface has gone away.
+  // Return to its host without replaying it or leaving a duplicate Back stop.
+  if (window.history.state?.transientSurface) window.history.back()
   window.addEventListener('popstate', () => {
+    if (!surface && window.history.state?.transientSurface) {
+      window.history.back()
+      return
+    }
+    if (surface) {
+      const active = surface
+      surface = undefined
+      const entry = window.history.state
+      if (entry?.overloadNavigation?.index === active.index && !entry.transientSurface) {
+        if (active.back?.()) {
+          surface = active
+          window.history.pushState({ ...entry, transientSurface: active.id }, '')
+        }
+        return
+      }
+    }
     const next = read(), previous = current!
     if (window.history.state?.overloadNavigation && next !== window.history.state.overloadNavigation) {
       window.history.replaceState({ ...window.history.state, overloadNavigation: next }, '')
@@ -257,19 +330,19 @@ function initialize() {
 }
 
 /** Browser-native history; only navigation context belongs here, never workout facts. */
-export function useScreenHistory<T>(key: string, initial: T): [T, (next: T | ((value: T) => T), replace?: boolean) => void] {
+export function useScreenHistory<T>(key: string, initial: T): [T, (next: T | ((value: T) => T), replace?: boolean | 'dialog') => void] {
   const initialJson = JSON.stringify(initial)
   const fallback = useMemo(() => JSON.parse(initialJson) as T, [initialJson])
   const fromEntry = useCallback((entry: Entry) => Object.hasOwn(entry.values, key) ? entry.values[key] as T : fallback, [key, fallback])
   const [stored, setStored] = useState(() => ({ key, value: typeof window === 'undefined' ? fallback : fromEntry(current ?? read()) }))
   const value = stored.key === key ? stored.value : typeof window === 'undefined' ? fallback : fromEntry(current ?? read())
-  useEffect(() => {
+  useLayoutEffect(() => {
     initialize()
     const update = () => setStored({ key, value: fromEntry(current!) })
     listeners.add(update); update()
     return () => { listeners.delete(update) }
   }, [key, fromEntry])
-  const change = useCallback((next: T | ((value: T) => T), replace = false) => {
+  const change = useCallback((next: T | ((value: T) => T), replace: boolean | 'dialog' = false) => {
     initialize()
     afterDialogClose(() => {
       if (checking || rollback) return
@@ -278,7 +351,7 @@ export function useScreenHistory<T>(key: string, initial: T): [T, (next: T | ((v
       if (JSON.stringify(result) === JSON.stringify(old)) return
       const values = { ...current!.values, [key]: result }
       delete values.__dialog
-      write(values, replace)
+      write(values, replace === 'dialog' ? !!current!.values.__dialog : replace)
     })
   }, [key, fromEntry])
   return [value, change]
@@ -291,7 +364,9 @@ export function useNavigationGuard(guard: Guard, key?: string) {
 }
 
 export function useDialogHistory(id: string, close: () => void, canClose: () => boolean, duringTraversal = false, onDismissed?: () => void) {
+  const transient = useContext(TransientSurface)
   useEffect(() => {
+    if (transient) return () => onDismissed?.()
     let cancelled = false, pushedIndex: number | null = null
     const layer = { id, close, canClose }
     void Promise.resolve().then(() => {
@@ -322,5 +397,5 @@ export function useDialogHistory(id: string, close: () => void, canClose: () => 
         window.history.back()
       } else onDismissed?.()
     }
-  }, [id, close, canClose, duringTraversal, onDismissed])
+  }, [id, close, canClose, duringTraversal, onDismissed, transient])
 }

@@ -1,5 +1,5 @@
 import styles from './UnreadDot.module.css'
 
-export function UnreadDot() {
-  return <><span className={styles.dot} aria-hidden="true" /><span className="sr-only">미확인 공지</span></>
+export function UnreadDot({ label = '미확인 공지' }: { label?: string }) {
+  return <><span className={styles.dot} aria-hidden="true" /><span className="sr-only">{label}</span></>
 }

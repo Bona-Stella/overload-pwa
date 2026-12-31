@@ -43,10 +43,24 @@ export async function launchV22Browser(runId, frontendRoot = '.', options = {}) 
     async evaluate(expression) { const r = await driver.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? 'Browser evaluation failed'); return r.result.value },
     async text(selector = 'body') { return driver.evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText`) },
     async responseForLast(path) { const entry = [...rows].reverse().find(([, r]) => r.path === path && r.status); if (!entry) throw Error('Response not observed'); const r = await driver.send('Network.getResponseBody', { requestId: entry[0] }); return JSON.parse(r.body) },
-    async click(text, scope = 'body') { await waitFor(() => driver.evaluate(`(()=>{const e=[...document.querySelector(${JSON.stringify(scope)})?.querySelectorAll('button')??[]].find(e=>(e.textContent.trim()===${JSON.stringify(text)} || e.ariaLabel===${JSON.stringify(text)})&&!e.disabled&&e.getClientRects().length&&!e.closest('[inert]'));if(!e)return false;e.click();return true})()`), `enabled button ${text} in ${scope}`); await sleep(120) },
+    async click(text, scope = 'body') { await waitFor(() => driver.evaluate(`(()=>{const e=[...document.querySelector(${JSON.stringify(scope)})?.querySelectorAll('button')??[]].find(e=>(e.textContent.trim()===${JSON.stringify(text)} || e.innerText.trim()===${JSON.stringify(text)} || e.ariaLabel===${JSON.stringify(text)})&&!e.disabled&&e.getClientRects().length&&!e.closest('[inert]'));if(!e)return false;e.click();return true})()`), `enabled button ${text} in ${scope}`); await sleep(120) },
     async input(selector, value) { await driver.evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.disabled)throw Error('Input unavailable');const p=e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));e.focus()})()`); await sleep(80) },
     async labelInput(label, value, scope = 'body') { await driver.evaluate(`(()=>{document.querySelector('[data-v22-input]')?.removeAttribute('data-v22-input');const l=[...document.querySelectorAll(${JSON.stringify(scope + ' label')})].find(e=>e.textContent.trim().startsWith(${JSON.stringify(label)}));if(!l)throw Error('Label missing');l.querySelector('input,select').setAttribute('data-v22-input','yes')})()`); await driver.input('[data-v22-input]', value) },
     async api(method, path, body, csrf = true) { return driver.evaluate(`(async()=>{const h={'Accept':'application/json'};${csrf && method !== 'GET' ? "const c=await(await fetch('/api/v1/auth/csrf',{cache:'no-store'})).json();h[c.headerName]=c.token;" : ''}const b=${JSON.stringify(body ?? null)};if(b!==null)h['Content-Type']='application/json';const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:h,body:b===null?undefined:JSON.stringify(b),cache:'no-store'});const t=await r.text();return {status:r.status,body:t?JSON.parse(t):null}})()`) },
+    // A new member meets the first guide. These checks start from a member who has already seen all of them.
+    async passGuides() {
+      await waitFor(() => driver.evaluate(`!!document.querySelector('[aria-label="홈"]')`), 'signed-in home')
+      const { body: { userId } } = await driver.api('GET', '/api/v1/auth/session')
+      for (const guide of ['home', 'routine', 'workout', 'records']) {
+        const saved = await driver.api('PATCH', '/api/v1/guide-states', { expectedUserId: userId, guide, state: 'COMPLETED', source: 'MANUAL' })
+        if (saved.status !== 200) throw Error('Guide state was not saved')
+      }
+      const before = await driver.evaluate('performance.timeOrigin')
+      await driver.send('Page.reload')
+      await waitFor(async () => {
+        try { return await driver.evaluate(`performance.timeOrigin !== ${before} && !!document.querySelector('[aria-label="홈"]')`) } catch { return false }
+      }, 'home without a guide')
+    },
     async control(action, body) {
       await withV22Connection(evidence, 'backend')
       return withV22Connection(evidence, 'control', async send => {
@@ -169,6 +183,15 @@ export async function launchV22Browser(runId, frontendRoot = '.', options = {}) 
   }
   try {
     await startPreview(); await startBrowser()
+    // These isolated, fresh profiles begin at the product introduction.
+    // Existing API/workout scenarios proceed through the regular login action.
+    await waitFor(() => driver.evaluate(`(() => {
+      if (document.querySelector('#auth-email')?.checkVisibility()) return true
+      const button = [...document.querySelectorAll('[aria-label="OVERLOAD 시작"] button')]
+        .find(item => item.innerText.trim() === '시작하기' && item.checkVisibility() && !item.disabled)
+      if (button) button.click()
+      return false
+    })()`), 'fresh profile login entry')
     return driver
   } catch (error) { await driver.close(); throw error }
 }

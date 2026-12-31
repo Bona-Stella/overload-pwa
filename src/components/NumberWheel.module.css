@@ -24,10 +24,16 @@
 .valuePair { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; max-width: 100%; }
 .valuePair > span { min-inline-size: 0; text-align: center; overflow-wrap: anywhere; }
 .valuePair > small { flex: none; color: var(--text-muted); }
-.control.prominent { grid-template-columns: 48px minmax(0, 1fr) 48px; max-width: 270px; gap: 8px; }
-.control.prominent > [data-wheel-value] { font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); }
-.prominent .valuePair > span { min-inline-size: min(3ch, 100%); }
-.prominent .valuePair > small { font-size: 13px; }
+.control.boxed { grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 0; max-width: none; border-radius: var(--radius-control); background: var(--surface-input); }
+.control.boxed > button[data-action-shape] { min-height: 48px; border-radius: 0; color: var(--accent-icon); font-weight: 600; }
+.control.boxed > button[data-action-shape]:focus-visible { outline-offset: -3px; }
+.control.boxed > button[data-action-shape]:first-of-type { border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.control.boxed > button[data-action-shape]:last-of-type { border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.control.boxed > button[data-wheel-value] { border-inline: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 18px; }
+.boxed .valuePair > small { font-size: 13px; }
+.control.boxed[data-boxed='large'] > button[data-action-shape] { min-height: 64px; }
+.control.boxed[data-boxed='large'] > button[data-wheel-value] { font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); }
+@media (max-width: 350px) { .control.boxed { grid-template-columns: 54px minmax(0, 1fr) 54px; } }
 .stable .readout { color: var(--text-primary); }
 .compactStepper { grid-template-columns: 48px minmax(0, 140px) 48px; gap: 8px; justify-content: center; align-items: center; }
 .compactStepper > button.valueButton[aria-label] {
@@ -35,6 +41,23 @@
 }
 .valueButton small { font-size: 12px; color: var(--text-muted); font-weight: 400; }
 .control > button[data-wheel-empty] { color: var(--text-muted); }
+/* The whole tile opens the value. Its button stays unpositioned so that the press area covers the label too. */
+.tile {
+  position: relative; display: grid; align-content: space-between; gap: 4px; min-width: 0; min-height: 68px;
+  padding: 10px 8px 10px 12px; border-radius: var(--radius-control); background: var(--surface-input);
+  color: var(--text-muted); font-size: 12px; word-break: keep-all;
+}
+.tile > .control > button[data-wheel-value][data-action-shape] {
+  position: static; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 24px;
+  padding: 0; color: var(--text-primary); font-weight: 700; text-align: start; white-space: nowrap;
+}
+.tile > .control > button[data-wheel-value]::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius-control); }
+.tile > .control > button[data-wheel-value][data-action-shape]:active:not(:disabled) { background: transparent; }
+.tile > .control > button[data-wheel-value]:active:not(:disabled)::after { background: var(--accent-soft); }
+.tile > .control > button[data-wheel-value]:focus-visible { outline: 0; }
+.tile > .control > button[data-wheel-value]:focus-visible::after { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.tile > .control > button > svg { flex: none; margin-inline-end: 6px; color: var(--text-muted); }
+.tileValue > small { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .field { display: grid; align-content: start; gap: 4px; min-width: 0; text-align: center; font-size: 12px; color: var(--text-muted); }
 dialog.dialog[data-editor-dialog] { border-radius: 5px; }
 .dialog > :global(.section-heading) > button:global(.icon-button) { border: 0; background: transparent; }

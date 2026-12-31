@@ -1,12 +1,9 @@
-/* global workoutStorageTransition */
 /* Activation is requested by an idle app after it verifies this build. */
 const shell = __SHELL_CONFIG__
-const recoveryPath = workoutStorageTransition.appRecoveryPath
 const prefix = 'overload-static-shell-v1-'
 const cacheName = prefix + shell.id
 const activationKey = new URL('/?overload-activated=' + shell.id, self.location.origin).href
 const cooperationKey = new URL('/?overload-cooperation=' + shell.id, self.location.origin).href
-const legacyRecoveryKey = new URL('/?overload-legacy-recovery=' + shell.id, self.location.origin).href
 const publicAssets = shell.assets.filter(asset => asset.path.startsWith('/') && !asset.path.startsWith('//') && !asset.path.startsWith('/api/'))
 const paths = new Map(publicAssets.map(asset => [asset.path, asset]))
 let requestedActivation = false
@@ -18,65 +15,79 @@ async function appWindows() {
   // The common review preview uses fixtures and has no live workout state or preparation listener.
   return shell.previewPath ? windows.filter(client => new URL(client.url).pathname !== shell.previewPath) : windows
 }
-const recoveryWindow = client => {
-  const url = new URL(client.url)
-  return url.pathname === recoveryPath || url.pathname === '/' && url.searchParams.get('app-recovery') === '1'
-}
 function diagnostic(code) {
   return Promise.resolve().then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then(clients => {
     for (const client of clients) client.postMessage({ type: 'OVERLOAD_DIAGNOSTIC', code })
   }).catch(() => {})
 }
-async function verifiedAsset(asset) {
-  let response, bytes
+async function matchesBuild(response, asset) {
+  const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer())
+  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') === asset.sha256
+}
+async function verifiedAsset(asset, limit = 15_000) {
+  let response, matches
   try {
     response = await fetch(asset.path + '?overload-release=' + shell.id, {
-      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),
+      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(limit),
     })
     if (!response.ok || response.type === 'opaque') throw Error('App shell unavailable')
-    bytes = await response.clone().arrayBuffer()
+    matches = await matchesBuild(response, asset)
   } catch (error) {
     diagnostic('ASSET')
     throw error
   }
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('')
-  if (digest !== asset.sha256) {
+  if (!matches) {
     diagnostic('HASH')
     throw Error('App shell differs from this build')
   }
   return response
 }
-async function compatibleDatabase(allowProtectedLegacy = false) {
+/** Fonts and images rarely change between releases. Reuse the installed bytes after the same digest check. */
+async function installedAsset(asset, shells) {
+  // Documents are always downloaded because their response headers carry the current security policy.
+  if (asset.path.endsWith('.html')) return
+  for (const name of shells) {
+    try {
+      const response = await caches.match(asset.path, { cacheName: name })
+      if (response && await matchesBuild(response, asset)) return response
+    } catch { /* The published file is still available. */ }
+  }
+}
+/** On the first visit the page has just downloaded these files. Read them back without using the network. */
+async function downloadedAsset(asset) {
+  if (!asset.path.startsWith('/assets/')) return
+  try {
+    const response = await fetch(asset.path, { cache: 'only-if-cached', mode: 'same-origin', signal: AbortSignal.timeout(15_000) })
+    if (response.ok && await matchesBuild(response, asset)) return response
+  } catch { /* The published file is still available. */ }
+}
+const otherShells = async () => (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
+async function compatibleDatabase() {
   // Abort creation when no database exists. The Worker only reads existing stores.
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(workoutStorageTransition.workoutDatabaseName)
+    const opening = indexedDB.open(shell.workoutDatabaseName)
     let absent = false, blocked = false
     opening.onupgradeneeded = () => { absent = true; opening.transaction.abort() }
     opening.onerror = () => absent ? resolve(0) : reject(Error('Local storage compatibility could not be checked'))
     opening.onblocked = () => { blocked = true; reject(Error('Local storage compatibility check blocked')) }
-    opening.onsuccess = async () => {
-      const db = opening.result
-      try {
-        if (blocked) return
-        if (db.version === shell.workoutDatabaseVersion) { resolve(db.version); return }
-        if (workoutStorageTransition.isEarlierWorkoutStorage(db.version)) {
-          const tx = db.transaction(workoutStorageTransition.workoutStores, 'readonly')
-          if (!workoutStorageTransition.hasWorkoutStorageLayout(tx)) throw Error('Unrecognized legacy workout storage')
-          if (allowProtectedLegacy || await workoutStorageTransition.canUpgradeWorkoutStorage(tx)) { resolve(db.version); return }
-          throw Object.assign(Error('Legacy workout storage needs the recovery document'), { legacyStorage: true })
-        }
-        throw Error('Unverified workout storage: keep the installed app')
-      } catch (error) { reject(error) }
-      finally { db.close() }
+    opening.onsuccess = () => {
+      const { version } = opening.result
+      opening.result.close()
+      if (blocked) return
+      if (version === shell.workoutDatabaseVersion) resolve(version)
+      else reject(Error('Unverified workout storage: keep the installed app'))
     }
   })
 }
 self.addEventListener('install', event => event.waitUntil((async () => {
-  try { await compatibleDatabase(true) }
+  try { await compatibleDatabase() }
   catch (error) { await diagnostic('INSTALL'); throw error }
-  const verified = []
-  for (let index = 0; index < publicAssets.length; index += 6) {
-    verified.push(...await Promise.all(publicAssets.slice(index, index + 6).map(async asset => [asset.path, await verifiedAsset(asset)])))
+  const verified = [], shells = (await otherShells().catch(() => [])).reverse()
+  const required = publicAssets.filter(asset => !shell.optional?.includes(asset.path))
+  const reusable = asset => shells.length ? installedAsset(asset, shells) : downloadedAsset(asset)
+  for (let index = 0; index < required.length; index += 6) {
+    verified.push(...await Promise.all(required.slice(index, index + 6).map(async asset =>
+      [asset.path, await reusable(asset) ?? await verifiedAsset(asset, 60_000)])))
   }
   try {
     const cache = await caches.open(cacheName)
@@ -87,25 +98,21 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   }
 })()))
 async function activateShell(claim) {
-  if (!claim && await needsLegacyRecovery()) return
-  const database = await compatibleDatabase()
-  const superseded = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
+  await compatibleDatabase()
+  const superseded = await otherShells()
   const cache = await caches.open(cacheName)
   const cooperating = await cache.match(cooperationKey)
   if (claim || cooperating) await self.clients.claim()
   // Chromium can switch controllers even if activate.waitUntil rejects. Persist completion across Worker restarts.
   await cache.put(activationKey, new Response(null, { status: 204 }))
   // Cleanup is best effort, after the new shell is usable. Workout IndexedDB is outside this cache namespace.
-  if (!cooperating && !workoutStorageTransition.isEarlierWorkoutStorage(database)) {
-    await Promise.allSettled(superseded.map(async name => caches.delete(name)))
-  }
+  // Other windows can still run the previous release until they reopen. Older ones are no longer in use.
+  if (cooperating) superseded.pop()
+  await Promise.allSettled(superseded.map(async name => caches.delete(name)))
   return cooperating
 }
 self.addEventListener('activate', event => {
   activation = activateShell(requestedActivation).catch(async error => {
-    // Closing the last legacy window can activate this Worker before workout recovery.
-    // Keep the verified shell and wait for explicit recovery before marking it active.
-    if (error.legacyStorage && !requestedActivation) { await markLegacyRecovery(); return }
     console.warn('Overload Worker activation failed', error.name)
     await diagnostic('ACTIVATION')
     throw error
@@ -141,8 +148,7 @@ async function cooperate(source, type) {
   if (!self.navigator.locks) return { error: 'other-windows' }
   return self.navigator.locks.request('overload.pwa.update-writes', { ifAvailable: true }, async lock => {
     if (!lock) return { error: 'other-windows' }
-    const database = await compatibleDatabase()
-    if (database === shell.workoutDatabaseVersion && await needsLegacyRecovery() && !recoveryWindow(source)) return { error: 'workout' }
+    await compatibleDatabase()
     const windows = await appWindows()
     if (!windows.some(client => client.id === source.id)) return { error: 'other-windows' }
     const attempt = crypto.randomUUID()
@@ -211,9 +217,7 @@ self.addEventListener('message', event => {
       // A client can observe the new controller while its activate event is still running.
       await activation?.catch(() => {})
       const activated = !!(await caches.match(activationKey, { cacheName }).catch(() => undefined))
-      const legacy = !activated && await caches.match(legacyRecoveryKey, { cacheName }).catch(() => undefined)
-      const previousVersion = legacy && (await legacy.json().catch(() => ({}))).previousVersion
-      port.postMessage({ id: shell.id, version: shell.version, activated, ...(legacy && { legacyStorage: true, previousVersion }) })
+      port.postMessage({ id: shell.id, version: shell.version, activated })
     })())
     return
   }
@@ -222,18 +226,6 @@ self.addEventListener('message', event => {
     return
   }
   const type = event.data?.type
-  if (type === 'CHECK_LEGACY_RECOVERY' && event.data.id === shell.id) {
-    event.waitUntil((async () => {
-      if (!recoveryWindow(event.source)) return { error: 'activation' }
-      const database = await compatibleDatabase(true)
-      if (!workoutStorageTransition.isEarlierWorkoutStorage(database)) return { id: shell.id }
-      const windows = await appWindows()
-      if (windows.length !== 1 || windows[0].id !== event.source.id) return { error: 'other-windows' }
-      await markLegacyRecovery()
-      return { id: shell.id, legacyStorage: true }
-    })().then(value => port.postMessage(value), () => port.postMessage({ error: 'activation' })))
-    return
-  }
   if (type === 'RELEASE_REOPENED' || type === 'RELEASE_PROGRESS') { reportProgress(event, port); return }
   if (['COOPERATE_APPLY', 'COOPERATE_CLAIM'].includes(type) && event.data.id === shell.id) {
     if (applying) { port.postMessage({ error: 'other-windows' }); return }
@@ -255,8 +247,6 @@ self.addEventListener('message', event => {
   const applySingle = async () => {
     const database = await compatibleDatabase()
     if (!await alone() || applying) return { error: 'other-windows' }
-    if (type !== 'CHECK_RELEASE_WINDOW' && database === shell.workoutDatabaseVersion && await needsLegacyRecovery()
-      && !recoveryWindow(event.source)) return { error: 'workout' }
     if (resume) {
       if (database !== shell.workoutDatabaseVersion) return { error: 'workout' }
       if (permit !== undefined) {
@@ -282,13 +272,7 @@ self.addEventListener('message', event => {
     return { id: shell.id }
   }
   const result = (async () => {
-    if (!resume) {
-      const database = await compatibleDatabase()
-      if (workoutStorageTransition.isEarlierWorkoutStorage(database) && self.navigator?.locks) {
-        return self.navigator.locks.request('overload.pwa.update-writes', { ifAvailable: true }, lock => lock ? applySingle() : { error: 'other-windows' })
-      }
-      return applySingle()
-    }
+    if (!resume) return applySingle()
     if (!self.navigator.locks || type === 'CHECK_RELEASE_WINDOW' || typeof shell.workoutResumeFormat !== 'string'
       || event.data.resumeFormat !== shell.workoutResumeFormat) return { error: 'workout' }
     if (!await alone() || applying) return { error: 'other-windows' }
@@ -301,48 +285,12 @@ self.addEventListener('message', event => {
   })()
   event.waitUntil(result.then(value => port.postMessage(value), error => {
     diagnostic('ACTIVATION')
-    port.postMessage({ error: error.legacyStorage ? 'workout' : 'activation' })
+    port.postMessage({ error: 'activation' })
   }))
 })
 
-async function needsLegacyRecovery() {
-  return !!await caches.match(legacyRecoveryKey, { cacheName }) && !await caches.match(activationKey, { cacheName })
-}
-
-async function markLegacyRecovery() {
-  const cache = await caches.open(cacheName)
-  if (await cache.match(legacyRecoveryKey)) return
-  const names = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
-  for (const name of names.reverse()) {
-    const html = await (await caches.match('/index.html', { cacheName: name }))?.text()
-    const previousVersion = html?.match(/name="overload-release" content="v(\d+\.\d+\.\d+)"/)?.[1]
-    if (workoutStorageTransition.isAppVersion(previousVersion)) {
-      await cache.put(legacyRecoveryKey, Response.json({ previousVersion, previousCache: name }))
-      return
-    }
-  }
-  await cache.put(legacyRecoveryKey, Response.json({}))
-}
-
-async function legacyNavigation() {
-  const prior = await (await caches.match(legacyRecoveryKey, { cacheName }))?.json().catch(() => ({}))
-  if (prior?.previousCache?.startsWith(prefix) && workoutStorageTransition.isAppVersion(prior.previousVersion)) {
-    const document = await caches.match('/index.html', { cacheName: prior.previousCache })
-    if (document) {
-      try {
-        const response = await fetch('/api/v1/app-version', { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(5000) })
-        if (!response.ok) return document
-        const policy = workoutStorageTransition.readVersionPolicy(await response.json())
-        if (workoutStorageTransition.updateKind(prior.previousVersion, policy) !== 'required') return document
-      } catch { return document }
-    }
-  }
-  return Response.redirect(new URL(recoveryPath, self.location.origin).href, 302)
-}
-
 async function appDocument() {
   try {
-    if (await needsLegacyRecovery()) return await legacyNavigation()
     const cache = await caches.open(cacheName)
     const load = async path => {
       const saved = await cache.match(path)
@@ -356,18 +304,15 @@ async function appDocument() {
   } catch {
     // The old controller may have lost its shell after the origin stopped serving it.
     // The same-origin recovery document runs the normal release and workout checks.
-    return Response.redirect(new URL(recoveryPath, self.location.origin).href, 302)
+    return Response.redirect(new URL(shell.recoveryPath, self.location.origin).href, 302)
   }
 }
 
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url)
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return
-  if (event.request.mode === 'navigate' && (url.pathname === recoveryPath || url.pathname === '/' && url.search === '?app-recovery=1')) {
-    event.respondWith(fetch(event.request, { cache: 'no-store' }).catch(async error => {
-      if (!await needsLegacyRecovery()) throw error
-      return (await caches.match('/index.html', { cacheName })) ?? verifiedAsset(paths.get('/index.html'))
-    }))
+  if (event.request.mode === 'navigate' && url.pathname === shell.recoveryPath) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }))
     return
   }
   if (url.search) return

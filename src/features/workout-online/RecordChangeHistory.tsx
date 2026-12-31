@@ -1,3 +1,4 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import type { Session } from './types.ts'
 import { formatDuration } from '../../components/duration.ts'
 import { compactRecordTime, recordTime } from '../../components/record-time.ts'
@@ -40,7 +41,7 @@ function ChangeDetails({ event, name, semantics }: { event: RecordChange; name: 
     {event.changeKind === 'CORRECTED'
       ? changed.length > 0 && <dl>{changed.map(({ field, previous, current }) => <div key={field}>
         <dt>{assisted && field === 'weight' ? '실제 보조 중량' : captions[field]}</dt>
-        <dd><span className="muted">{formatValue(field, previous)}</span> <span aria-hidden="true">→</span> <strong className={styles.changedValue}>{formatValue(field, current)}</strong></dd>
+        <dd><span className="muted">{formatValue(field, previous)}</span> <span aria-hidden="true"><Glyph name="forward" /></span> <strong className={styles.changedValue}>{formatValue(field, current)}</strong></dd>
       </div>)}</dl>
       : <div className={styles.changeAction}>
         {deleted ? <del>{performance || (record?.status === 'SKIPPED' ? '건너뜀' : '')}</del> : <span>{performance}</span>}

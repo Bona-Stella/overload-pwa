@@ -5,6 +5,7 @@ import { DeloadApi } from '../src/features/deload/api.ts'
 import { analysisWeeks, choiceReady, deloadBands, deloadProgress, deloadRecordRow, localPeriodDay, temporaryRoutine, weeksLabel } from '../src/features/deload/presentation.ts'
 import { isAttempt } from '../src/features/workout-online/storage.ts'
 import { WorkoutApi } from '../src/features/workout-online/api.ts'
+import { initializeAnalysisTimeZone } from '../src/features/statistics/deload-home.ts'
 import { scope, OTHER } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, exerciseFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
 
@@ -30,6 +31,48 @@ const saved = periodFixture(today)
 const signal = new AbortController().signal
 const requestId = '81000000-1111-4222-8333-000000000011'
 const make = (response) => new DeloadApi({ workoutRequest: async () => ({ status: 200, data: response }) })
+
+test('automatic time zone registration uses the current generation and preserves OFF and the epoch', async () => {
+  const nextScope = { ...scope, dataGeneration: '7' }
+  const before = analysisFixture({ ...nextScope, enabled: false, version: '14', timeZone: null,
+    calculationStatus: 'DISABLED', epoch: '11', epochStartedAt: '2026-12-08T12:00:00Z' })
+  const saved = { ...before, version: '15', timeZone: 'America/Toronto' }
+  const calls = []
+  const transport = { workoutRequest: async (owner, path, method, body) => {
+    calls.push({ owner, path, method, body })
+    return { status: 200, data: saved }
+  } }
+  assert.deepEqual(await initializeAnalysisTimeZone(transport, nextScope, before, 'America/Toronto', signal), saved)
+  assert.equal(await initializeAnalysisTimeZone(transport, nextScope, saved, 'Asia/Seoul', signal), saved)
+  assert.deepEqual(calls, [{ owner: nextScope.userId, path: '/api/v1/deload-analysis/settings', method: 'PUT',
+    body: { dataGeneration: '7', expectedVersion: '14', enabled: false, timeZone: 'America/Toronto' } }])
+})
+
+test('automatic time zone registration skips invalid and offset-only device values', async t => {
+  let detected
+  t.mock.method(Intl, 'DateTimeFormat', function () { return { resolvedOptions: () => ({ timeZone: detected }) } })
+  const before = analysisFixture({ timeZone: null, calculationStatus: 'AWAITING_TIME_ZONE' })
+  const transport = { workoutRequest: async () => assert.fail('Unsupported zone must not be written') }
+  for (detected of [undefined, '', '+09:00']) {
+    assert.equal(await initializeAnalysisTimeZone(transport, scope, before, null, signal), before)
+  }
+})
+
+test('a retired automatic registration cannot reconcile into another account or data generation', async () => {
+  const before = analysisFixture({ timeZone: null, calculationStatus: 'AWAITING_TIME_ZONE' })
+  const abort = new AbortController()
+  const response = Promise.withResolvers()
+  const calls = []
+  const transport = { workoutRequest: async (_owner, _path, method) => {
+    calls.push(method)
+    return response.promise
+  } }
+  const result = initializeAnalysisTimeZone(transport, scope, before, 'America/Toronto', abort.signal)
+  abort.abort()
+  response.resolve({ status: 200, data: { ...before, userId: OTHER, dataGeneration: '7' } })
+  await assert.rejects(result, { name: 'AbortError' })
+  assert.deepEqual(calls, ['PUT'])
+})
 test('an unknown well-formed deload option does not invalidate supported options or relax required fields', async () => {
   const rest = { method: 'REST', split: 'REST', suggestedDates: [], available: true, issues: [] }
   const future = { ...rest, method: 'FUTURE', split: 'FUTURE' }

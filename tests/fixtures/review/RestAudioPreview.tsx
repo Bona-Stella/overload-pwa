@@ -1,5 +1,5 @@
 import { reviewCombinationMemos, reviewSettings } from './workout-model.ts'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { navigateBack, useScreenHistory } from '../../../src/app/navigation.ts'
 import { Button } from '../../../src/components/ui.tsx'
@@ -16,23 +16,28 @@ import { summaryData } from '../../../src/features/workout-online/summary-data.t
 import type { Session, SnapshotRequest } from '../../../src/features/workout-online/types.ts'
 import type { SyncOptions } from '../../../src/features/workout-local/sync.ts'
 import { newId } from '../../../src/id.ts'
-import { activities, exercises, reviewHome, reviewSample, reviewToday } from './routine-samples.ts'
+import { activities, exercises, reviewHome, reviewSample, reviewToday, routinePlan } from './routine-samples.ts'
+import { framed } from './preview-mode.ts'
 import { processWeightReview } from './process-weight-review.ts'
+import { useSummaryEntry } from './useSummaryEntry.ts'
+import './preview-tools.css'
 import '../../../src/features/workout-online/online.css'
 
-const restSeconds = 10
+// Long enough to look at the timer; `shortRest` shows the last seconds and the end alert.
+const restSeconds = framed && !new URLSearchParams(location.search).has('shortRest') ? 90 : 10
 const rest = [{ minReps: 1, maxReps: null, seconds: restSeconds }]
 
 type ProcessPlan = 'mixed' | 'weight' | 'cardio'
 function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessPlan, withRecommendation = false) {
   const sample = reviewSample('normal').sessions[0]
   const startedAt = new Date().toISOString()
-  const first = { ...sample.initialPlan.weightExercises[0], ...(matrix ? { setCount: 10 } : {}) }
+  const plan = routinePlan(sample)
+  const first = { ...plan.weightExercises[0], ...(matrix ? { setCount: 10 } : {}) }
   const second = { ...first, sessionExerciseId: newId(), sourcePlacementId: newId(),
     standardExerciseId: exercises[1].id, exerciseName: exercises[1].name, initialWeightKg: '30', approvedWeightKg: '30',
     ...(matrix ? { setCount: 7 } : process ? { setCount: 1 } : {}) }
   const weightExercises = process === 'cardio' ? [] : swipe ? [first, second] : [first]
-  const cardioActivities = swipe && process !== 'weight' ? [...sample.initialPlan.cardioActivities] : []
+  const cardioActivities = swipe && process !== 'weight' ? [...plan.cardioActivities] : []
   if (swipe && matrix || process === 'cardio') {
     const bike = activities[1]
     cardioActivities.push({ sessionActivityId: newId(), sourcePlacementId: newId(),
@@ -44,10 +49,10 @@ function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessP
       ...cardioActivities.map(exercise => ({ id: exercise.sessionActivityId, kind: 'CARDIO' as const, standardExerciseId: null })),
     ],
     appliedPlan: { schemaVersion: 2 as const, weightExercises, cardioActivities } }
-  const server = { ...sample, id: newId(), userId: newId(), status: 'ACTIVE' as const, version: '0', localRevision: '0',
+  const server: Session = { ...sample, id: newId(), userId: newId(), status: 'ACTIVE' as const, version: '0', localRevision: '0',
     startedAt, workoutDate: reviewToday, endedAt: null, closedAt: null, lastWorkoutSyncedAt: startedAt, lastSnapshotSavedAt: null, timingEditorStartedAt: null, recordCorrected: false,
     timing: { officialWorkoutMs: '0', knownWorkoutMs: null, timingStatus: 'UNAVAILABLE', observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: '0' },
-    initialPlan: { ...sample.initialPlan, weightExercises, cardioActivities }, snapshot: { ...sample.snapshot, state } }
+    initialPlan: { ...plan, weightExercises, cardioActivities }, snapshot: { ...sample.snapshot, state } }
   let stored = createLocalWorkout(server)
   for (const exercise of weightExercises) {
     for (let ordinal = 1; ordinal <= exercise.setCount; ordinal++) {
@@ -88,9 +93,10 @@ function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessP
     readLocal: async () => structuredClone(stored),
     saveLocal, saveSyncLocal: saveLocal,
     saveSession: async (_scope, session) => {
-      if (session.status !== 'FINISHED') return
+      if (session.status !== 'FINISHED') return true
       finished = session
       weightReview ??= processWeightReview(session, withRecommendation)
+      return true
     },
   }, () => true, async () => {
     let held = true
@@ -113,7 +119,7 @@ function ReviewWorkout({ reset, swipe, matrix, dimRest }: { reset: () => void; s
   const { controller } = editor
   const state = useReviewEditor(editor)
   if (state.loading) return <p role="status">운동 검토 준비 중…</p>
-  return <><aside className="demo-banner"><strong>{swipe ? '개발 전용 · 운동 종목 스와이프 검토' : '개발 전용 · 세트 사이 휴식 10초 고정'}</strong>
+  return <><aside className="demo-banner" data-preview-tools><strong>{swipe ? '개발 전용 · 운동 종목 스와이프 검토' : '개발 전용 · 세트 사이 휴식 10초 고정'}</strong>
     <Button onClick={reset}>10초 검토 다시 시작</Button>
   </aside>
     {state.workout?.finish ? <p role="status">검토 운동을 종료했습니다.</p> :
@@ -154,32 +160,29 @@ function ProcessSession({ editor, data, reset, screen, setScreen }: {
   screen: ProcessScreen; setScreen: (next: ProcessScreen, replace?: boolean) => void
 }) {
   const state = useReviewEditor(editor)
-  const pendingSummary = useRef(true)
-  const takeInitialScroll = useCallback(() => {
-    const pending = pendingSummary.current
-    pendingSummary.current = false
-    return pending
-  }, [])
   const resume = () => {
     setScreen('workout')
     window.scrollTo(0, 0)
   }
   const finished = editor.finished()
+  const markSummaryEntry = useSummaryEntry(screen === 'summary' ? finished?.id : undefined)
   const weightReview = editor.weightReview()
   useEffect(() => {
-    if (finished && screen === 'workout') setScreen('summary', true)
-  }, [finished, screen, setScreen])
+    if (!finished || screen !== 'workout') return
+    markSummaryEntry(finished.id)
+    setScreen('summary', true)
+  }, [finished, markSummaryEntry, screen, setScreen])
   const focused = screen === 'workout' && !finished
   const back = () => navigateBack(() => setScreen('home', true))
   return <AppShell authenticated focused={screen !== 'home'} tab="home" onNavigate={() => {}}>
     {screen === 'home' && <ProcessHome data={data} onStart={reset} editor={finished ? undefined : editor} local={state.workout} onResume={resume} />}
     {finished && weightReview && screen === 'summary' && <WorkoutSummary {...summaryData(finished, exercises)}
-      takeInitialScroll={takeInitialScroll} manufacturers={[]} onBack={back}
+      manufacturers={[]} onBack={back}
       reviewContent={<SavedWeightReview api={weightReview} session={finished} readOnly={false} disabled={false} preview
         authorized={() => true} onChanged={async () => {}} />}
     />}
     {!finished && (state.workout ? <LocalWorkoutView settings={{ ...reviewSettings, userId: editor.server.userId, dataGeneration: editor.server.dataGeneration, rest }} state={state} controller={editor.controller} definitions={exercises}
-      visible={focused} createSetId={newId} onHome={back} /> : <p role="status">{state.issue ?? '운동 검토 준비 중…'}</p>)}
+      visible={focused} createSetId={newId} onHome={back} onSettings={() => {}} /> : <p role="status">{state.issue ?? '운동 검토 준비 중…'}</p>)}
   </AppShell>
 }
 function WorkoutProcessPreview({ plan, withRecommendation }: { plan: ProcessPlan; withRecommendation: boolean }) {

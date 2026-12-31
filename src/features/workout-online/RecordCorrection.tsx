@@ -29,8 +29,8 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
         : result && <CardioActualFields autoEstimate={draft.autoEstimate} original={result} draft={draft.measurements} bpm={draft.bpm} activeMs={activeMs}
           motion={kind !== undefined && supportsCardioMotion(kind)} incline={kind === 'TREADMILL'} disabled={disabled || deleted}
           onChange={values => onChange({ measurements: { ...draft.measurements, ...values } })} onBpm={bpm => onChange({ bpm })}
-          time={<CardioTimeField label="실제 활동 시간" seconds={seconds} modified={draft.corrected} disabled={disabled || deleted}
-            automatic={{ timerMs: result.timerMs, onRestore: activeMs => onChange({ activeMs, corrected: false }) }} applyOnChange
+          time={<CardioTimeField label="실제 활동 시간" seconds={seconds} modified={activeMs !== result.activeMs} disabled={disabled || deleted}
+            automatic={{ timerMs: result.timerMs, adjusted: draft.corrected, onRestore: activeMs => onChange({ activeMs, corrected: false }) }} applyOnChange
             onChange={next => {
               const nextMs = Number(next) * 1000
               if (nextMs !== activeMs) onChange({ activeMs: nextMs, corrected: nextMs === result.activeMs ? result.corrected : true })

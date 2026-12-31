@@ -5,7 +5,6 @@
 .editor fieldset { border:0; padding:0; margin:0; min-width:0; }
 .editor section { min-width:0; }
 .editor:global(.online-routine) :global(.card) { border-radius:5px; border:1px solid var(--border-subtle); background:var(--surface-card); }
-.editor :global(.online-check) input { width:20px; min-height:20px; height:20px; flex:none; }
 .editor h3 { font-size:15px; overflow-wrap:anywhere; }
 .editor button { font-size:14px; }
 .group { display:flex; justify-content:space-between; align-items:center; color:var(--accent); border-top:1px solid var(--border-subtle); padding-top:15px; }
@@ -23,7 +22,7 @@
 .days [aria-pressed='true'] { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
 .editor > button:last-child { position:sticky; bottom:env(safe-area-inset-bottom); z-index:1; }
 
-.filters{display:flex;align-items:end;gap:8px}.filters label{display:grid;gap:5px;font-size:12px}.filters select{min-height:40px}.targets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.weightAdjust{display:grid;grid-template-columns:58px minmax(0,1fr) 58px;gap:8px;align-items:end}.weightAdjust button{min-height:44px;padding:6px}.categories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.categories button{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:8px 3px}.categories [aria-pressed='true']{border-color:var(--accent);color:var(--accent)}
+.filters{display:flex;align-items:end;gap:8px}.filters label{display:grid;gap:5px;font-size:12px}.filters select{min-height:40px}.targets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 
 
 .list .weekSection { display:flex; flex-direction:column; }
@@ -38,6 +37,7 @@
 .selectedDay > button { position: absolute; inset-inline-end: 0; inset-block-start: 50%; translate: 0 -50%; min-width: 44px; }
 .listHeading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; font-size:14px; }
 .listHeading strong { min-width:0; }
+.listNotice { margin-bottom:10px; }
 .listFilter { margin-inline-start: auto; }
 .listHeading .selectAll { margin-inline-start:auto; min-width:0; }
 .listHeading .selectAll + .listFilter { margin-inline-start:0; }
@@ -47,8 +47,8 @@
 .cardList { display:grid; gap:var(--card-gap-dense); }
 .compactCard { position:relative; composes: cardSurface from '../../components/ui.module.css'; min-width:0; padding:var(--card-padding-compact); }
 .list[data-general-list] { --routine-card-min-height: 132px; }
-.list[data-general-list] .compactCard, .list .emptyDayCard { min-height:var(--routine-card-min-height); }
-.list .emptyDayCard { padding:var(--card-padding-compact); }
+.list[data-general-list] :is(.compactCard, .emptyDayCard) { min-height:var(--routine-card-min-height); }
+.list[data-general-list] .emptyDayCard { padding:var(--card-padding-compact); }
 .compactCard .eyebrow { flex:none; white-space:nowrap; color:var(--text-muted); font-size:11px; }
 .compactCard.assignedCard { background:var(--hero-gradient); }
 .compactCard[data-routine-selected] { border-color:var(--accent); }
@@ -62,7 +62,8 @@
 .compactCard:has(.cardSelect) > .cardBody { min-height:44px; }
 .compactCard .cardSelect { position:absolute; inset:-1px; z-index:1; border:0; border-radius:inherit; background:transparent; cursor:pointer; padding:0; }
 .cardSelect:focus-visible { outline:2px solid var(--border-focus); outline-offset:2px; }
-.cardTop .detailLink { position:absolute; z-index:2; inset-block-start:0; inset-inline-end:var(--card-padding); display:inline-flex; align-items:center; gap:2px; padding-inline:2px; white-space:nowrap; }
+.cardTop .detailLink { position:absolute; z-index:2; inset-block-start:0; inset-inline-end:var(--card-padding); }
+.list[data-bulk-mode] .cardTop { padding-inline-end:80px; }
 .cardName { font-size:var(--type-card-title-size); font-weight:var(--type-control-weight); line-height:var(--type-heading-line); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .exerciseLine { display:flex; gap:8px; min-width:0; align-items:baseline; font-size:13px; }
 .exerciseLine b { flex:none; width:51px; color:var(--accent); font-size:11px; }

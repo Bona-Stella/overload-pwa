@@ -8,14 +8,14 @@ import type { AuthController, AuthState } from '../auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from './api.ts'
 import { WorkoutStore, LocalStoreError } from './storage.ts'
 import type { StartAttempt, SessionCopyReference } from './storage.ts'
-import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine, WorkoutSettingsResponse, WorkoutSettingsPatch, StartRequest } from './types.ts'
+import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine, WorkoutSettingsResponse, WorkoutSettingsPatch, StartRequest, RoutineDeleteTarget } from './types.ts'
 import { acquireEditor, supportsWorkoutEditing, usesReviewEditorLock } from '../workout-local/lock.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
 import { cacheWorkoutSettings, matchesWorkoutSettings } from './workout-settings.ts'
 import { sessionSourceChanged } from './validation.ts'
 
 export type WorkoutSettingsIssue = { message: string; conflict?: boolean; unconfirmed?: boolean; tone?: 'warning' | 'error' }
-type Bootstrap = Awaited<ReturnType<WorkoutApi['bootstrap']>>
+type Bootstrap = Awaited<ReturnType<WorkoutApi['bootstrap']>>['data']
 type AuthSource = Pick<AuthController, 'getSnapshot' | 'subscribe'>
 type Store = Pick<WorkoutStore, 'deviceId' | 'attempt' | 'prepareStart' | 'saveSession' | 'copies'> & Partial<Pick<WorkoutStore, 'prepareTakeover' | 'rejectTakeover' | 'rejectStart' | 'discardArchived'>>
 type RoutineRefresh = { version: string; failed: boolean; retrying?: boolean }
@@ -24,25 +24,36 @@ export type OnlineState = { userId: string | null; scope: Scope | null; data: Bo
   routineRefreshes: ReadonlyMap<string, RoutineRefresh>;
   revalidatingScope?: boolean; readIssue?: boolean; issueCode?: string; startUnconfirmed?: boolean; routineSaveRejected?: boolean;
   issueDetails?: ErrorDetailsData; retryAt?: number;
-  status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; localIssue?: string; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number; overviewRevision?: number; deletedRecords: ReadonlySet<string> }
+  status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; localIssue?: string; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number;
+  // The part of recordsRevision that came from saving the open workout. It leaves past records unchanged.
+  progressSaves: number; overviewRevision?: number; deletedRecords: ReadonlySet<string> }
 const empty = (): OnlineState => ({ userId: null, scope: null, data: null, selected: null, active: null, detail: null, deviceId: null, attempt: null,
-  routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, localIssue: undefined, copySaved: false, issue: null, notice: '', recordsRevision: 0, deletedRecords: new Set() })
+  routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, localIssue: undefined, copySaved: false, issue: null, notice: '', recordsRevision: 0, progressSaves: 0, deletedRecords: new Set() })
 const eligible = (state: AuthState) => state.status === 'authenticated' && state.pending === null ? state.userId : null
 export function onlineIssue(error: unknown): string {
   if (error instanceof LocalStoreError) return error.message
   const e = error as { code?: string; status?: number }
   if (e?.code === 'DATA_GENERATION_MISMATCH') return '운동 데이터가 변경됐어요. 로그인 상태와 운동 정보를 다시 확인해 주세요.'
-  if (e?.code === 'WORKOUT_GENERATION_UNVERIFIED') return '이 기기와 서버의 운동 데이터 상태가 일치하지 않아요. 연결된 서버를 확인한 뒤 다시 시도해 주세요.'
+  if (e?.code === 'WORKOUT_GENERATION_UNVERIFIED') return '서버의 운동 데이터가 이 기기에 남은 기록보다 이전 상태예요.'
   if (e?.status === 401 || e?.code === 'SESSION_CHANGED' || e?.code === 'OWNER_MISMATCH') return '로그인 상태를 다시 확인해 주세요.'
   if (e?.code === 'CSRF_INVALID') return '보안 확인이 만료됐어요. 다시 시도해 주세요.'
   if (e?.code === 'ACTIVE_SESSION_EXISTS') return '이미 진행 중인 운동이 있어요. 현재 운동을 확인해 주세요.'
   if (e?.code === 'ROUTINE_VERSION_CONFLICT') return '루틴이 변경됐어요. 최신 루틴을 확인해 주세요.'
+  if (e?.code === 'START_EXPIRED') return '이전 시작 요청은 오래되어 취소했어요. 운동을 다시 시작해 주세요.'
   if (e?.code === 'CLOCK_CONTEXT_INVALID') return '기기의 날짜와 시간 설정을 확인해 주세요.'
   return requestIssue(error, '요청을 완료하지 못했어요. 현재 상태를 확인해 주세요.')
 }
 function takeoverBoundary(error: unknown) {
   const { code, status } = (error ?? {}) as { code?: string; status?: number }
   return status === 401 || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')
+}
+// The server closes a workout after two quiet hours, so an older unanswered START has nothing left to resume.
+const startLifetimeMs = 2 * 60 * 60 * 1000
+/** The server looks the requested ID up before refusing a START, so its own refusal proves that nothing started. */
+function refusedStart(error: unknown) {
+  const { status = 0, code, stage } = (error ?? {}) as { status?: number; code?: string; stage?: string }
+  return status >= 400 && status < 500 && ![401, 403, 408, 425, 426, 429].includes(status)
+    && stage !== 'body' && stage !== 'timeout' && code !== undefined && !['REQUEST_FAILED', 'RESPONSE_INVALID'].includes(code)
 }
 export function startBody(scope: Scope, routineId: string, deviceId: string, id: string, now: Date, zone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
@@ -107,6 +118,7 @@ export class WorkoutOnlineController {
   private cancelSettingsRead() { this.settingsRead?.abort.abort(); this.settingsRead = null }
   connect(auth: AuthSource) {
     this.auth = auth
+    let demoDevice: string | undefined
     const update = () => {
       const authState = auth.getSnapshot()
       if (this.settingsRead && (eligible(authState) !== this.owner || authState.accountOpen)) this.cancelSettingsRead()
@@ -120,7 +132,10 @@ export class WorkoutOnlineController {
         this.cancel(); this.cancelRoutineRead(); this.needsRevalidation = true; this.set({ busy: false }); return
       }
       const owner = authState.status === 'authenticated' && (authState.pending === null || authState.userId === this.owner) ? authState.userId : null
-      if (this.owner === owner) {
+      const device = authState.publicDemoDeviceId
+      const sameDevice = device === demoDevice
+      demoDevice = device
+      if (this.owner === owner && sameDevice) {
         if (this.needsRevalidation && eligible(authState)) { this.needsRevalidation = false; void this.refresh(true) }
         else if (eligible(authState)) void this.refreshApprovedRoutines()
         return
@@ -169,7 +184,9 @@ export class WorkoutOnlineController {
     try {
       const { data, active } = await readWithDeadline(context.signal, async signal => {
         const existing = overviewOnly && previous.data ? previous.data : null
-        const data = existing ? { ...existing, routines: (await this.api.routines(existing.scope, signal)).routines }
+        const { data, active } = existing
+          ? await Promise.all([this.api.routines(existing.scope, signal), this.api.active(existing.scope, signal)])
+            .then(([{ routines }, { session }]) => ({ data: { ...existing, routines }, active: session }))
           : await this.api.bootstrap(context.userId, signal)
         if (previous.scope?.userId === data.scope.userId && previous.scope.dataGeneration === data.scope.dataGeneration) {
           this.routineListPatch(data.routines)
@@ -182,7 +199,7 @@ export class WorkoutOnlineController {
         if (!overviewOnly && context.current()) await this.prepareGeneration?.(data.scope)
         if (retiredWorkoutScope(data.scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
         signal.throwIfAborted()
-        return { data, active: (await this.api.active(data.scope, signal)).session }
+        return { data, active }
       })
       if (!context.current()) return
       const sameScope = previous.scope?.userId === data.scope.userId && previous.scope.dataGeneration === data.scope.dataGeneration
@@ -205,14 +222,13 @@ export class WorkoutOnlineController {
       this.set({ scope: sameScope ? previous.scope : data.scope, data, active, detail, copySaved: copySaved && !!active, selected, issue: null,
         routineRefreshes: this.remainingRoutineRefreshes(data.routines),
         recordsRevision: sameScope ? previous.recordsRevision + Number(!overviewOnly) : 0,
+        progressSaves: sameScope ? previous.progressSaves : 0,
         overviewRevision: sameScope ? (previous.overviewRevision ?? 0) + Number(overviewOnly) : 0 })
       let deviceId: string | null = null, attempt: StartAttempt | null = null, copies: SessionCopyReference[] = []
       try {
         const localDeviceId = await this.store.deviceId(true)
         deviceId = this.auth?.getSnapshot().publicDemoDeviceId ?? localDeviceId
         attempt = await this.store.attempt(data.scope)
-        if (attempt && this.auth?.getSnapshot().publicDemoDeviceId && attempt.request.editorDeviceId !== deviceId
-          && await this.store.rejectStart?.(data.scope, attempt.requestJson)) attempt = null
         copies = await this.store.copies(data.scope)
         if (!context.current()) return
         await this.store.discardArchived?.(data.scope, copies)
@@ -488,8 +504,9 @@ export class WorkoutOnlineController {
     finally { if (context.current()) this.set({ busy: false }) }
     return null
   }
+  // The server read that follows a finish reports the closed record through observeSession.
   observeWorkoutSave = (scope: Scope) => {
-    if (this.currentScope(scope)) this.set({ recordsRevision: this.state.recordsRevision + 1 })
+    if (this.currentScope(scope)) this.set({ recordsRevision: this.state.recordsRevision + 1, progressSaves: this.state.progressSaves + 1 })
   }
   observeSession = (detail: Session) => {
     const current = this.state.detail
@@ -519,7 +536,7 @@ export class WorkoutOnlineController {
       known?.id !== server.id || !sessionSourceChanged(known, server) && (BigInt(known.version) < BigInt(server.version)
       || known.version === server.version && known.writerEpoch === server.writerEpoch
       && known.editorDeviceId === server.editorDeviceId && known.status === server.status && known.deletedAt === server.deletedAt))
-    const unconfirmed = '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.'
+    const unconfirmed = '기기 변경 결과를 확인하지 못했어요. 다시 시도해 주세요.'
     this.set({ busy: true, issue: null })
     let lease: Awaited<ReturnType<typeof acquireEditor>> = null
     let confirming = false
@@ -528,11 +545,11 @@ export class WorkoutOnlineController {
       if (!current()) return
       const fixed = lease?.held() && await this.store.prepareTakeover(scope, detail.id, deviceId, detail.writerEpoch)
       if (!current()) return
-      if (!fixed || !lease?.held()) return '다른 탭이 운동을 편집 중이거나 편집 잠금을 지원하지 않습니다.'
+      if (!fixed || !lease?.held()) return '다른 탭이나 창에서 이 운동을 열고 있어요. 닫은 뒤 다시 확인해 주세요.'
       const before = this.state.detail
       if (before?.status !== 'ACTIVE' || before.deletedAt) return
       if (before.writerEpoch !== detail.writerEpoch || before.editorDeviceId !== detail.editorDeviceId) {
-        return '편집 기기가 바뀌었습니다. 현재 상태를 확인하고 다시 선택해 주세요.'
+        return '편집 기기가 바뀌었어요. 현재 상태를 확인하고 다시 선택해 주세요.'
       }
       const expectedEpoch = BigInt(fixed.request.expectedWriterEpoch)
       let server: Session
@@ -563,7 +580,7 @@ export class WorkoutOnlineController {
       if (!current() || this.state.detail !== server) return
       this.set({ copySaved: true })
       if (server.status === 'ACTIVE' && !server.deletedAt && server.editorDeviceId !== deviceId) {
-        return server.writerEpoch === detail.writerEpoch ? unconfirmed : '편집 기기가 바뀌었습니다. 현재 상태를 확인하고 다시 선택해 주세요.'
+        return server.writerEpoch === detail.writerEpoch ? unconfirmed : '편집 기기가 바뀌었어요. 현재 상태를 확인하고 다시 선택해 주세요.'
       }
     } catch (error) {
       if (!current()) return
@@ -603,7 +620,7 @@ export class WorkoutOnlineController {
       if (usesReviewEditorLock()) {
         lease = await acquireEditor({ ...scope, sessionId: pending.request.id, editorDeviceId: deviceId, writerEpoch: '0' })
         if (!context.current()) return
-        if (!lease?.held()) { this.set({ issue: '이 브라우저에서 운동 편집 잠금을 얻지 못했습니다. 다른 편집 탭을 닫은 뒤 다시 시도해 주세요.' }); return }
+        if (!lease?.held()) { this.set({ issue: '다른 탭이나 창에서 이 운동을 열고 있어요. 닫은 뒤 다시 시도해 주세요.' }); return }
       }
       const readStarted = async () => {
         const { session } = await this.api.active(scope, context.signal)
@@ -617,12 +634,17 @@ export class WorkoutOnlineController {
         return session
       }
       let detail: Session | null = null
-      if (attempt?.deloadPeriodId) {
+      const expired = !!attempt && Date.now() - Date.parse(attempt.request.startedAt) > startLifetimeMs
+      if (attempt && (attempt.deloadPeriodId || expired)) {
         try {
           detail = await this.api.detail(scope, pending.request.id, context.signal)
           if (!matchesStartFacts(detail, pending)) throw new WorkoutApiError('RESPONSE_INVALID')
         } catch (error) {
           if ((error as { status?: number }).status !== 404) throw error
+          if (expired && await this.store.rejectStart?.(scope, pending.requestJson)) {
+            if (context.current()) this.set({ attempt: null })
+            throw new WorkoutApiError('START_EXPIRED')
+          }
         }
       }
       if (!detail && attempt) detail = await readStarted()
@@ -638,13 +660,9 @@ export class WorkoutOnlineController {
         if (status >= 400 && status < 500 && stage !== 'body' && stage !== 'timeout' && code !== 'REQUEST_FAILED'
           || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')) {
           canHaveStarted = priorUnconfirmed
-          // START rejects the clock context before entering the service. Retire only the exact rejected payload.
-          const demoConflict = !!this.auth?.getSnapshot().publicDemoDeviceId && code === 'ACTIVE_SESSION_EXISTS'
-          const deloadRejected = 'planId' in pending.request && ['DELOAD_DATE_CONFLICT', 'DELOAD_PLAN_VERSION_CONFLICT', 'DELOAD_PLAN_FROZEN',
-            'DELOAD_PLAN_NOT_FOUND', 'DELOAD_PLAN_DELETED', 'DELOAD_PERIOD_NOT_ACTIVE', 'DELOAD_PERIOD_WINDOW_CLOSED', 'DELOAD_EXERCISE_UNAVAILABLE',
-            'SESSION_ID_CONFLICT', 'ACTIVE_SESSION_EXISTS'].includes(code ?? '')
-          if (!priorUnconfirmed && (status === 422 && code === 'CLOCK_CONTEXT_INVALID' || demoConflict || deloadRejected)
-            && await this.store.rejectStart?.(scope, pending.requestJson)) {
+          // Keep nothing to retry after a refusal. Sending the same start again could never succeed.
+          if (refusedStart(error) && await this.store.rejectStart?.(scope, pending.requestJson)) {
+            canHaveStarted = false
             if (context.current()) this.set({ attempt: null })
           }
           if (code === 'ACTIVE_SESSION_EXISTS') await readStarted()
@@ -672,16 +690,28 @@ export class WorkoutOnlineController {
     }
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }
   }
-  acceptAbandoned = async (before: Session, result: Session) => {
-    const scope = this.state.scope
-    if (!scope || !this.currentScope(scope) || this.state.active?.id !== before.id
-      || result.id !== before.id || result.status === 'ACTIVE' || sessionSourceChanged(before, result)) return false
-    if (await this.store.saveSession(scope, result) === false || !this.currentScope(scope)) return false
-    const latest = this.state.active
-    if (latest?.id !== before.id || latest.writerEpoch !== before.writerEpoch || latest.editorDeviceId !== before.editorDeviceId) return false
-    this.set({ active: null, detail: this.state.detail?.id === before.id ? null : this.state.detail,
-      copySaved: false, recordsRevision: this.state.recordsRevision + 1 })
-    return true
+  /** Gives up an unanswered START. The server is asked first, so a workout that did start stays available. */
+  cancelStart = async (): Promise<'cancelled' | 'started' | undefined> => {
+    const { scope, attempt } = this.state
+    const context = this.context()
+    if (!scope || !attempt || !context) return
+    this.set({ busy: true, issue: null, notice: '' })
+    try {
+      const started = await readWithDeadline(context.signal, signal => this.api.detail(scope, attempt.request.id, signal))
+        .catch(error => { if ((error as { status?: number }).status === 404) return null; throw error })
+      if (!context.current()) return
+      if (started) {
+        if (!matchesStartFacts(started, attempt, false) || await this.store.saveSession(scope, started, attempt.request.id) === false) throw new WorkoutApiError('RESPONSE_INVALID')
+        if (!context.current()) return
+        const open = started.status === 'ACTIVE' && !started.deletedAt
+        this.set({ attempt: null, ...(open ? { active: started, detail: started, copySaved: true } : {}) })
+        return open ? 'started' : 'cancelled'
+      }
+      if (!await this.store.rejectStart?.(scope, attempt.requestJson)) throw new LocalStoreError()
+      if (context.current()) this.set({ attempt: null })
+      return 'cancelled'
+    } catch (error) { if (context.current()) this.failure(error, false, { startUnconfirmed: true }) }
+    finally { if (context.current()) this.set({ busy: false }) }
   }
   removedRoutine = async (id: string) => {
     const scope = this.state.scope, context = this.context()
@@ -712,7 +742,33 @@ export class WorkoutOnlineController {
     } catch (error) { if (context.current()) this.failure(error); return false }
     finally { if (context.current()) this.set({ busy: false }) }
   }
-  saveRoutine = async (body: CreateRoutine | UpdateRoutine, id?: string, confirming = false) => {
+  deleteRoutines = async (scope: Scope, targets: RoutineDeleteTarget[]) => {
+    const { data, active, attempt } = this.state
+    if (scope !== this.state.scope || !data || active || attempt) return false
+    const context = this.context()
+    if (!context) return false
+    this.cancelRoutineRead()
+    this.set({ busy: true, issue: null })
+    try {
+      try {
+        await this.api.deleteRoutines(scope, targets, context.signal)
+      } catch (error) {
+        const status = (error as { status?: number } | null)?.status ?? 0
+        if (!context.current() || status >= 400 && status < 500) throw error
+        await this.api.deleteRoutines(scope, targets, context.signal)
+      }
+      if (!context.current()) return false
+      const ids = new Set(targets.map(target => target.id))
+      this.set(this.routineListPatch(data.routines.filter(routine => !ids.has(routine.id))))
+      return true
+    } catch (error) {
+      if (context.current()) this.failure(error)
+      return false
+    } finally {
+      if (context.current()) this.set({ busy: false })
+    }
+  }
+  saveRoutine = async (body: CreateRoutine | UpdateRoutine, id?: string, confirming = false, homeCreation = false) => {
     const scope = this.state.scope, context = this.context(); if (!scope || !context) return false
     this.cancelRoutineRead()
     this.set({ busy: true, issue: null, notice: '' })
@@ -745,9 +801,18 @@ export class WorkoutOnlineController {
           catch (failure) { rejected = explicitRejection(failure); throw failure }
         }
       }
-      const list: RoutineList = await this.api.routines(scope, context.signal)
-      if (!context.current()) return false
-      this.set({ ...this.routineListPatch(list.routines), selected: value })
+      try {
+        const list = homeCreation && !id
+          ? await readWithDeadline(context.signal, signal => this.api.routines(scope, signal))
+          : await this.api.routines(scope, context.signal)
+        if (!context.current()) return false
+        this.set({ ...this.routineListPatch(list.routines), selected: value })
+      } catch (error) {
+        if (!homeCreation || id || !context.current()) throw error
+        // The owner already received a valid create response. Recover the list as a read.
+        this.failure(error, true, { routineSaveRejected: false })
+        return context.current() && this.state.scope === scope
+      }
       const preferences = this.state.data?.manufacturerPreferences
       if (preferences && !preferences.useAll && value.weightPlacements.some(p => p.manufacturerId && !preferences.selectedIds.includes(p.manufacturerId))) {
         await this.readManufacturerPreferences(scope, context.signal).catch(error => this.settingsBoundary(error))

@@ -60,31 +60,22 @@ export class CombinationMemoStore {
     return this.discardAccountGenerations(userId)
   }
 
-  async resetReviewGeneration(scope: Scope, previous: string, allowed: () => boolean) {
-    return withAppWrite(() => this.resetGeneration(scope, previous, allowed), () => new Error('Update in progress'))
-  }
-
-  private async resetGeneration(scope: Scope, previous: string, allowed: () => boolean) {
-    const db = await this.open()
-    return new Promise<boolean>((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readwrite')
-      const store = tx.objectStore(storeName)
-      const mark = ['workoutGeneration', scope.userId]
-      const range = IDBKeyRange.bound([scope.userId], [scope.userId, []])
-      const marker = store.get(mark)
-      const docs = store.getAll(range)
-      let reset = false
-      tx.oncomplete = () => resolve(reset)
-      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
-      docs.onsuccess = () => {
-        if (!allowed() || marker.result !== undefined && marker.result !== previous && marker.result !== scope.dataGeneration
-          || docs.result.some(value => !value || value.userId !== scope.userId || !counter(value.dataGeneration)
-            || value.draft !== null || value.queued !== null || value.frozen !== null)) return
-        store.delete(range)
-        store.put(scope.dataGeneration, mark)
-        reset = true
-      }
-    })
+  /** Clears every memo of the account, including unsent edits, after the server returned to an older backup. */
+  discardForRestoredServer(scope: Scope) {
+    return withAppWrite(async () => {
+      const db = await this.open()
+      return new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite'), store = tx.objectStore(storeName)
+        const mark = ['workoutGeneration', scope.userId], previous = store.get(mark)
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
+        previous.onsuccess = () => {
+          if (previous.result === 'withdrawn') { tx.abort(); return }
+          store.delete(IDBKeyRange.bound([scope.userId], [scope.userId, []]))
+          store.put(scope.dataGeneration, mark)
+        }
+      })
+    }, () => new Error('Update in progress'))
   }
 
   private discardAccountGenerations(userId: string, generation?: string, resetGeneration = generation) {

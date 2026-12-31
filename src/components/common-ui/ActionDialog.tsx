@@ -15,6 +15,7 @@ type ActionDialogProps = {
   onDismissed?: () => void
   tone?: DialogTone
   actionAppearance?: ActionAppearance
+  headerLabel?: ReactNode
   secondaryContent?: ReactNode
 } & (
   | { kind: 'alert' }
@@ -22,10 +23,13 @@ type ActionDialogProps = {
     kind: 'confirm' | 'destructive'
     cancelLabel?: string
     onConfirm: () => void
-    pending?: boolean
-    pendingLabel?: string
     confirmDisabled?: boolean
-  }
+    confirmPending?: boolean
+  } & ({ pending?: never; pendingLabel?: never } | {
+    pending: boolean
+    /** Replaces the button text beside the progress mark. */
+    pendingLabel: string
+  })
 )
 
 export function ActionDialog(props: ActionDialogProps) {
@@ -34,12 +38,12 @@ export function ActionDialog(props: ActionDialogProps) {
   const pending = props.kind !== 'alert' && props.pending
   const tone = props.tone ?? (props.kind === 'destructive' ? 'destructive' : 'info')
   const closesResult = props.kind === 'alert' && (tone === 'success' || tone === 'error')
-  const recovery = props.kind === 'confirm' && (tone === 'error' || tone === 'critical')
-  const appearance = props.actionAppearance ?? (closesResult ? 'contrast-outline' : recovery ? 'recovery' : props.kind === 'destructive' ? 'danger-primary' : 'primary')
+  const appearance = props.actionAppearance ?? (closesResult ? 'contrast-outline' : props.kind === 'destructive' ? 'danger-primary' : 'primary')
 
   return <Dialog
     title={props.title}
     tone={tone}
+    headerLabel={props.headerLabel}
     onClose={props.onDismiss}
     onDismissed={props.onDismissed}
     dismissBlocked={pending}
@@ -56,9 +60,9 @@ export function ActionDialog(props: ActionDialogProps) {
         appearance={appearance}
         onClick={props.kind === 'alert' ? props.onDismiss : props.onConfirm}
         loading={props.kind === 'alert' ? undefined : props.pending}
+        pending={props.kind === 'alert' ? undefined : props.confirmPending}
         disabled={props.kind === 'alert' ? undefined : props.confirmDisabled}
         loadingLabel={props.kind === 'alert' ? undefined : props.pendingLabel}
-        keepLabelDuringLoading={props.kind !== 'alert' && !props.pendingLabel}
       >{props.confirmLabel}</ActionButton>
     </div>
   </Dialog>

@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#111216" />
     <link rel="icon" type="image/x-icon" sizes="any" href="/icons/official-v1/favicon.ico" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/official-v1/favicon-32.png" />
+    <link rel="preload" href="/src/assets/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/official-v1/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -37,7 +38,7 @@
     <link rel="apple-touch-startup-image" href="/startup/onyx-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
     <link rel="apple-touch-startup-image" href="/startup/onyx-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
     <link rel="apple-touch-startup-image" href="/startup/onyx-1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-    <link rel="preload" as="image" href="/src/assets/OVERLOAD_white_transparent_4x.png" fetchpriority="high" />
+    <link rel="preload" as="image" href="/src/assets/OVERLOAD_white_transparent.png" fetchpriority="high" />
     <style>
       html, body, #root { margin: 0; background: #111216; }
       html:has(#startup-splash:not([hidden]), #settings-reload[data-pending]) { overflow: hidden; scrollbar-gutter: auto; }
@@ -82,8 +83,8 @@
       }
       @supports (mask-image: url('')) or (-webkit-mask-image: url('')) {
         .startup-wordmark {
-          -webkit-mask: url('/src/assets/OVERLOAD_white_transparent_4x.png') center / 100% 100% no-repeat;
-          mask: url('/src/assets/OVERLOAD_white_transparent_4x.png') center / 100% 100% no-repeat;
+          -webkit-mask: url('/src/assets/OVERLOAD_white_transparent.png') center / 100% 100% no-repeat;
+          mask: url('/src/assets/OVERLOAD_white_transparent.png') center / 100% 100% no-repeat;
         }
         .startup-wordmark-sweep {
           position: absolute;
@@ -103,16 +104,31 @@
       #startup-splash[hidden] { display: none; }
       #startup-error {
         max-width: 340px;
-        margin: max(24px, env(safe-area-inset-top)) auto 24px;
-        padding: 16px;
-        width: calc(100% - 32px);
+        margin: 0 auto;
+        padding: max(96px, env(safe-area-inset-top)) 16px 24px;
         box-sizing: border-box;
-        background: #1b1d22;
-        border: 1px solid #353941;
-        border-radius: 5px;
+        text-align: center;
         overflow-wrap: anywhere;
       }
-      #startup-error p { line-height: 1.5; }
+      #startup-error[hidden] { display: none; }
+      #startup-error > svg { box-sizing: content-box; width: 20px; height: 20px; padding: 10px; border-radius: 50%; background: #25282E; color: #F06473; }
+      #startup-error h1 { margin: 10px 0; font-size: 15px; }
+      #startup-error p { margin: 10px 0; color: #A9ADB7; font-size: 13px; line-height: 1.5; }
+      #startup-error summary, #startup-error button {
+        display: inline-block;
+        padding: 8px 14px;
+        border: 1px solid #353941;
+        border-radius: 999px;
+        background: #25282E;
+        color: #F0F1F4;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.4;
+        list-style: none;
+        cursor: pointer;
+      }
+      #startup-error summary::-webkit-details-marker { display: none; }
       @keyframes startup-wordmark-sweep {
         from { transform: translateX(-64%); }
         to { transform: translateX(64%); }
@@ -128,7 +144,7 @@
   <body>
     <div id="startup-splash" role="status" aria-label="Overload 시작 중">
       <span class="startup-wordmark">
-        <img src="/src/assets/OVERLOAD_white_transparent_4x.png" alt="" width="3624" height="428" fetchpriority="high" />
+        <img src="/src/assets/OVERLOAD_white_transparent.png" alt="" width="906" height="107" fetchpriority="high" />
         <span class="startup-wordmark-sweep" aria-hidden="true"></span>
       </span>
     </div>
@@ -136,21 +152,28 @@
     <div id="settings-reload" role="status" aria-label="앱 새로고침 중"><!-- settings-reload-icon --></div>
     <div id="root" inert></div>
     <main id="startup-error" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 8v4m0 4h.01" /></svg>
       <h1>앱 화면을 열지 못했어요</h1>
-      <p>진행 중인 운동이 있다면 현재 창을 열어 둔 채 문의 정보를 확인해 주세요.</p>
       <details>
-        <summary>오류 상세</summary>
+        <summary>문의 정보 보기</summary>
         <p id="startup-error-information">앱 화면을 열지 못했어요</p>
         <button id="startup-error-copy" type="button">문의 정보 복사</button>
         <p id="startup-error-copy-status" role="status"></p>
       </details>
+      <p>운동 중이었다면 이 창을 닫지 마세요.</p>
     </main>
     <script>
       (() => {
         const app = document.getElementById('root')
         const fallback = document.getElementById('startup-error')
+        const starting = () => fallback.hidden && document.getElementById('startup-splash')
+        const retryKey = 'overload.startupRetry'
+        let failure
+        // The app sends this to the server the next time it starts.
+        const keep = () => { try { localStorage.setItem('overload.startupFailure', JSON.stringify(failure)) } catch { /* Optional. */ } }
         const show = () => {
-          if (!fallback.hidden || app.firstChild || !document.getElementById('startup-splash')) return
+          if (!starting() || app.firstChild) return
+          try { sessionStorage.removeItem(retryKey) } catch { /* Optional. */ }
           document.getElementById('startup-splash').hidden = true
           document.documentElement.removeAttribute('data-settings-reload')
           const time = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date())
@@ -158,8 +181,10 @@
           const version = document.querySelector('meta[name="overload-release"]')?.content
           const execution = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches ? '설치 앱' : '브라우저'
           const info = document.getElementById('startup-error-information')
-          info.textContent = ['앱 화면을 열지 못했어요', '발생 시각 · ' + time + ' (' + zone + ')', '기능 · 앱 화면',
-            version && /^v\d+\.\d+\.\d+$/.test(version) ? '앱 버전 · ' + version : '', '실행 유형 · ' + execution].filter(Boolean).join('\n')
+          info.textContent = ['앱 화면을 열지 못했어요', '오류 코드 · ' + failure.code, '이벤트 · client.boot.failed', '발생 시각 · ' + time + ' (' + zone + ')', '기능 · 앱 화면',
+            version && /^v\d+\.\d+\.\d+$/.test(version) ? '앱 버전 · ' + version : '', '실행 유형 · ' + execution,
+            failure.cause ? '원인 · ' + failure.cause : '', failure.file ? '파일 · ' + failure.file : '',
+            failure.status ? 'HTTP 상태 · ' + failure.status : failure.file ? '연결 · ' + (navigator.onLine ? '응답 없음' : '오프라인') : ''].filter(Boolean).join('\n')
           info.style.whiteSpace = 'pre-line'
           fallback.hidden = false
           document.getElementById('startup-error-copy').onclick = async () => {
@@ -175,14 +200,54 @@
             }
           }
         }
+        // A first visit has no installed files, so one dropped download would otherwise end the start.
+        // Nothing has run yet: fetch the file again, then reload once when the server answers.
+        const recover = async file => {
+          if (failure || !starting()) return
+          failure = { code: 'ASSET', at: Date.now(), file: file.split(/[?#]/)[0].split('/').pop() }
+          keep()
+          let retried = true
+          try {
+            retried = !!sessionStorage.getItem(retryKey)
+            sessionStorage.setItem(retryKey, '1')
+          } catch { /* Without storage a reload could repeat. */ }
+          for (const wait of [300, 1500]) {
+            await new Promise(done => setTimeout(done, wait))
+            delete failure.status
+            try {
+              const response = await fetch(file, { cache: 'reload' })
+              await response.arrayBuffer()
+              failure.status = response.status
+            } catch { /* No complete answer. */ }
+            if (failure.status < 500) break
+          }
+          keep()
+          if (!retried && failure.status < 500 && starting()) window.location.reload()
+          else show()
+        }
         window.addEventListener('error', event => {
-          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') show()
+          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') void recover(event.target.src)
         }, true)
-        window.addEventListener('overload-startup-failed', show, { once: true })
-        const timer = setTimeout(show, 15000)
+        window.addEventListener('load', () => {
+          const styles = document.querySelector('link[rel=stylesheet]')
+          // A failed style file still leaves an empty sheet.
+          if (styles && !styles.sheet?.cssRules.length) void recover(styles.href)
+        })
+        window.addEventListener('overload-startup-failed', event => {
+          failure = { code: 'STARTUP', cause: event.detail }
+          show()
+        }, { once: true })
+        const timer = setTimeout(() => {
+          if (!failure) {
+            failure = { code: 'STARTUP', at: Date.now(), cause: '시작 시간 초과' }
+            keep()
+          }
+          show()
+        }, 15000)
         const mounted = new MutationObserver(() => {
           if (!app.firstChild) return
           clearTimeout(timer)
+          if (!failure) try { sessionStorage.removeItem(retryKey) } catch { /* Optional. */ }
           fallback.hidden = true
           const splash = document.getElementById('startup-splash')
           if (splash) splash.hidden = false

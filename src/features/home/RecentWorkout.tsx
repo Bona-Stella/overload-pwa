@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { Glyph, StatusMark } from '../../components/icons/Glyph.tsx'
 import { homeRecordTime } from '../../components/record-time.ts'
 import { AchievementIcon } from '../../components/AchievementIcon.tsx'
 import type { ClosedSummary, AchievementCounts } from '../workout-online/types.ts'
@@ -19,6 +19,6 @@ export function RecentWorkout({ row, onOpen }: { row: ClosedSummary; onOpen: (id
   return <button type="button" className={styles.record} data-session-id={row.id} data-session-version={row.version} title={title} aria-label={title} onClick={() => onOpen(row.id)}>
     <time className={styles.recordDate} dateTime={row.startedAt ?? undefined}>{time}</time><strong className={styles.recordName}>{row.routineId === null && '디로딩 · '}{row.routineName}</strong>
     <span className={styles.recordFacts}>{!!result.weight.planned && <span aria-label={fact('웨이트',result.weight)}><AchievementIcon kind="weight" />{count(result.weight)}</span>}{!!result.cardio.planned && <span aria-label={fact('유산소',result.cardio)}><AchievementIcon kind="cardio" />{count(result.cardio)}</span>}</span>
-    <span className={styles.recordState} data-state={deload ? undefined : state} aria-label={deload ? '디로딩' : status.label}><span aria-hidden="true">{deload ? '·' : mark}</span></span><span aria-hidden="true">{iconGlyphs.next}</span>
+    <span className={styles.recordState} data-state={deload ? undefined : state} aria-label={deload ? '디로딩' : status.label}><span aria-hidden="true"><StatusMark mark={deload ? '·' : mark} /></span></span><span aria-hidden="true"><Glyph name="next" /></span>
   </button>
 }

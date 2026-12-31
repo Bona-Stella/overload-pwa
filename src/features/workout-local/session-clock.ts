@@ -61,12 +61,21 @@ function alignAttempt(workout: LocalWorkout, phase: ActivePhase) {
   }
 }
 
+/** The server accepts the same difference. A clock corrected by this much must not block the next action. */
+const clockCorrectionMs = 120_000
+
+/** A device clock that was set back slightly continues from the last measured moment. */
+export function workoutNow(workout: LocalWorkout, clock: number) {
+  const through = Date.parse(workout.clock && workout.snapshot.timeline?.throughAt || '')
+  return through > clock && through - clock <= clockCorrectionMs ? through : clock
+}
+
 /** Advance the durable checkpoint before mutating exercise state. Only the open tail can grow. */
 export function checkpointSessionClock(workout: LocalWorkout, now: number, observe = true) {
   const timeline = workout.snapshot.timeline, clock = workout.clock, weight = workout.snapshot.weightTiming
   if (!timeline || !clock || !weight) return
   let from = Date.parse(timeline.throughAt)
-  if (!Number.isSafeInteger(now) || now < from) throw new WorkoutActionError('기기 시각이 마지막 운동 측정 시각보다 이릅니다. 날짜·시간을 확인해 주세요.')
+  if (!Number.isSafeInteger(now) || now < from) throw new WorkoutActionError('기기의 시간이 마지막 기록보다 이전이에요. 날짜·시간 설정을 확인해 주세요.')
   while (from < now) {
     const phase = activePhase(workout, from)
     const to = Math.min(now, phase.until ?? now)

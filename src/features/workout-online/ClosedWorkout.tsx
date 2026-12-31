@@ -1,6 +1,6 @@
-import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
+import { useCardioEstimate } from '../settings/convenience.ts'
 import { usePublicDemo } from '../auth/context.ts'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { DemoReadOnlyNotice } from '../demo/DemoReadOnlyNotice.tsx'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import type { SavedReview } from './saved-weight-review.ts'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
@@ -13,7 +13,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { ReadOnlyDetailContext } from '../../components/detail-view-mode.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
-import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -22,6 +22,7 @@ import styles from '../workout-flow/WorkoutFlow.module.css'
 import detailStyles from '../workout-flow/WorkoutRecordDetail.module.css'
 import { Dialog } from '../../components/Dialog.tsx'
 import { recordDeletionConsequence } from '../../components/common-ui/message-copy.ts'
+import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
@@ -32,7 +33,7 @@ import { ClosedWorkoutController, olderRecordVersion } from './closed-controller
 import type { ClosedDisplay, ClosedState } from './closed-controller.ts'
 import type { Manufacturer, Scope, Session } from './types.ts'
 import { WorkoutSummary } from '../workout-flow/WorkoutSummary.tsx'
-import { WeightWheelField } from '../workout-flow/WeightWheelFields.tsx'
+import { ApprovalForm } from '../workout-flow/ApprovalForm.tsx'
 import { summaryData } from './summary-data.ts'
 import { correctedRecordFields, recordChangeGroups } from './record-changes.ts'
 import { RecordChangeHistory } from './RecordChangeHistory.tsx'
@@ -120,16 +121,17 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
     && (deload || !generalReadOnly && review?.verified && review.version === view.state.server?.version))
   if (accountReady && server?.deletedAt) return <>
     <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
-    <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>
+    <StatusNotice>삭제된 운동이에요. 기록을 변경할 수 없어요.</StatusNotice>
   </>
   return <>
     {!showRecord && <>
       <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
-      {issue ? <ContentError title={summary ? '운동 요약을 불러오지 못했어요.' : '운동 기록을 불러오지 못했어요.'}
-        description={summary && session?.status === 'FINISHED' ? '운동을 종료했고 기록은 저장됐어요.' : undefined}
-        action={<RefreshButton loading={!!view?.state.busy} failure={issue} onRefresh={() => recovery.retry(() => stale ? void view?.controller.refresh() : setRetry(value => value + 1))} />} />
-        : summary ? showSummaryWait && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>
-          : <LoadingSkeleton layout="detail" label="운동 기록을 확인하는 중입니다." />}
+      {issue ? <ReadError layout="page" title={summary ? '운동 요약을 불러오지 못했어요' : '운동 기록을 불러오지 못했어요'}
+        action={<RefreshButton appearance="retry" loading={!!view?.state.busy} failure={issue} onRefresh={() => recovery.retry(() => stale ? void view?.controller.refresh() : setRetry(value => value + 1))} />}>
+        {summary && session?.status === 'FINISHED' && <p className="muted small">운동을 종료했고 기록은 저장됐어요.</p>}
+      </ReadError>
+        : summary ? showSummaryWait && <StatusNotice>운동 기록 요약을 불러오고 있어요.</StatusNotice>
+          : <LoadingSkeleton layout="detail" label="운동 기록을 확인하고 있어요." />}
     </>}
     {view?.state.server && <div hidden={!showRecord}>
       <ClosedWorkoutView {...view} writesReady={writable} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary}
@@ -138,7 +140,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
     <Toast toast={recovery.toast} onDismiss={recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
-export function ClosedWorkoutView({ state, controller, writesReady = true, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, takeInitialScroll }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; writesReady?: boolean; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
+export function ClosedWorkoutView({ state, controller, writesReady = true, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; state: ClosedState; controller: ClosedWorkoutController; writesReady?: boolean; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
   const publicDemo = usePublicDemo()
   const readOnly = useContext(ReadOnlyDetailContext)
   const [baseline, setBaseline] = useState<Session | null>(null)
@@ -156,7 +158,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   const correcting = baseline !== null
   const pending = state.pending?.status === 'PENDING'
   const writable = !readOnly && state.writable && writesReady
-  const disabled = state.busy || !writable || !!server?.deletedAt || !!state.changesIssue || pending
+  const disabled = publicDemo || state.busy || !writable || !!server?.deletedAt || !!state.changesIssue || pending
   const [autoEstimate] = useCardioEstimate(state.server?.userId ?? null)
   const batch = baseline && batchCorrection(baseline, drafts, deleted)
   const stale = !!baseline && baseline.version !== server?.version
@@ -172,8 +174,8 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   }
   if (confirmed && !state.busy) closeMode()
   const canDiscard = (duringTraversal = false) => !saving.current && !state.busy && (!dirty || confirm({
-    title: '저장하지 않은 변경사항이 있습니다.', description: <p>변경사항을 저장하지 않고 정정 모드를 종료할까요?</p>,
-    confirmLabel: '변경사항 폐기', cancelLabel: '계속 편집', duringTraversal,
+    title: '저장하지 않은 변경사항이 있어요.', description: <p>변경사항을 저장하지 않고 정정 모드를 종료할까요?</p>,
+    confirmLabel: '저장하지 않고 닫기', cancelLabel: '계속 편집', duringTraversal,
   }))
   useNavigationGuard(() => !correcting || !accountReady || canDiscard(true))
   useEffect(() => {
@@ -187,28 +189,30 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   const recovery = useReadRecoveryToast(accountReady ? 'record-detail:' + (server?.id ?? '') : null, state.busy ? 'pending' : state.issue || state.changesIssue ? 'failed' : server ? 'ready' : 'pending', '운동 기록을 불러왔어요.')
   const refresh = () => recovery.retry(() => void controller.refresh())
   const toast = <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-  if (!server) return <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={state.busy} failure={state.issue} onRefresh={refresh} />} />
+  if (!server) return <ReadError layout="page" title="운동 기록을 불러오지 못했어요" action={<RefreshButton appearance="retry" loading={state.busy} failure={state.issue} onRefresh={refresh} />} />
   const name = (id: string) => recordName(server,id,definitions)
   const records = new Map([...(baseline ?? server).snapshot.state.performedSets, ...(baseline ?? server).snapshot.state.cardioResults].map(record => [record.id, record]))
   const history = recordChangeGroups(state.changes?.events ?? [])
   const pendingActions = pending && !dialog && <Card className={detailStyles.recordPending}><StatusNotice>변경 결과를 아직 확인하지 못했어요.</StatusNotice>
-    <Button disabled={!writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</Button>
-    <Button variant="quiet" disabled={!writable || !state.changes || !!state.changesIssue} pending={state.busy} onClick={() => void confirm({
-      title: '현재 기록을 확인했나요?', description: <p>현재 기록과 변경 이력을 검토 완료로 표시해요.<br />추가 변경은 다시 선택해 주세요.</p>,
-      confirmLabel: '검토 완료', onConfirm: () => controller.reviewed(),
-    })}>현재 기록 확인 완료</Button>
+    <div className={detailStyles.recordPendingActions}>
+      <NoticeButton icon disabled={!writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</NoticeButton>
+      <NoticeButton disabled={!writable || !state.changes || !!state.changesIssue} pending={state.busy} onClick={() => void confirm({
+        title: '현재 기록을 확인했나요?', description: <p>현재 기록과 변경 이력을 검토 완료로 표시해요.<br />추가 변경은 다시 선택해 주세요.</p>,
+        confirmLabel: '검토 완료', onConfirm: () => controller.reviewed(),
+      })}>현재 기록 확인 완료</NoticeButton>
+    </div>
   </Card>
   const status = <>
-    {server.status==='AUTO_CLOSED' && <StatusNotice>연결 종료로 기록이 자동 마감되었습니다. 실제 종료 시각은 기록되지 않았습니다.</StatusNotice>}
-    {server.deletedAt && <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>}
+    {server.status==='AUTO_CLOSED' && <StatusNotice>오랫동안 새 기록이 없어 운동을 자동으로 마쳤어요. 실제로 끝낸 시간은 알 수 없어요.</StatusNotice>}
+    {server.deletedAt && <StatusNotice>삭제된 운동이에요. 기록을 변경할 수 없어요.</StatusNotice>}
     {!readOnly && !state.busy && !state.writable && <StatusNotice>읽기 전용</StatusNotice>}
     {!state.writable && !server.deletedAt && accountReady && (!state.busy || state.issue) &&
       <RefreshButton loading={state.busy} onRefresh={refresh} />}
     {pendingActions}
   </>
-  const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} icon={iconGlyphs.moreVertical} actions={[
+  const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} vertical actions={[
     { label: '기록 정정', disabled: disabled || correcting, run: () => setBaseline(server) },
-    ...(!summary && !publicDemo ? [{ label: '기록 전체 삭제', danger: true, disabled: disabled || correcting, run: (event: Parameters<typeof deleteCloseGuard.arm>[0]) => { deleteCloseGuard.arm(event); setDialog(true) } }] : []),
+    ...(!summary ? [{ label: '기록 전체 삭제', danger: true, disabled: disabled || correcting, run: (event: Parameters<typeof deleteCloseGuard.arm>[0]) => { deleteCloseGuard.arm(event); setDialog(true) } }] : []),
   ]} />
   const dialogs = <>
     {confirmation}
@@ -265,7 +269,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   const data = summaryData(batch?.display ?? server, definitions)
   const preview = batch ? summaryData(batch.preview, definitions) : null
   const footer = correcting && <div className={detailStyles.batchActions}>
-    {stale && !pending && <StatusNotice error>서버 기록이 변경됐어요. 초안을 확인한 뒤 정정 모드를 종료하고 최신 기록에서 다시 열어 주세요.</StatusNotice>}
+    {stale && !pending && <StatusNotice error>그사이 기록이 바뀌었어요. 고치던 내용을 확인한 뒤 닫고 최신 기록에서 다시 열어 주세요.</StatusNotice>}
     {batch?.errors.size ? <StatusNotice error>입력값을 확인해 주세요.</StatusNotice> : null}
     {saveFailed && !pending && !stale && <StatusNotice error>{state.issue ?? '변경을 저장하지 못했어요.'}</StatusNotice>}
     <Button variant="primary" className={detailStyles.saveBatch} disabled={disabled || stale || !batch?.changed || !!batch.errors.size}
@@ -274,17 +278,19 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
       if (await canDiscard()) closeMode()
     }}>정정 모드 종료</Button>
   </div>
-  return <><WorkoutSummary reviewContent={renderReview ? renderReview(correcting) : reviewContent} {...data}
+  const review = renderReview ? renderReview(correcting) : reviewContent
+  return <><WorkoutSummary {...data}
+    reviewContent={publicDemo ? <><DemoReadOnlyNotice>데모에서는 운동 기록을 수정할 수 없어요.</DemoReadOnlyNotice>{review}</> : review}
     recordFacts={preview?.recordFacts ?? data.recordFacts} manufacturers={manufacturers}
     onBack={async () => { if (!correcting || await canDiscard()) { closeMode(); onBack() } }} backLabel={backLabel}
-    detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={readOnly ? undefined : menu} recordFooter={footer}
+    detail={!summary} recordMenu={readOnly ? undefined : menu} recordFooter={footer}
     recordChanges={{ preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
     {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name} semantics={server.loadSemanticsByExercise}/>}
-    {state.changesIssue && <ContentError title="기록 변경 이력을 불러오지 못했어요."
-      action={<RefreshButton loading={state.busy} failure={state.changesIssue} onRefresh={refresh}/>}/>}
+    {state.changesIssue && <Card><h2>기록 변경 이력</h2>
+      <ReadError action={<RefreshButton appearance="retry" loading={state.busy} failure={state.changesIssue} onRefresh={refresh}/>}/></Card>}
     {status}
     {!summary && closedPendingApprovals(server).map(({ sessionExerciseId }) =>
-      <ClosedApproval key={sessionExerciseId} server={server} id={sessionExerciseId} controller={controller} disabled={disabled || correcting}/>)}
+      <ClosedApproval key={sessionExerciseId} server={server} id={sessionExerciseId} name={name(sessionExerciseId)} controller={controller} disabled={disabled || correcting}/>)}
   </WorkoutSummary>{accountReady&&dialogs}{accountReady&&toast}</>
 }
 function DeleteDialog({ server, controller, busy, issue, writable, resultPending, onClose, closePointerGuard }: { server: Session; controller: ClosedWorkoutController; busy: boolean; issue: string | null; writable: boolean; resultPending: boolean; onClose: () => void; closePointerGuard: RepeatPointerGuard }) {
@@ -304,24 +310,26 @@ function DeleteDialog({ server, controller, busy, issue, writable, resultPending
     </div>
   </Dialog>
 }
-function ClosedApproval({ server, id, controller, disabled }: { server: Session; id: string; controller: ClosedWorkoutController; disabled: boolean }) {
+function ClosedApproval({ server, id, name, controller, disabled }: { server: Session; id: string; name: string; controller: ClosedWorkoutController; disabled: boolean }) {
   const [weight, setWeight] = useState('')
+  const [issue, setIssue] = useState('')
   const weightLabel = server.loadSemanticsByExercise?.[id] === 'ASSISTANCE' ? '보조 중량' : '중량'
   const loadType = server.initialPlan.weightExercises.find(exercise => exercise.sessionExerciseId === id)?.loadType ?? null
   const [confirm, confirmation] = useConfirmation()
   const decide = async (keep: boolean) => {
+    if (!keep && !weight.trim()) { setIssue('중량을 입력해 주세요.'); return }
     const current = keep ? null : await controller.approvalContext(id, server.version)
     if (!keep && !current) return
     await confirm({
       title: keep ? '현재 루틴 ' + weightLabel + '을 유지할까요?' : '새 ' + weightLabel + '을 승인할까요?',
-      description: <p>{current ? <>{current.weight} kg에서 {weight} kg으로 변경해요.<br />과거 수행은 유지돼요.</> : '남은 승인 요청은 적용하지 않아요.'}</p>,
+      description: <p>{current ? <>{current.weight} kg에서 {weight} kg으로 변경해요.<br />이전 기록은 그대로예요.</> : '남은 승인 요청은 적용하지 않아요.'}</p>,
       confirmLabel: keep ? '현재 ' + weightLabel + ' 유지' : weightLabel + ' 승인',
       onConfirm: async () => { await controller.resolve(id, server.version, current ? { ...current, nextWeight: weight } : undefined) },
     })
   }
-  return <Card className={`${styles.approvalConfirmation} stack`}><h3>승인 확인 필요</h3><p>수행은 보존되었습니다. 지금 해결해도 과거 수행의 승인 문맥과 최초 평가는 바뀌지 않습니다.</p>
-    <Button disabled={disabled} onClick={() => decide(true)}>종료 후 현재 {weightLabel} 유지</Button>
-    <WeightWheelField label={'지금 재승인할 ' + weightLabel} value={weight} disabled={disabled} onChange={setWeight} loadType={loadType} />
-    <Button disabled={disabled} onClick={() => decide(false)}>종료 후 명시 재승인</Button>{confirmation}
+  return <Card className={styles.approvalConfirmation}>
+    <ApprovalForm name={name} weightLabel={weightLabel} reason="지금 선택해도 이전 기록과 그때의 평가는 바뀌지 않아요."
+      value={weight} loadType={loadType} disabled={disabled} issue={issue} onChange={next => { setWeight(next); setIssue('') }} onDecide={keep => void decide(keep)} />
+    {confirmation}
   </Card>
 }

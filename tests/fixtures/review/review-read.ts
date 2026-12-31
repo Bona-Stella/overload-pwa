@@ -1,8 +1,12 @@
 import { readWithDeadline } from '../../../src/app/read-deadline.ts'
 import { useEffect, useRef, useState } from 'react'
+import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
+import { framed } from './preview-mode.ts'
 
-// Keep the real pending state visible long enough to observe two complete rotations.
-const responseDelay = 2700
+// Keep the real pending state visible long enough to observe two complete rotations. A check that only needs the lock asks for less.
+const responseDelay = () => (window as { reviewResponseDelay?: number }).reviewResponseDelay ?? (framed ? 500 : 2700)
+// A catalog situation keeps its loading state on screen instead of finishing on its own.
+const slowDelay = framed ? 2 ** 31 - 1 : 3600
 
 function waitForResponse(signal: AbortSignal, delayMs: number) {
   signal.throwIfAborted()
@@ -16,17 +20,22 @@ function waitForResponse(signal: AbortSignal, delayMs: number) {
   })
 }
 
+/** A preview answer in the shape the signed-in transport returns. */
+export const reviewResponse = (data: unknown, status = 200): Awaited<ReturnType<WorkoutTransport['workoutRequest']>> =>
+  ({ status, data, contentType: 'application/json', requestId: null, evidence: { component: 'app', status } })
+
 export async function reviewRead<T>(signal: AbortSignal | undefined, response: () => T, options?: {
   slow?: boolean; timeout?: boolean
 }) {
   const parent = signal ?? new AbortController().signal
   if (options?.timeout) {
+    const limit = responseDelay()
     return readWithDeadline(parent, async request => {
-      await waitForResponse(request, responseDelay + 900)
+      await waitForResponse(request, limit + 900)
       return response()
-    }, responseDelay)
+    }, limit)
   }
-  await waitForResponse(parent, options?.slow ? 3600 : responseDelay)
+  await waitForResponse(parent, options?.slow ? slowDelay : responseDelay())
   parent.throwIfAborted()
   return response()
 }

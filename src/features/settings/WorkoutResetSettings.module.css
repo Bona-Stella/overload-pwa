@@ -40,6 +40,9 @@
 .card .warning { color: var(--status-danger-text); font-size: 14px; }
 .card .exportButton { display: flex; justify-content: center; gap: var(--card-gap-dense); }
 .exportButton svg { flex: none; }
-.rest { display: grid; gap: 4px; }
-.rest dt { font-weight: 600; }
-.rest dd { display: flex; justify-content: space-between; gap: 8px; }
+.rest { display: grid; gap: 8px; }
+.card .rest h3 { color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: var(--type-caption-line); }
+.rest dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rest dl > div { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; background: var(--surface-input); }
+.rest dt { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.rest dd { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }

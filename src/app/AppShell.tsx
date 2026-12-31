@@ -8,6 +8,7 @@ import theme from './theme.module.css'
 import { EditorViewportOccluded, useEditorKeyboard } from '../components/useEditorKeyboard.ts'
 import { createRepeatPointerGuard } from '../components/repeatPointerGuard.ts'
 import { useScreenFade } from './screenFade.ts'
+import { useThemeShift } from './themeShift.ts'
 
 const tabs: { id: AppTab; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -76,12 +77,14 @@ function useTabBarCollapse(tab: AppTab, visible: boolean) {
 const routineReturnWindow = 275
 const modifierKeys = new Set(['Alt', 'AltGraph', 'Control', 'Meta', 'Shift'])
 
-export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authenticated, unreadNotices = false, focused = false, routineEditor = false, busy = false, displayTheme = 'normal' }: {
-  children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; unreadNotices?: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme
+export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authenticated, unreadNotices = false, updatePostponed = false, focused = false, routineEditor = false, busy = false, displayTheme = 'normal', welcome = false, anonymousEntry = false }: {
+  children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; unreadNotices?: boolean; updatePostponed?: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme; welcome?: boolean; anonymousEntry?: boolean
 }) {
+  const settingsNotice = [unreadNotices && '미확인 중요 공지', updatePostponed && '새 버전 있음'].filter(Boolean).join(', ')
   const shell = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLElement>(null)
-  useScreenFade(content, authenticated)
+  useScreenFade(content, authenticated || anonymousEntry)
+  const armThemeShift = useThemeShift(shell)
   const pressed = useRef<{ button: HTMLButtonElement | null; pointerId: number; action?: string } | null>(null)
   const { occluded, keyboardOpen } = useEditorKeyboard(shell)
   const reserveTabs = authenticated && !focused
@@ -121,18 +124,20 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
       }
       const start = pressed.current
       pressed.current = null
-      // Async content can move under a finger between pointerdown and click.
-      if (event.detail === 0 || !(event.target instanceof Element)) return
+      if (!(event.target instanceof Element)) return
       const button = event.target.closest('button')
+      if (event.detail === 0) { armThemeShift(button); return }
+      // Async content can move under a finger between pointerdown and click.
       if (start && (!('pointerId' in event.nativeEvent) || event.nativeEvent.pointerId === start.pointerId)
         && button && (button !== start.button || button.dataset.clickAction !== start.action)) { event.preventDefault(); event.stopPropagation(); return }
       const recent = revealedTabs.current
       if (recent && button?.dataset.tab && performance.now() < recent.until && Math.hypot(event.clientX - recent.x, event.clientY - recent.y) <= 24) {
         event.preventDefault(); event.stopPropagation(); return
       }
+      armThemeShift(button)
       if (routineEditor && button) lastRoutineClick.current = { x: event.clientX, y: event.clientY, at: performance.now() }
     }}>
-    <main ref={content} className={`${styles.content} ${reserveTabs ? styles.withTabs : ''} ${authenticated && !focused && tab === 'home' ? styles.homeContent : ''} page`}>
+    <main ref={content} className={`${styles.content} ${welcome ? styles.welcomeContent : ''} ${reserveTabs ? styles.withTabs : ''} page`}>
       <EditorViewportOccluded value={occluded}>{children}</EditorViewportOccluded>
     </main>
     {showTabs && <nav ref={navigation} className={styles.tabs} aria-label="기본 탐색" data-collapsed={collapsed}>
@@ -148,7 +153,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
             <button type="button" data-tab={item.id}
               data-click-action={expandsMenu ? 'expand-tabs' : item.id}
               aria-label={expandsMenu ? '하단 메뉴 펼치기' : item.label}
-              aria-description={item.id === 'settings' && unreadNotices ? '미확인 중요 공지' : undefined} aria-current={active ? 'page' : undefined}
+              aria-description={item.id === 'settings' && settingsNotice || undefined} aria-current={active ? 'page' : undefined}
               aria-expanded={expandsMenu ? false : undefined} inert={hidden} aria-hidden={hidden || undefined} disabled={locked}
               data-button-pending={locked && !hidden || undefined}
               onPointerDown={expandedTabGuard.pointerDown} onPointerCancel={expandedTabGuard.pointerCancel}
@@ -163,7 +168,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
               }}>
               {item.id === 'settings' ? <span className={styles.iconWithNotice}>
                 <NavigationIcon tab={item.id} active={active} />
-                {unreadNotices && <span className={styles.noticeIndicator}><UnreadDot /></span>}
+                {settingsNotice && <span className={styles.noticeIndicator}><UnreadDot label={settingsNotice} /></span>}
               </span> : <NavigationIcon tab={item.id} active={active} />}
             </button>
           </div>

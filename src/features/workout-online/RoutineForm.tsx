@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { AddLabel, Glyph } from '../../components/icons/Glyph.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { routineDelete } from '../../components/icons/common.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
@@ -15,9 +15,12 @@ import numeric from '../../components/NumberWheel.module.css'
 import ui from '../../components/ui.module.css'
 import { boundaryError } from '../home/load.ts'
 import { newId } from '../../id.ts'
+import type { RoutineCopy } from './routine-copy.ts'
 import { TagPicker } from './TagPicker.tsx'
 import { cardioDescription, exerciseDescription } from './catalog-label.ts'
 import { CardioPlanFields } from './CardioPlanFields.tsx'
+import { DisclosureSummary } from '../../components/common-ui/DisclosureSummary.tsx'
+import { ValueRows } from '../../components/common-ui/ValueRows.tsx'
 import { ExerciseEditHeading } from './ExerciseEditHeading.tsx'
 import { CardioSearch } from './CardioSearch.tsx'
 import { cardioPlan, draftCardio, emptyCardio, selectCardio } from './cardio-draft.ts'
@@ -90,8 +93,8 @@ function ExerciseActions({ index, count, onMove, onRemove }: {
   index: number; count: number; onMove: (delta: number) => void; onRemove: () => void
 }) {
   return <div className={editStyles.exerciseActions}>
-    <button type="button" disabled={index === 0} onClick={() => onMove(-1)}>{iconGlyphs.up} 위로</button>
-    <button type="button" disabled={index === count - 1} onClick={() => onMove(1)}>{iconGlyphs.down} 아래로</button>
+    <button type="button" disabled={index === 0} onClick={() => onMove(-1)}><Glyph name="up" /> 위로</button>
+    <button type="button" disabled={index === count - 1} onClick={() => onMove(1)}><Glyph name="down" /> 아래로</button>
     <button type="button" className={`danger ${editStyles.cardAction}`} onClick={onRemove}>
       <Icon icon={routineDelete} />
       삭제
@@ -106,16 +109,20 @@ function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   </Card>
 }
 
-export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, memosPrepared = false, offlineMemoEditor = false, temporarySave, temporarySaved = false }: {
+export function RoutineForm({ routine, copy, savedDistance = 1, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, homeCreation = false, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, memosPrepared = false, offlineMemoEditor = false, temporarySave, temporarySaved = false }: {
+  /** Starting values of a new routine. */
+  copy?: RoutineCopy
+  /** Screens to leave after saving. */
+  savedDistance?: number
   temporarySave?: (content: PlanContent) => Promise<boolean>
   temporarySaved?: boolean
   recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoSession?: CombinationMemoSession | null; memoActive?: boolean; memosPrepared?: boolean; offlineMemoEditor?: boolean
-  activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
+  activities?:CardioActivity[]; onSaved?:(id: string, name: string, signal: AbortSignal)=>void | Promise<boolean>; homeCreation?: boolean; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
   const editing = routine !== null
   const temporary = temporarySave !== undefined
   const [id] = useState(() => routine?.id ?? newId())
-  const [tag, setTag] = useState<RoutineTag | ''>(routine?.tag??'')
+  const [tag, setTag] = useState<RoutineTag | ''>(routine?.tag ?? copy?.tag ?? '')
   const [picker, setPicker] = useState(false)
   const [replacement, setReplacement] = useState<WeightReplacement | null>(null)
   const replacementAbort = useRef<AbortController | null>(null)
@@ -179,15 +186,14 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   useEffect(() => { abort.current = new AbortController(); return () => abort.current.abort() }, [])
   const locked=busy||saving
   const move = <T,>(values: T[], index: number, delta: number) => { const next = [...values], target = index + delta; if(target<0 || target>=next.length)return values; [next[index],next[target]]=[next[target],next[index]];return next }
-  const [name, setName] = useState(routine?.name ?? '')
-  const [weights, setWeights] = useState<RoutineWeight[]>(() => routine?.weightPlacements.map(p => {
-    const draft = savedWeightDraft(p)
+  const [name, setName] = useState(routine?.name ?? copy?.name ?? '')
+  const [weights, setWeights] = useState<RoutineWeight[]>(() => (routine?.weightPlacements.map(p => savedWeightDraft(p)) ?? copy?.weights ?? []).map(draft => {
     if (memosPrepared) {
-      const memo = memoSession?.snapshot({ exerciseId: p.standardExerciseId, manufacturerId: p.manufacturerId, loadType: p.loadType })
+      const memo = memoSession?.snapshot({ exerciseId: draft.standardExerciseId, manufacturerId: draft.manufacturerId, loadType: draft.loadType })
       if (memo?.loaded && memo.issue !== 'read' && memo.issue !== 'storage') return { ...draft, memoPrepared: true }
     }
     return temporarySave ? { ...draft, approvedWeightKg: null, nextWeightKg: '' } : draft
-  }) ?? [])
+  }))
   const [reconnect, setReconnect] = useState(0)
   useEffect(() => {
     const online = () => setReconnect(value => value + 1)
@@ -260,9 +266,12 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   if (weights.some(lookupSettled)) {
     setWeights(weights.map(w => lookupSettled(w) ? { ...w, settingBeforeLookup: undefined } : w))
   }
-  const [cardio, setCardio] = useState<CardioDraft[]>(() => routine?.cardioPlacements.map(p => ({id:p.id,existing:true,...draftCardio(p.plan)})) ?? [])
+  const [cardio, setCardio] = useState<CardioDraft[]>(() => routine?.cardioPlacements.map(p => ({id:p.id,existing:true,...draftCardio(p.plan)}))
+    ?? copy?.cardio.map(draft => ({ id: newId(), existing: false, ...draft })) ?? [])
   const [removed, setRemoved] = useState<Routine | null>(null)
   const feedback = useSuccessToast(`routine:${generation}:${id}`)
+  const omitted = copy?.omitted, showFeedback = feedback.show
+  useEffect(() => { if (omitted) showFeedback(`추가할 수 없는 종목 ${omitted}개를 뺐어요.`, 'warning') }, [omitted, showFeedback])
   const [submitted, setSubmitted] = useState<CreateRoutine | UpdateRoutine | null>(null)
   const chosenCardio = cardio.filter(c => c.existing || c.standardExerciseId)
   const draft = JSON.stringify({ name, weights, cardio: chosenCardio, tag })
@@ -323,7 +332,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
       setSubmitted(body)
       validating = false
       feedback.clear()
-      confirmed = await controller.saveRoutine(body, routine?.id, !!submitted)
+      confirmed = await controller.saveRoutine(body, routine?.id, !!submitted, homeCreation)
       if (!confirmed && !abort.current.signal.aborted) {
         const outcome = controller.getSnapshot?.()
         if (outcome?.routineSaveRejected) {
@@ -364,11 +373,11 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
           const changes = body.weightApprovals.map(approval => {
             const weight = weights.find(w => w.id === approval.placementId)
             const label = weight?.loadSemantics === 'ASSISTANCE' ? '보조 중량 ' : ''
-            return `${weight?.exerciseName ?? '웨이트 종목'} · ${label}${approval.nextApprovedWeightKg} kg`
+            return { id: approval.placementId, label: weight?.exerciseName ?? '웨이트 종목', value: `${label}${approval.nextApprovedWeightKg} kg` }
           })
           const request = body
           await confirm({ title: '새 중량을 승인할까요?',
-            description: <><p>루틴 변경사항도 함께 저장돼요.</p><ul>{changes.map((change, index) => <li key={request.weightApprovals[index].placementId}>{change}</li>)}</ul></>,
+            description: <><p>루틴 변경사항도 함께 저장돼요.</p><ValueRows rows={changes} /></>,
             confirmLabel: '승인하고 저장', onConfirm: () => persist(request),
           })
         } else {
@@ -376,9 +385,10 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         }
       } else await persist(body)
       if (confirmed && !abort.current.signal.aborted) {
+        const prepared = onSaved?.(id, body.name.trim(), abort.current.signal)
+        if (prepared && (!await prepared || abort.current.signal.aborted)) return
         saved.current = true
-        onSaved?.(id, body.name.trim())
-        if (navigationKey) navigateBack(onClose)
+        if (navigationKey) navigateBack(onClose, savedDistance)
         else onClose()
       }
     } catch (error) {
@@ -457,7 +467,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         </Card>
       })}
       <div className={editStyles.groupContents} inert={offlineMemoEditor}>
-        <button data-close-text={editing && picker || undefined} type="button" className="outline" aria-expanded={picker} onClick={()=>{ if (!editing || !picker) showPicker(); else setPicker(false) }}>{editing && picker ? '종목 선택 닫기' : '+ 웨이트 종목 추가'}</button>
+        <Button aria-expanded={picker} onClick={() => { if (!editing || !picker) showPicker(); else setPicker(false) }}>{editing && picker ? '종목 선택 닫기' : <AddLabel>웨이트 종목 추가</AddLabel>}</Button>
         {picker && <section ref={searchRegion} data-edit-picker className={`${styles.formbox} ${styles.searchRegion} stack`} aria-label="웨이트 종목 추가 선택"><ExerciseSearch exercises={exercises} defaultOpen onCancel={() => setPicker(false)} onSelect={exercise => {
           const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null,
             loadSemantics: exercise.loadSemantics ?? undefined, loadType: exercise.loadSemantics === 'ASSISTANCE' ? 'STACK' : null,
@@ -466,7 +476,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
           setWeights(values => [...values, fresh])
           setAddedCardId(fresh.id)
           setPicker(false)
-        }} />{!editing && <button type="button" className="outline" data-close-text onClick={() => setPicker(false)}>종목 선택 닫기</button>}</section>}
+        }} />{!editing && <Button onClick={() => setPicker(false)}>종목 선택 닫기</Button>}</section>}
         <h3 className={editStyles.group}>CARDIO <small>총 {chosenCardio.length}종목</small></h3>
         {!editing && !chosenCardio.length && <EmptyExerciseList />}
         {cardio.map((c, index) => {
@@ -476,7 +486,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             onSelect={activity => chooseCardio(c, selectCardio(c, activity))} />
           if (selectionOnly) return <section key={c.id} ref={cardioSearchRegion} data-edit-picker className={styles.formbox} aria-label="유산소 종목 추가 선택">
             {search}
-            <button type="button" className="outline" data-close-text onClick={() => openCardioPicker(null)}>유산소 종목 선택 닫기</button>
+            <Button onClick={() => openCardioPicker(null)}>유산소 종목 선택 닫기</Button>
           </section>
           return <Card className={cardClass} key={c.id} aria-label={`유산소 ${index + 1}`}
             data-edit-picker={picking || undefined} ref={addedCardId === c.id ? addedCard : picking ? cardioSearchRegion : undefined}>
@@ -489,9 +499,9 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             }} />
           </Card>
         })}
-        <button type="button" className="outline action-pill" onClick={addCardio}>+ 유산소 종목 추가</button>
+        <Button onClick={addCardio}><AddLabel>유산소 종목 추가</AddLabel></Button>
         {editing && !temporarySave && <details className={editStyles.restore}>
-          <summary>제거한 종목 복원</summary>
+          <DisclosureSummary>제거한 종목 복원</DisclosureSummary>
           <div className="stack">
             <Button onClick={lookupRemoved}>복원 후보 조회</Button>
             {removed?.weightPlacements.filter(p => !weights.some(w => w.id === p.id || w.original?.id === p.id)).map(p => <Button key={p.id} onClick={() => setWeights(values => [...values, savedWeightDraft(p, true)])}>{p.exerciseName} 배치 복원</Button>)}

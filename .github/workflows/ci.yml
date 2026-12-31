@@ -30,7 +30,8 @@ jobs:
           npm run lint
           npm run test:fast
           npm run test:heavy
-          npm run build
+          # The public support address, the same one the privacy policy and terms show.
+          VITE_SUPPORT_EMAIL=bona.stella.91@gmail.com npm run build
           node scripts/verify-release.mjs
       - name: Build and smoke test image
         run: |
@@ -67,7 +68,7 @@ jobs:
           done
           curl -fsS "$base/account/contact/complete" -o "$response"
           cmp dist/index.html "$response"
-          for path in api/v1/auth/private-review/login assets/missing.js; do
+          for path in api/v1/auth/session assets/missing.js; do
             test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/$path")" = 404
           done
       - name: Scan image

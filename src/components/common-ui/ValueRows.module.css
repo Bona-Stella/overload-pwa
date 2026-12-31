@@ -1,0 +1,11 @@
+.rows { display: grid; margin: 0; padding: 0 12px; border-radius: var(--radius-control); background: var(--surface-input); list-style: none; font-size: 14px; text-align: start; word-break: keep-all; }
+:where(p) + .rows { margin-top: 12px; }
+.rows > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding-block: 6px; }
+.rows > li + li { border-top: 1px solid var(--border-subtle); }
+.rows span { min-width: 0; overflow-wrap: anywhere; }
+.rows strong { font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
+
+.days > li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; padding-block: 10px; }
+.days b { grid-row: span 2; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--accent-tint); color: var(--accent-tint-text); font-size: 13px; font-weight: 600; }
+.days span { color: var(--text-muted); font-size: 13px; }
+.days strong { min-width: 0; overflow-wrap: anywhere; text-align: start; }
