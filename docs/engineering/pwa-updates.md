@@ -12,7 +12,7 @@ Spring의 `GET /api/v1/app-version`은 로그인 없이 최신 버전과 최소 
 
 ## 배포 순서
 
-1. `npm version <버전> --no-git-tag-version --ignore-scripts`로 앱과 잠금 파일의 루트 버전을 맞춘다. [버전별 업데이트 내역](../../src/pwa/release-notes.ts)에 해당 버전의 게시일과 확인된 변경을 기록한다. [공식 내역은 v0.17.0부터 시작](../product/Overload_UI_Decision_Log_v0.9.md#release2-closing-decision)하며, 그 전의 검수 빌드는 자기 버전 한 건만 둔다. v0.17.0을 만들 때 검수용 항목을 첫 공식 내역으로 바꾼다. `npm run test:fast`가 이 규칙을 확인한다. 고객지원은 정적 이력을 표시하고, `release.json.notes`는 빌드 버전에 해당하는 항목을 사용한다. `npm run build` 출력의 버전, `release.json`, 서비스 워커의 정적 파일 해시를 확인한다.
+1. `npm version <버전> --no-git-tag-version --ignore-scripts`로 앱과 잠금 파일의 루트 버전을 맞춘다. [버전별 업데이트 내역](../../src/pwa/release-notes.ts)에 해당 버전의 게시일과 확인된 변경을 기록한다. [공식 내역은 v0.17.0부터 시작](../product/Overload_UI_Decision_Log_v0.9.md#release2-closing-decision)하며, 새 버전을 만들 때마다 그 버전의 내역을 맨 위에 더한다. `npm run test:fast`가 이 규칙을 확인한다. 고객지원은 정적 이력을 표시하고, `release.json.notes`는 빌드 버전에 해당하는 항목을 사용한다. `npm run build` 출력의 버전, `release.json`, 서비스 워커의 정적 파일 해시를 확인한다.
 2. 선택 업데이트는 기존 클라이언트로 실행할 수 있는 서버를 먼저 배포한다. 필수 업데이트는 승인된 최신 계약·산출물·안전한 전환을 준비한 뒤 서버 설정을 공개한다. 출시 전 폐기 계약의 호환 코드를 유지할 기본 요구는 없다. [공통 V1 원칙](../../AGENTS.md#42-v1-출시-전-설계와-호환성) 해시 자산을 제공한 뒤 `index.html`, `sw.js`, `release.json`을 같은 빌드에서 배포한다. 이전 문서가 참조하는 해시 자산은 기존 클라이언트의 전환 기간 동안 제공한다.
 3. 운영 컨테이너를 교체하기 전에 서버 저장소의 [`verify-app-version.sh`](../../../overload-server/deploy/production/verify-app-version.sh)로 서버 최신 버전과 PWA 이미지의 버전이 같은지 확인한다. 다르면 배포를 중단하고 두 값을 맞춘다. [실행 방법과 적용 위치](../../../overload-server/deploy/production/CI-HANDOFF.md#version-check)
 4. PC·LAN HTTPS에서 최신 앱 문서, 해시 자산, 서비스 워커, 릴리스 메타데이터와 Spring의 최신 버전 설정을 확인한다. 공통 검수 실행기는 버전별 산출물을 준비한 뒤 해당 버전으로 Spring을 시작하며 이전 해시 자산을 제공한다. 최소 지원 버전은 별도 제품 결정을 적용하거나 격리 검증에서 임시로 지정한다.

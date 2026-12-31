@@ -1,11 +1,14 @@
 export type ReleaseNote = { title: string; items: string[] }
 
-/**
- * Newest first. The official history starts with v0.17.0.
- * The entry below only describes the review build of the same version. Replace it with the first official entry.
- */
+/** Newest first. The official history starts with v0.17.0, the close of the second development round. */
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
-  { version: '0.16.8', date: '2026-12-31', notes: [
-    { title: '앱 안정성 개선', items: ['운동 중 입력과 화면 전환의 안정성을 개선했어요.', '일부 화면과 안내 문구를 정리했어요.'] },
+  { version: '0.17.0', date: '2026-12-31', notes: [
+    { title: 'OVERLOAD 첫 번째 테스트 버전', items: [
+      '나만의 운동 루틴과 주간 일정을 관리할 수 있어요.',
+      '운동 중 세트와 휴식 시간을 기록할 수 있어요.',
+      '운동 기록과 통계를 통해 성장 과정을 확인할 수 있어요.',
+      '증량 추천과 디로딩 분석을 활용할 수 있어요.',
+      '데모를 통해 주요 기능을 직접 체험할 수 있어요.',
+    ] },
   ] },
 ]

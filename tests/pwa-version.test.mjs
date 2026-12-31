@@ -27,10 +27,9 @@ test('the update history starts at the first official version and never runs ahe
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const versions = releaseHistory.map(release => release.version)
   assert.equal(versions[0], version, 'this build describes itself')
+  assert.equal(versions.at(-1), '0.17.0', 'no development version is listed')
   for (const [index, entry] of versions.entries()) {
     if (index) assert.equal(compareVersions(entry, versions[index - 1]), -1, 'newest first')
-    // A review build before the official history lists only itself.
-    assert.ok(entry === version || compareVersions(entry, '0.17.0') >= 0, entry + ' belongs to development')
   }
   assert.ok(releaseHistory.every(({ notes }) => notes.length && notes.every(note => note.title && note.items.length)))
 })
