@@ -1,6 +1,6 @@
 # 최초 공개 전 개인정보·운영 점검
 
-이용약관과 개인정보 처리방침을 정할 때(2026-12-17) 확정한 운영 기준, 공급자별 판단 근거, 정식 공개 전에 확인할 항목입니다. **아래 체크리스트는 아직 확인하지 않은 항목입니다.** 확인이 끝나기 전에는 공개 승인 근거로 쓰지 않습니다.
+이용약관과 개인정보 처리방침을 정할 때(2026-12-17) 확정한 운영 기준, 공급자별 판단 근거, 정식 공개 전에 확인할 항목입니다. **아래 체크리스트에서 표시하지 않은 항목은 아직 확인하지 않았습니다.** 확인이 끝나기 전에는 공개 승인 근거로 쓰지 않습니다.
 
 적용 문서: [이용약관](OVERLOAD-TERMS-v1.0.md) · [개인정보 처리방침](OVERLOAD-PRIVACY-v1.0.md) · [운영 개인정보 보호·복원 절차](../../../../overload-server/deploy/production/PRIVACY-AND-RECOVERY.md)
 
@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | Google OAuth | 버튼 선택 시 브라우저가 Google과 인증하며 서버가 HTTPS로 코드를 교환한다. Google은 해당 계정을 직접 인증하고 서비스는 iss·sub와 필요한 email·email_verified를 받는다. 앱은 운동 원본이나 로컬 계정 UUID를 이 요청에 보내지 않는다. Google을 선택하지 않으면 해당 기능이 제한되며 등록된 다른 수단이 있으면 사용할 수 있다. | Google 자체 수집과 서비스에서 이전하는 요청 데이터를 구분한다. OAuth 프로젝트의 계약 법인, 데이터 위치, 보유·삭제·재위탁을 대조한다. 앱이 이전하는 개인정보가 Google 독자 목적의 국외 제공이라면 제3호 위탁 근거를 적용하지 않는다. 이전 범위와 근거가 확인된 기능에 한해 별도 동의를 판단한다. [OIDC](https://developers.google.com/identity/openid-connect/reference) · [Google API 사용자 데이터 정책](https://developers.google.com/terms/api-services-user-data-policy) · [Google 개인정보처리방침](https://policies.google.com/privacy?hl=ko) · [보존](https://policies.google.com/technologies/retention?hl=ko) |
 | Resend | 검수 환경에서 발송 시 HTTPS로 수신자, 제목·템플릿 본문, 발신 정보, 로고, 중복 방지 정보 등을 위탁한다. OTP와 보안 알림의 마스킹 연락처·요청 IP·기기 정보는 메시지 유형에 따라 전달된다. 이메일 인증을 선택하지 않으면 이메일 로그인과 관련 설정·재인증에 제약이 있다. | 공개 DPA의 수탁자는 Plus Five Five, Inc.이며 개인정보 문의는 privacy@resend.com이다. 메시지와 전달 로그 등은 미국 저장으로 공개된다. 발송 리전은 라우팅을 정한다. 활성 Free·Pro·Scale 계정의 이메일·로그는 30일이며 Enterprise와 계정 종료 시 조건은 별개다. 공개 재수탁 목록의 AWS 등과 실제 사용 범위를 맞춰 확인한다. 계약 이행에 필요하고 제3호 요건을 갖춘 위탁에 별도 동의를 추가할 이유는 없다. 알림에 포함되는 요청 정보의 필요성도 발송 계약과 함께 확인한다. [DPA](https://resend.com/legal/dpa/) · [리전·보존](https://resend.com/security/gdpr) · [재수탁](https://resend.com/legal/subprocessors) |
-| Cloudflare | 공개 주소는 DNS only라 권한 DNS만 맡는다. 주소를 찾을 때 조회한 도메인과 조회 정보가 처리될 수 있다. 앱 접속과 API 요청은 서비스 서버로 바로 연결된다. 주소를 조회할 수 없으면 접속할 수 없다. 프록시로 바꾸면 IP, 요청 메타데이터와 중계 HTTP 데이터도 처리되므로 이 판단을 다시 한다. | 고객 콘텐츠·로그의 수탁 범위와 공급자 독자 목적 자료를 구분한다. 실제 Zone의 활성 제품, DPA·계약 법인, TLS 처리 위치, 지역·로그·보관, 적용 재수탁 목록을 확인한다. 필요한 국외 위탁이면 제3호 요건으로 검토한다. 설정에서 지역을 확인하기 전 특정 국가 내 처리나 7일 보존을 보장하지 않는다. [DPA](https://www.cloudflare.com/cloudflare-customer-dpa/) · [개인정보처리방침](https://www.cloudflare.com/privacypolicy/) · [지역과 로그](https://developers.cloudflare.com/data-localization/metadata-boundary/) · [재수탁](https://www.cloudflare.com/gdpr/subprocessors/) |
+| Cloudflare | 앱과 API 주소는 DNS only라 권한 DNS만 맡는다. 주소를 찾을 때 조회한 도메인과 조회 정보가 처리될 수 있다. 앱 접속과 API 요청은 서비스 서버로 바로 연결된다. 주소를 조회할 수 없으면 접속할 수 없다. 소개 웹 주소는 프록시를 거치므로 접속자의 IP, 요청 메타데이터와 중계 HTTP 데이터도 처리된다. 앱 주소를 프록시로 바꾸면 이 판단을 다시 한다. | 고객 콘텐츠·로그의 수탁 범위와 공급자 독자 목적 자료를 구분한다. 실제 Zone의 활성 제품, DPA·계약 법인, TLS 처리 위치, 지역·로그·보관, 적용 재수탁 목록을 확인한다. 필요한 국외 위탁이면 제3호 요건으로 검토한다. 설정에서 지역을 확인하기 전 특정 국가 내 처리나 7일 보존을 보장하지 않는다. [DPA](https://www.cloudflare.com/cloudflare-customer-dpa/) · [개인정보처리방침](https://www.cloudflare.com/privacypolicy/) · [지역과 로그](https://developers.cloudflare.com/data-localization/metadata-boundary/) · [재수탁](https://www.cloudflare.com/gdpr/subprocessors/) |
 | 고객지원 Gmail | 문의자 메일의 발신·회신 주소, 제목, 본문 및 첨부가 송수신될 때 Google 메일 경로에서 처리된다. 자체 증적은 원문과 분리한다. 메일 문의를 사용하지 않아도 앱 기능에 제한이 없다. | 기존 공개 이메일 주소를 유지한다. 소비자 Gmail 조건이면 Workspace DPA를 적용한 것으로 보지 않는다. 메일함 계정 유형, 제공 법인·국가·재수탁·권한 및 보존·삭제를 확인한다. Google의 일반 보존 안내는 암호화 백업 등에 자료가 더 남을 수 있음을 설명하며 실제 문의함의 일률 보존 기간으로 환산할 수 없다. 가이드에서 보유·파기 한계를 확인하고 필요한 범위의 위탁·계약 근거 또는 별도 근거를 적용한다. [Google 개인정보처리방침](https://policies.google.com/privacy?hl=ko) · [삭제 및 보존](https://policies.google.com/technologies/retention?hl=ko) · [Workspace용 DPA](https://workspace.google.com/terms/dpa_terms.html) |
 | RapidAPI·ExerciseDB·CDN | 승인된 계정의 요청에서 서버는 카탈로그 운동 정보·영상 조회 조건과 운영 서비스 인증 정보를 HTTPS로 전달한다. 브라우저는 재생 시 `cdn.exercisedb.dev`에 연결되어 IP와 요청 정보를 전달할 수 있다. 서비스의 계정 UUID·운동 기록·메모는 영상 공급자 호출 항목에 포함하지 않는다. 재생을 거부하면 영상만 제한된다. 최대 3명과 기존 허용 정책을 적용한다. | 마켓 계정·서버 조회와 CDN의 이용자 직접 수집을 각각 검토한다. 적용 법인과 API 공급자·CDN의 관계, 국가, 다운로드·접속 로그의 보유, 재수탁·삭제·권리 구제는 계약에서 확인한다. 마켓 일반 정책만으로 영상 CDN의 조건에 갈음할 수 없다. 앱이 국외로 제공하는 개인 식별 정보가 확인되고 다른 근거가 없으면 해당 선택 기능에서만 동의를 받는다. [RapidAPI 약관](https://rapidapi.com/page/terms) · [마켓 처리방침](https://rapidapi.com/page/privacy) · [ExerciseDB V2](https://v2.exercisedb.io/docs) |
 
@@ -33,9 +33,10 @@ Resend의 개별 발송 메일은 일반적으로 설정된 보존 기간이 끝
 ## 최초 공개 전 운영 체크리스트
 
 - [ ] Caddy·Spring의 HTTPS와 프록시 헤더, Cloudflare의 DNS only 설정과 인증서 갱신, 인터넷에서 원본·DB·원장·관리 포트 직접 접근 거절을 실제 업스트림과 외부 위치에서 확인한다.
-- [ ] 공개일이 정해지면 약관·처리방침의 시행일, 앱의 `legal-document.ts`, 서버의 초기 공지에 적힌 시행일을 같은 날짜로 맞추고 “공개 전 검수용” 문장을 지운다.
-- [ ] 처리방침의 “공개 전에 확인” 문구를 확인한 내용으로 바꾼다. 관리자 처리 기록의 보관 기간은 정리 작업(`OVERLOAD_ADMIN_RETENTION_ENABLED`)을 켜야 지켜진다.
-- [ ] 이전 Cloudflare 프록시 로그의 보관과 파기를 확인한다. 처리방침 제7·8조는 DNS only 경로를 기준으로 적었다. [DNS-only 전환](../../../../overload-server/deploy/production/PRIVACY-AND-RECOVERY.md#dns-only-전환과-외부-공급자-고지)
+- [x] 약관·처리방침, 앱의 `legal-document.ts`, 서버의 초기 공지에 적힌 시행일을 2027년 1월 2일로 맞추고 “공개 전 검수용” 문장을 지웠다. 공개일이 바뀌면 네 곳을 함께 고친다.
+- [x] 처리방침의 “공개 전에 확인” 문구를 바꿨다. 공급자 조건은 2026-12-31에 읽은 공개 문서와 소유자가 확인한 내용(Resend Free 요금제, PLUS로 승인한 계정의 시연 영상)으로 적었다.
+- [ ] 처리방침에 확정해 적은 로그 7일·30일, 백업 30일, 관리 기록의 보관 기간과 Let’s Encrypt 발급이 운영 설정과 같은지 확인한 뒤 앱을 연다. Caddy는 Let’s Encrypt가 실패하면 기본으로 ZeroSSL도 쓴다. 관리자 처리 기록의 보관 기간은 정리 작업(`OVERLOAD_ADMIN_RETENTION_ENABLED`)을 켜야 지켜진다.
+- [ ] 이전 Cloudflare 프록시 로그의 보관과 파기를 확인한다. 처리방침 제7·8조는 앱과 API의 DNS only 경로와 소개 웹의 프록시 경로를 나누어 적었다. [DNS-only 전환](../../../../overload-server/deploy/production/PRIVACY-AND-RECOVERY.md#dns-only-전환과-외부-공급자-고지)
 - [ ] 이미지 digest, JDK·Tomcat·PostgreSQL·백업 도구 및 Worker를 확인한다. 앱 쓰기·읽기와 마이그레이션·백업·복원·운영자 역할의 최소 권한과 비밀 및 독립 키의 위치·교체·복구를 점검한다.
 - [ ] 운영자 개인정보 열람·반출·삭제·복원 기록을 업무 대상까지 연결하고 위·변조 방지·다운로드 점검·별도 보존을 확인한다. 일반 로그 7일, 진단 30일, 일일 백업 및 최대 30일의 사본·키 파기를 실제 만료 표본으로 검증한다.
 - [ ] 최신 독립 원장, 최초 검증 백업, 분리 키 및 체크포인트 증명, 자격 철회·이전 사본 파기, DB와 원장의 재개 차단을 운영 역할로 확인한다.

@@ -212,10 +212,11 @@ test('review documents show v1.0, when they take effect and the current processi
   const { LegalScreen } = await import('../src/features/auth/LegalScreen.tsx')
   for (const document of ['terms', 'privacy']) {
     const html = renderToStaticMarkup(React.createElement(LegalScreen, { document, onBack: () => {} }))
-    assert.match(html, /버전 1\.0 · 서비스 공개일부터 시행/)
+    assert.match(html, /버전 1\.0 · 2027년 1월 2일부터 시행/)
     assert.match(html, /김상규/)
     assert.match(html, /bona\.stella\.91@gmail\.com/)
-    assert.match(html, /공개 전 검수용/)
+    assert.match(html, /2027년 1월 2일부터 시행합니다/)
+    assert.doesNotMatch(html, /공개 전 검수용|서비스 공개일/)
     assert.match(html, /목표 심박수/)
     assert.match(html, /파기/)
     if (document === 'privacy') {

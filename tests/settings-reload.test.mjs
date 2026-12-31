@@ -1281,7 +1281,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       ]) await t.test(name, async () => {
         sessionStatus = status
         await open(path)
-        await until(() => evaluate(`document.body.innerText.includes('이 문서는 공개 전 검수용')`), 'document')
+        await until(() => evaluate(`document.body.innerText.includes('2027년 1월 2일부터 시행합니다')`), 'document')
         await ready()
         assert.equal(await back(), label)
         await evaluate(`[...document.querySelectorAll('button')].find(node => (node.ariaLabel ?? node.textContent) === '${label}' && node.checkVisibility()).click()`)
