@@ -11,11 +11,11 @@
 .entries section > .release { font-size: 15px; }
 .release time { margin-inline-start: auto; color: var(--text-muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .entries summary > span { flex: 1; }
-.notes { display: grid; gap: 10px; margin: 0; padding-top: 12px; word-break: keep-all; }
-details > .notes { padding: 4px 0 14px; }
-.notes > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
-.notes dt { padding-top: 2px; color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: var(--type-caption-line); }
-.notes dd { margin: 0; font-size: 14px; line-height: var(--type-body-line); }
+.notes { display: grid; gap: 12px; margin: 0; padding-top: 10px; word-break: keep-all; }
+details > .notes { padding: 0 0 14px; }
+.notes > div { display: grid; gap: 6px; }
+.notes dt { font-size: 14px; font-weight: 600; line-height: var(--type-body-line); }
+.notes dd { margin: 0; }
 .entries p { word-break: keep-all; }
 .entries p { margin: 6px 0 0; font-size: 14px; line-height: var(--type-body-line); color: var(--text-muted); }
 .licenseDocument { min-width: 0; }

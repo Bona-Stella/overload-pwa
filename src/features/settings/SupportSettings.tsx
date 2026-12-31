@@ -31,7 +31,7 @@ function ReleaseDate({ date }: { date: string }) {
 
 function ReleaseNotes({ notes }: { notes: ReleaseNote[] }) {
   return <dl className={styles.notes}>{notes.map(note => <div key={note.title}>
-    <dt>{note.title}</dt><dd>{note.items.length > 1 ? <DotList items={note.items} /> : note.items[0]}</dd>
+    <dt>{note.title}</dt><dd><DotList items={note.items} /></dd>
   </div>)}</dl>
 }
 
