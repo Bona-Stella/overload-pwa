@@ -56,7 +56,7 @@ npm run review:common -- stop
 
 ### iPhone과 4176
 
-4176은 4175를 전달하는 [로컬 TLS 연결](../catalog-review-tls.mjs)입니다. 공개 인증서와 iPhone 설치 프로필은 `logs/common-review/overload-4175-review-ca.cer`와 `logs/common-review/overload-4175-review-ca.mobileconfig`에 있습니다. 프로필을 설치하고 인증서 신뢰를 켠 뒤 Safari에서 HTTPS 주소를 열어 **홈 화면에 추가**합니다. 서버 인증서는 발급한 Wi-Fi 주소에서만 쓸 수 있고 2027-01-03에 만료됩니다. [Apple 인증서 신뢰 안내](https://support.apple.com/en-ie/102390)
+4176은 4175를 전달하는 [로컬 TLS 연결](../catalog-review-tls.mjs)입니다. 공개 인증서와 iPhone 설치 프로필은 `logs/common-review/overload-4175-review-ca.cer`와 `logs/common-review/overload-4175-review-ca.mobileconfig`에 있습니다. 프로필을 설치하고 인증서 신뢰를 켠 뒤 Safari에서 HTTPS 주소를 열어 **홈 화면에 추가**합니다. 서버 인증서는 발급한 Wi-Fi 주소에서만 쓸 수 있고 2027-03-04에 만료됩니다. [Apple 인증서 신뢰 안내](https://support.apple.com/en-ie/102390)
 
 사설 HTTP 주소로도 화면은 볼 수 있지만 설치형 PWA와 보안 쿠키는 확인할 수 없습니다.
 

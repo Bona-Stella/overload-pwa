@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 globalThis.__OVERLOAD_APP_VERSION__ = '0.1.0'
@@ -19,6 +20,19 @@ test('release versions compare numerically and reject invalid formats or support
   assert.throws(() => readVersionPolicy({ latestVersion: '0.2.0', minimumSupportedVersion: '0.3.0' }))
   const policy = { latestVersion: '0.3.0', minimumSupportedVersion: '0.2.0' }
   assert.deepEqual(['0.3.0', '0.2.0', '0.1.0'].map(version => updateKind(version, policy)), ['current', 'optional', 'required'])
+})
+
+test('the update history starts at the first official version and never runs ahead of the app', async () => {
+  const { releaseHistory } = await import('../src/pwa/release-notes.ts')
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const versions = releaseHistory.map(release => release.version)
+  assert.equal(versions[0], version, 'this build describes itself')
+  for (const [index, entry] of versions.entries()) {
+    if (index) assert.equal(compareVersions(entry, versions[index - 1]), -1, 'newest first')
+    // A review build before the official history lists only itself.
+    assert.ok(entry === version || compareVersions(entry, '0.17.0') >= 0, entry + ' belongs to development')
+  }
+  assert.ok(releaseHistory.every(({ notes }) => notes.length && notes.every(note => note.title && note.items.length)))
 })
 
 test('version verification, required policy persistence and guarded activation', async t => {

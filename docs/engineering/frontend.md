@@ -599,7 +599,7 @@ iPhone의 화면 구조를 고려합니다.
 
 이 절은 **지금 코드가 하는 일**만 적습니다. 언제 무엇을 바꿨는지는 `git log`, 왜 그렇게 정했는지는 [Decision Log](../product/Overload_UI_Decision_Log_v0.9.md), 화면별 조작은 [UI/UX 명세](../product/ui-ux.md), 색과 치수는 [Visual Theme Spec](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)에서 확인합니다.
 
-기준은 2026-12-31 `fix/release-2-feedback`, 앱 버전 v0.16.5이며 서버의 Flyway V91과 짝을 이룹니다. 2차 배포는 아직 하지 않았으며, 1차를 이어받지 않고 [새로 배포합니다](../../../overload-server/deploy/production/CI-HANDOFF.md).
+기준은 2026-12-31 `fix/release-2-feedback`, 앱 버전 v0.16.8이며 서버의 Flyway V91과 짝을 이룹니다. v0.16.8은 2차 개발 마감을 위한 검수 빌드이고, 최종 승인 뒤 v0.17.0으로 마감합니다. 2차 배포는 아직 하지 않았으며, 1차를 이어받지 않고 [새로 배포합니다](../../../overload-server/deploy/production/CI-HANDOFF.md).
 
 | 영역 | 구현 상태 | 소스 | 계약과 조작 |
 | --- | --- | --- | --- |
@@ -613,6 +613,7 @@ iPhone의 화면 구조를 고려합니다.
 | 디로딩 | 구현. 분석, 네 가지 방식, 미리보기, 진행·완료·복귀, 디로딩 운동 | [`features/deload`](../../src/features/deload/) | [연동 설계](backend-ui-v0.9.md) · [기간 API](../../../overload-server/docs/api/deload-periods.md) |
 | 설정·고객지원 | 구현. 휴식, 알림, 편의 기능, 제조사, 공지, 앱 문의, 초기화·탈퇴 | [`features/settings`](../../src/features/settings/) · [`features/support`](../../src/features/support/) · [`features/notices`](../../src/features/notices/) | [설정](../product/ui-ux.md#310-기록-및-설정--history--settings) |
 | 앱 업데이트 | 구현. 누를 때 적용하는 선택 업데이트, 필수 업데이트, 여러 창 협력, 복구 | [`src/pwa`](../../src/pwa/) | [업데이트](pwa-updates.md) |
+| 동작 시연 영상 | 구현. 서버가 PLUS로 판정한 계정에만 요청하고 표시합니다. 서버 기본값은 꺼짐입니다. | [`ExerciseDemoVideo`](../../src/features/workout-online/ExerciseDemoVideo.tsx) | [제공 정책](../product/Overload_UI_Decision_Log_v0.9.md#release2-closing-decision) · [배포 조건](../../../overload-server/deploy/production/CI-HANDOFF.md#demo-video) |
 | 오류 수집·상세 | 구현. 오류 상세, 문의 연결, 진단 전송 | [`src/diagnostics`](../../src/diagnostics/) · [`ErrorDetails`](../../src/components/common-ui/ErrorDetails.tsx) | [관측성](observability.md) |
 | <a id="work03-guide-status"></a>사용 가이드 | 구현. 네 가이드와 계정별 상태 동기화. 예시 화면은 필요한 종류만 따로 받습니다. | [`features/guides`](../../src/features/guides/) · [`components/spotlight`](../../src/components/spotlight/) | [노출과 종료 정책](../product/spotlight-guides.md) · [상태 API](../../../overload-server/docs/api/guide-states.md) |
 
@@ -626,6 +627,8 @@ iPhone의 화면 구조를 고려합니다.
 | 공개 데모의 실기기와 자정 전환 | 2026-12-30 일회용 서버와 Chrome 393px에서 로그인, 두 창 동시 체험, 조회 화면, 쓰기 거절과 2시간 만료를 확인했습니다. 그 뒤 재검수에서 고친 만료 확인 중 화면은 합성 응답으로만 확인했습니다. iPhone과 자정에 예시 데이터가 바뀌는 순간은 보지 않았습니다 | 실제 서버 연동 검수, 소유자의 실기기 검수, 배포 뒤 첫 자정 확인 |
 | 24시간 자동 종료, 장시간 잠금 뒤 알림음 | 실제 기기에서 긴 시간이 필요합니다 | 실기기 확인 |
 | 실제 메일 재인증, Google 연결 | 격리 검사는 메일과 Google을 대역으로 씁니다 | [배포 뒤 확인](../../../overload-server/deploy/production/CI-HANDOFF.md#after-deploy) |
+| 2차 개발 최종 마감 | v0.16.8 검수가 끝나지 않았습니다. WORK 04-H의 최종 승인도 이때 함께 정합니다 | 기획자의 최종 검수 완료 표시. 그 뒤 v0.17.0과 첫 공식 업데이트 내역을 만듭니다 |
+| 시연 영상의 공급자 조건 | 시험 제공이 허용되는 범위와 지금 계약의 호출 한도를 확인하지 않았습니다 | [배포 선행 조건](../../../overload-server/deploy/production/CI-HANDOFF.md#demo-video) 확인. 확인 전에는 서버 기본값(꺼짐)을 유지합니다 |
 | `main` 병합, 정식 이미지, 2차 배포 | 소유자가 앱을 더 검수하는 동안 보류합니다 | 소유자의 지시. DB 변경과 배포는 각각 따로 승인 |
 | 약관·처리방침의 시행일과 “공개 전에 확인” 문구 | 공개일과 공급자 계약 조건이 정해지지 않았습니다 | 소유자가 날짜와 문구를 확정. 원문을 고치면 앱 번들도 바뀝니다 |
 | 공개 전 개인정보·운영 점검 | 운영 서버와 공급자 계정에서만 확인할 수 있습니다 | [점검 목록](../product/legal/public-release-checklist.md) |
