@@ -625,6 +625,8 @@ async function openPreview() {
         })()`)
         const move = async (label, next, reduced = false) => {
           await settled()
+          // The stage starts from its last painted height, so paint pending content before measuring it.
+          await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
           const before = await geometry()
           const source = await stage()
           await evaluate(`(() => {
