@@ -152,17 +152,23 @@ export function StatisticsView({ data, planning, screen, onScreen, onHistory, ac
 
   const achievementDays = weekDays.map(day => {
     const assessed = dayStatus(day.plan, day.date, today)
-    const result = assessed.kind !== 'empty' ? assessed
-      : hasPerformed(weekStatistics?.days.find(actual => actual.date === day.date)) ? recordedDisplay
-      : day.date < today ? { ...assessed, label: '미수행' } : assessed
+    const result = assessed.kind === 'empty' && hasPerformed(weekStatistics?.days.find(actual => actual.date === day.date))
+      ? recordedDisplay : assessed
     // A pending or rechecked day will settle by itself. Only missing evidence is shown as unknown.
     const waiting = ['PENDING', 'MISSED'].includes(day.plan?.achievement.displayStatus ?? '') || day.date > today
     const mark = result.kind === 'unknown' ? waiting ? '·' : '?'
       : result.kind === 'planned' || result.kind === 'empty' ? '·' : result.mark
     return { date: day.date, weekday: weekdays[dayOfWeek(day.date) - 1],
       label: weeklyPlanning ? day.date + ' ' + result.label : day.date,
-      info: weeklyPlanning ? <StatusMark mark={mark} /> : '', infoLabel: weeklyPlanning ? result.label : undefined, infoStatus: weeklyPlanning ? result.kind : undefined, unknown: !!weeklyPlanning && mark === '?' }
+      info: weeklyPlanning ? <StatusMark mark={mark} /> : '', infoLabel: weeklyPlanning ? result.label : undefined, infoStatus: weeklyPlanning ? result.kind : undefined,
+      cross: weeklyPlanning && result.kind === 'missed' ? day.plan?.achievement.displayStatus : undefined,
+      unknown: !!weeklyPlanning && mark === '?' }
   })
+
+  const crossLabel = [
+    achievementDays.some(day => day.cross === 'MISSED') && '미수행',
+    achievementDays.some(day => day.cross === 'BELOW') && '기준 미달',
+  ].filter(Boolean).join('·')
 
   return <>
     <section className={activityStyles.summary} aria-label="운동량 요약" aria-busy={periodLoading}>
@@ -184,7 +190,11 @@ export function StatisticsView({ data, planning, screen, onScreen, onHistory, ac
         {!!plannedDays&&achievementRate===null&&<p className="muted small">유산소 목표 달성 확인 필요</p>}
       </div>
       <WeekDateGrid days={achievementDays} today={today} label="주간 루틴 달성 날짜" />
-      <p className={`muted small ${activityStyles.legend}`}><span>– 휴식</span><span>· 미수행</span>{achievementDays.some(day => day.unknown) && <span>? 미확인</span>}</p>
+      <p className={`muted small ${activityStyles.legend}`}>
+        <span>– 휴식</span><span>· 기록 없음</span>
+        {crossLabel && <span>× {crossLabel}</span>}
+        {achievementDays.some(day => day.unknown) && <span>? 미확인</span>}
+      </p>
     </Card>
     <Card className={activityStyles.cardio} aria-busy={periodLoading}><div className={activityStyles.sectionHeading}><h2>유산소 현황</h2><Button variant="quiet" compact onClick={onHistory}>운동 이력 <Glyph name="next" /></Button></div>
       <div className={activityStyles.cardioMetrics}>

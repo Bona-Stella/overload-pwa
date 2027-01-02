@@ -46,6 +46,7 @@
 .achievementSummarySlot { display: grid; align-content: start; gap: 12px; min-block-size: 46px; }
 .achievementSummary > span:last-child { flex: none; white-space: nowrap; }
 .achievement :global([data-week-info]) { font-size: 13px; line-height: 17px; }
+.page .achievement :global([data-week-grid] > [data-week-day] > [data-week-info][data-state='rest']) { margin-block: 7px 0; }
 .achievement :global([data-week-info]:is([data-state='complete'], [data-state='missed'])) { font-size: 17px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .page .sectionHeading > button { flex: none; color: var(--accent); font-size: 12px; }
