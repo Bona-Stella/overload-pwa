@@ -7,7 +7,9 @@ import { useDelayedPending } from '../../components/useDelayedPending.ts'
 import { GuideRun } from '../guides/GuideRun.tsx'
 import type { GuideKind } from '../guides/guide-run.ts'
 import type { GuideHost } from './useGuideSettings.tsx'
-import { SettingsRow } from './SettingsMain.tsx'
+import { Icon } from '../../components/icons/Icon.tsx'
+import { settingsIcons } from '../../components/icons/settings.tsx'
+import { SettingsRow, SettingsRowContent } from './SettingsMain.tsx'
 import styles from './SettingsMain.module.css'
 import guideStyles from './GuideSettings.module.css'
 
@@ -105,6 +107,17 @@ export function GuideList({ reason, onBack, onResult, onIntent, prepare }: Pick<
             ? <div className={guideStyles.failure}><ReadError action={<RefreshButton appearance="retry" onRefresh={() => start(guide)} />} /></div>
             : <StatusNotice block><span className="sr-only">{title} </span>가이드를 준비하고 있어요.</StatusNotice>)}
         </div>)}
+    </Card>
+    <Card className={styles.rows}>
+      <div className={guideStyles.item}>
+        <a className={styles.row + ' ' + styles.itemLayout} data-wrap-description
+          href="https://overload.comma.my/guide/" target="_blank" rel="noopener noreferrer">
+          <SettingsRowContent icon="globe" title="상세 사용 가이드"
+            description={<>웹에서 보는 기능별 자세한 설명<span className={guideStyles.address}>overload.comma.my/guide</span></>} />
+          <Icon icon={settingsIcons.externalLink} />
+          <span className="sr-only">새 창에서 열기</span>
+        </a>
+      </div>
     </Card>
     {run && !reason && <GuideRun guide={run.guide} source="MANUAL" signal={run.controller.signal}
       prepare={prepare} onIntent={onIntent} onShown={shown} onExit={result => {

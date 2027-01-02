@@ -10,6 +10,8 @@ export const restBandInfo = { path: () => <><circle cx="12" cy="12" r="9" /><pat
 
 export const settingsIcons = { ...lineIcons({
   forward: chevronRightPath,
+  externalLink: "M5 19 19 5M6 5h13v13",
+  globe: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18Z",
   down: chevronDownPath,
   shield: shieldPath,
   devices: "M10 17H3V5h14v3M7 21h3m3-3h6m-6-7h8v10h-8z",
