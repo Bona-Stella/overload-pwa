@@ -65,8 +65,16 @@ function CardioKindRow({ total }: { total: CardioTotal }) {
   </li>
 }
 export type RecordScreen = 'summary' | 'activity' | 'muscles' | 'growth' | 'plan' | 'history'
+function firstWeekWithoutPlans(week: Overview | null) {
+  return week?.statistics.plannedWorkoutDays === 0
+    && week.plannedDays.some(day => day.status === 'BEFORE_REGISTRATION')
+    && week.plannedDays.some(day => day.status !== 'BEFORE_REGISTRATION')
+}
+const firstWeekNotice = '이번 주는 남은 계획이 없어요.'
+
 export function WeeklySummaryCard({ planning, week, issue }: { planning: Overview | null; week: Period; issue?: ReactNode }) {
-  const firstWorkout = planning?.hasCompletedWorkout === false
+  const firstWeekEmpty = firstWeekWithoutPlans(planning)
+  const firstWorkout = !firstWeekEmpty && planning?.hasCompletedWorkout === false
   const data = planning?.statistics
   const plannedDays = data?.plannedWorkoutDays
   const noCompletedSessions = plannedDays != null && plannedDays > 0 && planning?.completedSessions === 0
@@ -81,10 +89,10 @@ export function WeeklySummaryCard({ planning, week, issue }: { planning: Overvie
           <div className={styles.achievementSlot}>
             {planning.noPlannedWorkouts ? <div className={styles.planNotice}>
               <RecordMainIcon kind="plan" />
-              <strong>이번 주에 계획된 운동이 없어요.</strong>
+              <strong>{firstWeekEmpty ? firstWeekNotice : '이번 주에 계획된 운동이 없어요.'}</strong>
               <p>{planning.completedSessions > 0
                 ? `이번 주 자유 운동을 ${displayDecimal(String(planning.completedSessions))}회 완료했어요.`
-                : '자유 운동도 아래 통계에 포함돼요.'}</p>
+                : firstWeekEmpty ? '일정을 등록한 날부터 계산해요.' : '자유 운동도 아래 통계에 포함돼요.'}</p>
             </div> : plannedDays != null && rate != null && effectiveDays != null ? <>
               <div className={styles.achievement}><strong>{displayDecimal(rate, 0)}%</strong><span>루틴 달성률</span></div>
               <div className={styles.progress} role="progressbar" aria-label="루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number(rate)}><span style={{ width: rate + '%' }} /></div>
@@ -183,7 +191,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onHistory, ac
       <div className={activityStyles.sectionHeading}><h2>주간 루틴 달성</h2><strong>{weeklyPlanning && (achievementRate===null?'—':format(achievementRate,0)+'%')}</strong></div>
       <div className={activityStyles.progress} role="progressbar" aria-label="주간 루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementRate===null?undefined:Number(achievementRate)} aria-valuetext={weeklyPlanning ? plannedDays===0?'계획 없음':achievementRate===null?'확인 불가':format(achievementRate,0)+'%' : undefined}><span style={{width:(achievementRate??'0')+'%'}} /></div>
       <div className={activityStyles.achievementSummarySlot}>
-        {weeklyPlanning && (plannedDays===null?<p className="muted small">주간 계획 운동일과 루틴 달성률은 아직 확인할 수 없어요.</p>:plannedDays===0?<p className="muted small">계획된 운동이 없어요.</p>:<div className={activityStyles.achievementSummary}>
+        {weeklyPlanning && (plannedDays===null?<p className="muted small">주간 계획 운동일과 루틴 달성률은 아직 확인할 수 없어요.</p>:plannedDays===0?<p className="muted small">{firstWeekWithoutPlans(weeklyPlanning) ? firstWeekNotice : '계획된 운동이 없어요.'}</p>:<div className={activityStyles.achievementSummary}>
           <span>{completedDays===null?`계획 ${plannedDays}일 · 완료일 확인 중`:`계획한 ${plannedDays}일 중 ${format(completedDays)}일 완료`}</span>
           <span>{format(completedDays)} / {plannedDays}일</span>
         </div>)}

@@ -104,7 +104,7 @@ test('the calendar names the routine that was done and marks the replaced date a
   const html = renderToStaticMarkup(React.createElement(HomeView, { today: '2026-12-25', overview: { plannedDays },
     data: { summaries: [], routines: new Map(), schedule: { version: '1', assignments: [] } } }))
   assert.match(html, /aria-label="2026-12-21 월 UPPER 전체 달성"/)
-  assert.match(html, /aria-label="2026-12-23 수 LEGS 다른 날 수행"/)
+  assert.match(html, /aria-label="2026-12-23 수 LEGS 다른 날 수행"[^>]*>.*?data-state="made-up"><svg[^>]*data-glyph="rest"/)
   assert.match(html, /aria-label="2026-12-24 목 UPPER 전체 달성"/)
   assert.match(html, /aria-label="2026-12-22 화 휴식 휴식"/)
 })

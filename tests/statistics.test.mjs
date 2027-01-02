@@ -219,6 +219,36 @@ test('weekly achievement shows a rest-day workout and clears the date it replace
   assert.match(html,/× 미수행/)
   assert.match(html,/title="2026-12-25 미수행"/);assert.match(html,/title="2026-12-22 휴식"/);assert.doesNotMatch(html,/미확인/)
 })
+test('first week uses the server plan and distinguishes no remaining days from an unregistered week', () => {
+  const data = planned()
+  const dates = Array.from({length: 7}, (_, i) => '2026-12-' + (21+i))
+  Object.assign(data.statistics, { fromDate: dates[0], toDateExclusive: '2026-12-28', days: [], plannedWorkoutDays: 0, routineAchievementPercent: null })
+  Object.assign(data, { hasCompletedWorkout: false, completedSessions: 0, effectiveWorkoutDays: '0', noPlannedWorkouts: true })
+  data.plannedDays = dates.map((date, i) => ({
+    date, status: i < 5 ? 'BEFORE_REGISTRATION' : 'REST', scheduleVersion: i < 5 ? null : '1',
+    reviewStatus: null, reviewRevision: null, plan: null,
+    achievement: { displayStatus: i < 5 ? 'UNVERIFIABLE' : 'REST', plannedExercises: null, completedExercises: null,
+      performedRoutine: null, selectedSessionId: null, officialFraction: null },
+  }))
+  const render = screen => renderToStaticMarkup(React.createElement(StatisticsView, {
+    data: data.statistics, planning: data, today: dates[5], achievementAnchor: dates[0], screen,
+  }))
+  assert.equal(overview(data), true)
+  assert.match(render('summary'), /이번 주는 남은 계획이 없어요.*일정을 등록한 날부터 계산해요/)
+  assert.match(render('activity'), /이번 주는 남은 계획이 없어요/)
+  Object.assign(data, { hasCompletedWorkout: true, completedSessions: 1 })
+  assert.match(render('summary'), /이번 주는 남은 계획이 없어요.*자유 운동을 1회 완료했어요/)
+  Object.assign(data, { noPlannedWorkouts: false, effectiveWorkoutDays: '1' })
+  Object.assign(data.statistics, { plannedWorkoutDays: 1, routineAchievementPercent: '100' })
+  Object.assign(data.plannedDays[0], { status: 'PLANNED', scheduleVersion: '1', plan: routine })
+  Object.assign(data.plannedDays[0].achievement, { displayStatus: 'MADE_UP', plannedExercises: 1, completedExercises: 0,
+    officialFraction: { numerator: '0', denominator: '1' } })
+  Object.assign(data.plannedDays[5].achievement, { displayStatus: 'FULL', plannedExercises: 1, completedExercises: 1,
+    selectedSessionId: OTHER, performedRoutine: { id: routine.id, name: routine.name, tag: 'PULL' }, officialFraction: { numerator: '1', denominator: '1' } })
+  assert.equal(overview(data), true)
+  assert.match(render('summary'), /100%.*계획한 1일 중 1일 운동 완료/)
+  assert.match(render('activity'), /title="2026-12-21 다른 날 수행".*?aria-label="다른 날 수행".*?data-glyph="rest"/)
+})
 test('weekly legend names only the final cross results shown that week', () => {
   const dates = Array.from({ length: 7 }, (_, i) => '2026-12-' + (21 + i))
   for (const [first, second, expected] of [
