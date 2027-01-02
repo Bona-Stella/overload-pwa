@@ -104,7 +104,7 @@ test('the calendar names the routine that was done and marks the replaced date a
   const html = renderToStaticMarkup(React.createElement(HomeView, { today: '2026-12-25', overview: { plannedDays },
     data: { summaries: [], routines: new Map(), schedule: { version: '1', assignments: [] } } }))
   assert.match(html, /aria-label="2026-12-21 월 UPPER 전체 달성"/)
-  assert.match(html, /aria-label="2026-12-23 수 LEGS 다른 날 수행"/)
+  assert.match(html, /aria-label="2026-12-23 수 LEGS 다른 날 수행"[^>]*>.*?data-state="made-up"><svg[^>]*data-glyph="rest"/)
   assert.match(html, /aria-label="2026-12-24 목 UPPER 전체 달성"/)
   assert.match(html, /aria-label="2026-12-22 화 휴식 휴식"/)
 })
@@ -247,16 +247,27 @@ test('explicit Home re-registration offers a one-day choice and preserves the ap
     assert.doesNotMatch(render(extra), /data-dropdown-label="오늘 할 루틴 선택"/)
   }
 })
-test('unconfigured calendar hides repeated visual labels and retains accessible state and historical results', () => {
+test('unconfigured calendar shows dots and retains accessible state and historical results', () => {
   const dates = weekDates('2026-12-23')
   const historical = { date: dates[0], status: 'PLANNED', scheduleVersion: '4', plan: routine, achievement: { displayStatus: 'PARTIAL' } }
   const plannedDays = dates.map(date => ({ date, status: 'BEFORE_REGISTRATION', scheduleVersion: null, achievement: { displayStatus: 'UNVERIFIABLE', performedRoutine: null } }))
-  const render = days => renderToStaticMarkup(React.createElement(HomeView, {
-    today: dates[2], regularSetup: { create() {}, importFile() {}, schedule() {} },
-    data: { schedule: { version: '0', assignments: [] }, scheduleUnconfigured: true, routines: new Map(), summaries: bootstrap.routines },
+  const render = (days, applied = false) => renderToStaticMarkup(React.createElement(HomeView, {
+    today: applied ? dates[5] : dates[2], regularSetup: { create() {}, importFile() {}, schedule() {} },
+    data: { schedule: { version: applied ? '1' : '0', assignments: [] }, scheduleUnconfigured: !applied, routines: new Map(), summaries: bootstrap.routines },
     overview: { plannedDays: days },
   }))
   const blank = render(plannedDays)
+  const labels = html => Array.from(html.matchAll(/<span class="dayInfo"[^>]*>(.*?)<\/span>/g), ([, info]) => {
+    if (!info.includes('<svg')) return info
+    assert.match(info, /data-glyph="dot"/)
+    assert.match(info, /aria-hidden="true"/)
+    return '·'
+  })
+  assert.deepEqual(labels(blank), Array(7).fill('·'))
+  const rest = dates.map(date => ({ date, status: 'REST', plan: null, achievement: { displayStatus: 'REST' } }))
+  const saturday = { date: dates[5], status: 'PLANNED', plan: routine, achievement: { displayStatus: 'SCHEDULED' } }
+  assert.deepEqual(labels(render([...plannedDays.slice(0, 5), saturday, rest[6]], true)), ['·', '·', '·', '·', '·', bootstrap.routines[0].name, '휴식'])
+  assert.deepEqual(labels(render(rest, true)), Array(7).fill('휴식'))
   assert.equal((blank.match(/aria-label="2026-12-[^"]*미설정/g) ?? []).length, 7)
   assert.doesNotMatch(blank, />미설정<|[> ]- 휴식</)
   assert.match(blank, /12\.23 수요일 - 일정 미설정/)

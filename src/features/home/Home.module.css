@@ -61,7 +61,8 @@
   composes: mark from '../../components/common-ui/WeekDateGrid.module.css';
   composes: mark from '../../components/common-ui/AchievementMark.module.css';
 }
-.dayInfo { composes: info from '../../components/common-ui/WeekDateGrid.module.css'; }
+.dayInfo { composes: info from '../../components/common-ui/WeekDateGrid.module.css'; line-height: 13px; }
+.dayInfo:has(> svg[data-glyph='dot']) { font-size: 13px; }
 .days > .day:is([aria-current='date'], [data-pointer-highlight]) > .dayDate,
 .days:not([data-pointer-input]) > .day:focus-visible > .dayDate { color: var(--accent); }
 /* A click can retain the keyboard outline on an already focused date. */

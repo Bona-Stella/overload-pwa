@@ -32,10 +32,25 @@ registerHooks({
 })
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 globalThis.__OVERLOAD_APP_VERSION__ = version
+const { GuideList } = await import('../src/features/settings/GuideSettings.tsx')
 const { SettingsMain } = await import('../src/features/settings/SettingsMain.tsx')
 const { ReleaseHistory } = await import('../src/features/settings/SupportSettings.tsx')
 const noop = () => {}
 const html = (Component, props) => renderToStaticMarkup(React.createElement(Component, props))
+
+test('the web guide stays available when in-app guides are blocked', () => {
+  for (const reason of [null, '운동 중에는 가이드를 볼 수 없어요.']) {
+    const markup = html(GuideList, { reason, onBack: noop })
+    const links = markup.match(/<a [^>]*>.*?<\/a>/g)
+    assert.equal(links?.length, 1)
+    assert.ok(markup.indexOf('운동 기록') < markup.indexOf(links[0]))
+    assert.match(links[0], /href="https:\/\/overload\.comma\.my\/guide\/"/)
+    assert.match(links[0], /target="_blank" rel="noopener noreferrer"/)
+    assert.match(links[0], /상세 사용 가이드.*웹에서 보는 기능별 자세한 설명.*overload\.comma\.my\/guide/)
+    assert.doesNotMatch(links[0], /disabled|<br|<button/)
+    assert.equal((markup.match(/<button [^>]*disabled/g) ?? []).length, reason ? 4 : 0)
+  }
+})
 
 test('settings main starts with the account summary and keeps unsupported actions disabled', () => {
   const markup = html(SettingsMain, { accountLoading: true, onAccount: noop, onRest: noop, onCatalog: noop, onLogout: noop })

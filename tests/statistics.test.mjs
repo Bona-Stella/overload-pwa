@@ -200,7 +200,7 @@ test('first registration week renders two out of three without inventing plans b
   }
   data.statistics.days=[]
   const html=render()
-  assert.match(html,/2 \/ 3일/);assert.match(html,/67%/);assert.match(html,/title="2026-11-09 미수행"/);assert.doesNotMatch(html,/과거 계획 확인 불가|undefined|null종목/)
+  assert.match(html,/2 \/ 3일/);assert.match(html,/67%/);assert.match(html,/title="2026-11-09 일정 등록 전"/);assert.doesNotMatch(html,/과거 계획 확인 불가|undefined|null종목/)
   // A free workout before registration is a record. Never call that day missed.
   data.statistics.days=[{date:'2026-11-09',weights,cardioActiveMs:'0'}]
   assert.match(render(),/title="2026-11-09 운동 기록 있음"/);assert.doesNotMatch(render(),/2026-11-09 미수행/)
@@ -216,9 +216,62 @@ test('weekly achievement shows a rest-day workout and clears the date it replace
   assert.equal(overview({...data,plannedDays:data.plannedDays.map(day=>({...day,achievement:{...day.achievement,performedRoutine:{id:'x',name:'',tag:null}}}))}),false)
   const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[6],screen:'activity',onScreen(){},onHistory(){}}))
   assert.match(html,/2 \/ 3일/);assert.match(html,/title="2026-12-23 다른 날 수행"/);assert.match(html,/title="2026-12-24 전체 달성"/)
+  assert.match(html,/× 미수행/)
   assert.match(html,/title="2026-12-25 미수행"/);assert.match(html,/title="2026-12-22 휴식"/);assert.doesNotMatch(html,/미확인/)
 })
-test('a new account sees both units and unperformed days instead of unknown evidence',()=>{
+test('first week uses the server plan and distinguishes no remaining days from an unregistered week', () => {
+  const data = planned()
+  const dates = Array.from({length: 7}, (_, i) => '2026-12-' + (21+i))
+  Object.assign(data.statistics, { fromDate: dates[0], toDateExclusive: '2026-12-28', days: [], plannedWorkoutDays: 0, routineAchievementPercent: null })
+  Object.assign(data, { hasCompletedWorkout: false, completedSessions: 0, effectiveWorkoutDays: '0', noPlannedWorkouts: true })
+  data.plannedDays = dates.map((date, i) => ({
+    date, status: i < 5 ? 'BEFORE_REGISTRATION' : 'REST', scheduleVersion: i < 5 ? null : '1',
+    reviewStatus: null, reviewRevision: null, plan: null,
+    achievement: { displayStatus: i < 5 ? 'UNVERIFIABLE' : 'REST', plannedExercises: null, completedExercises: null,
+      performedRoutine: null, selectedSessionId: null, officialFraction: null },
+  }))
+  const render = screen => renderToStaticMarkup(React.createElement(StatisticsView, {
+    data: data.statistics, planning: data, today: dates[5], achievementAnchor: dates[0], screen,
+  }))
+  assert.equal(overview(data), true)
+  assert.match(render('summary'), /이번 주는 남은 계획이 없어요.*일정을 등록한 날부터 계산해요/)
+  assert.match(render('activity'), /이번 주는 남은 계획이 없어요/)
+  Object.assign(data, { hasCompletedWorkout: true, completedSessions: 1 })
+  assert.match(render('summary'), /이번 주는 남은 계획이 없어요.*자유 운동을 1회 완료했어요/)
+  Object.assign(data, { noPlannedWorkouts: false, effectiveWorkoutDays: '1' })
+  Object.assign(data.statistics, { plannedWorkoutDays: 1, routineAchievementPercent: '100' })
+  Object.assign(data.plannedDays[0], { status: 'PLANNED', scheduleVersion: '1', plan: routine })
+  Object.assign(data.plannedDays[0].achievement, { displayStatus: 'MADE_UP', plannedExercises: 1, completedExercises: 0,
+    officialFraction: { numerator: '0', denominator: '1' } })
+  Object.assign(data.plannedDays[5].achievement, { displayStatus: 'FULL', plannedExercises: 1, completedExercises: 1,
+    selectedSessionId: OTHER, performedRoutine: { id: routine.id, name: routine.name, tag: 'PULL' }, officialFraction: { numerator: '1', denominator: '1' } })
+  assert.equal(overview(data), true)
+  assert.match(render('summary'), /100%.*계획한 1일 중 1일 운동 완료/)
+  assert.match(render('activity'), /title="2026-12-21 다른 날 수행".*?aria-label="다른 날 수행".*?data-glyph="rest"/)
+})
+test('weekly legend names only the final cross results shown that week', () => {
+  const dates = Array.from({ length: 7 }, (_, i) => '2026-12-' + (21 + i))
+  for (const [first, second, expected] of [
+    ['MISSED', 'MISSED', '× 미수행'],
+    ['BELOW', 'BELOW', '× 기준 미달'],
+    ['BELOW', 'MISSED', '× 미수행·기준 미달'],
+    ['FULL', 'FULL', null],
+  ]) {
+    const data = planned()
+    Object.assign(data.statistics, { fromDate: dates[0], toDateExclusive: '2026-12-28', days: [] })
+    data.plannedDays = [first, second, 'MISSED', 'UNVERIFIABLE', 'REST', 'REST', 'REST'].map((displayStatus, i) => ({
+      date: dates[i], status: displayStatus === 'REST' ? 'REST' : 'PLANNED',
+      reviewStatus: i === 2 ? 'PENDING' : null, achievement: { displayStatus },
+    }))
+    const html = renderToStaticMarkup(React.createElement(StatisticsView, {
+      data: data.statistics, planning: data, achievementAnchor: dates[0], today: dates[6], screen: 'activity',
+    }))
+    assert.deepEqual(html.match(/× [^<]+/g), expected ? [expected] : null)
+    assert.match(html, /– 휴식.*· 기록 없음.*\? 미확인/)
+    assert.match(html, /title="2026-12-23 운동 판정 대기"/)
+  }
+})
+test('a new account sees both units and pre-registration days instead of unknown evidence',()=>{
   const dates=Array.from({length:7},(_,i)=>'2026-12-'+(21+i)),week={fromDate:dates[0],toDateExclusive:'2026-12-28'}
   const zero={plannedSets:'0',completedSets:'0',reps:'0',volumeLoadKg:null,setsWithoutVolume:'0'}
   const data={...planned(),hasCompletedWorkout:false,completedSessions:0,noPlannedWorkouts:true,effectiveWorkoutDays:'0',cardioByKind:[],
@@ -229,7 +282,9 @@ test('a new account sees both units and unperformed days instead of unknown evid
   const reads={trendPending:false,search:{query:'',selected:'',selectedName:'',scope:'all',tag:'ALL'},setSearch(){},retryTrend(){},
     trend:{...scope,range:week,dimension:'ALL',target:null,days:dates.map(date=>({date,completedSets:'0',volumeKg:null})),totals:{completedSets:'0',volumeKg:null}}}
   const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[1],screen:'activity',onScreen(){},onHistory(){}}))
-  assert.match(html,/title="2026-12-21 미수행"/);assert.match(html,/계획된 운동이 없어요/)
+  assert.match(html,/– 휴식.*· 기록 없음/)
+  assert.doesNotMatch(html,/미수행/)
+  assert.match(html,/title="2026-12-21 일정 등록 전"/);assert.match(html,/계획된 운동이 없어요/)
   assert.doesNotMatch(html,/확인할 수 없어요|확인 불가|확인 필요|미확인|aria-label="[^"]*"[^>]*>\?</)
   const trend=metric=>renderToStaticMarkup(React.createElement(ActivityTrendPanel,{data:data.statistics,reads,overviewLoading:false,metric,onMetric(){}}))
   for(const metric of ['sets','volume'])assert.match(trend(metric),/>세트<\/button>.*>총중량<\/button>/)

@@ -821,7 +821,9 @@ export function HomeView(props: HomeViewProps) {
             }}>
             <small className={styles.dayDate} data-past={past}>{date.slice(8)}</small>
             <strong className={styles.dayMark} data-state={showResult ? state.kind : undefined}><StatusMark mark={showResult ? state.mark : weekday} /></strong>
-            <span className={styles.dayInfo} data-past={past}>{(state.kind === 'unconfigured' || state.kind === 'empty') && !plan ? '' : routineLabel}</span>
+            <span className={styles.dayInfo} data-past={past}>{(state.kind === 'unconfigured' || state.kind === 'empty') && !plan
+              ? props.regularSetup && !props.temporary && <StatusMark mark="·" />
+              : routineLabel}</span>
           </button>
         })}{props.temporary && <WeekDatePlaceholders dayCount={dates.length} />}</div>
         {canOpenDay
